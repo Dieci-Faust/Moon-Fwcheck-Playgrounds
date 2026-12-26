@@ -9,5 +9,8 @@ pkg.generated.mbti
 __pycache__/
 *.pyc
 *.sarif
+*.pcap
+*.pcapng
+*.cap
 .DS_Store
 Thumbs.db

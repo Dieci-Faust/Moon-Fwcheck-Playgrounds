@@ -1,4 +1,4 @@
-name: Minimal consumer
+name: Mooncakes integrations
 
 on:
   push:
@@ -11,11 +11,12 @@ permissions:
 
 jobs:
   consumer:
-    name: Wasm and JS (${{ matrix.os }})
+    name: ${{ matrix.experiment }} (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
+        experiment: [minimal-consumer, ipset, mooncap]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     steps:
@@ -32,9 +33,9 @@ jobs:
         with:
           version: latest
       - name: Refresh Mooncakes metadata
-        working-directory: bridges/minimal-consumer
+        working-directory: bridges/${{ matrix.experiment }}
         run: moon update
-      - name: Verify the published dependency and compare both backends
-        run: python scripts/check_consumer.py
+      - name: Check registry dependencies, run Wasm and JS, verify results
+        run: python scripts/check_consumer.py ${{ matrix.experiment }}
       - name: Check for changes to tracked files
         run: git diff --exit-code

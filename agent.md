@@ -2,11 +2,11 @@
 
 ## 当前进度
 
-2026-12-26 已完成 P0 仓库初始化和 P1 最小调用方。当前只有 [`bridges/minimal-consumer`](bridges/minimal-consumer/) 是可运行实验。下一个计划是 P2 IPSet。P3 至 P5 的试验记录和选型见[兼容性记录](docs/compatibility.md)，项目状态以 [README](README.md) 和[开发日志](docs/development-log.md)为准。
+2026-12-26 已实现 P0–P3。维护者希望证明 MoonBit 社区包能组合成可复现的应用。只有在准确性和审计证据得到验证后，才考虑精简主仓。现阶段保持主仓不变，P2、P3 各自独立运行。下一项计划为 P4 SARIF 汇流，见[兼容性记录](docs/compatibility.md)与[开发日志](docs/development-log.md)。
 
 ## 接手时先跑
 
-在仓库根目录执行。首次安装或注册表缺少固定版本时，在验收前运行 `moon -C bridges/minimal-consumer update`。
+在仓库根目录执行。注册表缺少固定版本时，在对应实验目录运行 `moon update`。
 
 ```sh
 git status --short --branch
@@ -15,9 +15,17 @@ moon version --all
 node --version
 python --version
 python scripts/check_consumer.py
+python scripts/check_consumer.py ipset
+python scripts/check_consumer.py mooncap
 ```
 
-预期 Wasm 与 JS 各通过 5 项测试，两份发布构建输出完全一致。`FW001` 第 5 行关联第 4 行，`TRACE001` 在第 4 行放行。单独调试可按[调用方说明](bridges/minimal-consumer/README.md)操作。托管结果按提交 SHA 查看 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/workflows/minimal-consumer.yml) 的三个作业。
+| 模块 | 每后端测试 | 重点复核 |
+| --- | ---: | --- |
+| [P1](bridges/minimal-consumer/) | 5 | `FW001` 第 5 行关联第 4 行，`TRACE001` 在第 4 行放行 |
+| [P2](bridges/ipset/) | 6 | 每族 6 项变 3 项、20 次裁决一致、步数 112 → 63。跨过例外合并的反例必须改变裁决 |
+| [P3](bridges/mooncap/) | 7 | 主仓 CLI 比较产生 2 个裁决变化、1 个路径变化和 1 个相同。第 4 项第 6 行分歧，第 8 行最终放行 |
+
+每个模块的 Wasm 与 JS 演示输出应逐字节一致。两个标准输入命令单独以 Wasm 验收。P3 首次运行会下载并校验主仓发布的 `main.wasm`，可用 `--cli` 传入已有文件。按提交 SHA 核对 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/workflows/minimal-consumer.yml) 的 3 个实验 × 3 个平台。
 
 ## 开发边界
 
@@ -29,6 +37,6 @@ python scripts/check_consumer.py
 
 ## 下一步建议
 
-P2 单独建立 `bridges/ipset/`，先对照 `tc-adventureking/ipset@0.3.4` 的双栈网段边界。用 `192.0.2.10/24` 区分默认严格输入和归一化输入，分别写出预期。集合关系只说明地址范围，规则裁决仍由 Moon-Fwcheck 计算。
+P2 只精简生成策略前的地址清单。不要拿合并后的规则覆盖原始审计输入。P3 的 `queries` 要么逐条保序转换，要么报告错误并拒绝整批。不能把未知记录静默过滤，也不能由记录推断连接状态。若新增输入类型，先补充对应正反样例。
 
 P4 已选 Microsoft `sarif-tools` 作为外部对照，P1 提供可选的 `--sarif-tools` 验收。继续开发时先读[字段保留测试](docs/compatibility.md)，完整保留原始报告。变更阶段状态时同步更新 README 和开发日志。

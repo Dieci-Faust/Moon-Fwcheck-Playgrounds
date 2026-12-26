@@ -1,5 +1,11 @@
 # 开发日志
 
+## 2026-12-26 · P2 和 P3
+
+- P2 接入 `tc-adventureking/ipset@0.3.4`，以 `cmd/compact` 处理独立的双栈地址清单。示例按族归并，共从 12 项变为 6 项。40 个查询裁决与独立模型一致，追踪从 224 步降至 126 步。诊断与路径会变化，另有跨越拒绝规则的反例。保留主仓的原始分析，未测量性能增益。
+- P3 接入 `usagi-star/mooncap@0.1.0`，以 `cmd/queries` 转换离线数据。内存合成 PCAP 与主仓独立四包样例回放结果逐字节一致。固定 CLI 的 SHA-256 为 `9cfbe970609c2362a595ebc93d067b6dc6517fbc13ffdf7d51ca3dcc912423c4`。
+- Windows 本地干净副本使用 `moonc v1.0.0-rc1`，P1、P2、P3 分别通过 Wasm、JS 各 5、6、7 项测试。两个 Wasm 命令另通过 21 和 5 组标准输入检查。CI 按模块和操作系统独立运行。下一项为 P4。
+
 ## 2026-12-26 · P0 和 P1
 
 - 从远端 `6b82e4f` 起步，保留原有 Beer-Ware 许可证。建立独立模块约定、生成文件忽略规则、[接手说明](../agent.md)与[三平台 CI](../.github/workflows/minimal-consumer.yml)。

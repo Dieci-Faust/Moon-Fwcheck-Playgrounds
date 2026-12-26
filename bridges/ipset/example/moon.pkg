@@ -1,0 +1,6 @@
+import {
+  "Dieci-Faust/moon_fwcheck" @fw,
+  "tc-adventureking/ipset",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}

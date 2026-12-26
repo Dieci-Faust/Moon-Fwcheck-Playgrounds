@@ -1,0 +1,5 @@
+import {
+  "Dieci-Faust/fwcheck_ipset/example",
+}
+
+pkgtype(kind: "executable")

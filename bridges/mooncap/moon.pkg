@@ -1,0 +1,5 @@
+import {
+  "Dieci-Faust/fwcheck_mooncap/bridge",
+}
+
+pkgtype(kind: "executable")

@@ -1,4 +1,4 @@
-"""Verify an independent Mooncakes consumer and compare its Wasm and JS output."""
+"""Verify one standalone Mooncakes experiment on Wasm and JS."""
 
 import argparse
 import json
@@ -8,12 +8,19 @@ import tempfile
 from pathlib import Path
 
 
-MODULE = Path(__file__).resolve().parents[1] / "bridges" / "minimal-consumer"
+BRIDGES = Path(__file__).resolve().parents[1] / "bridges"
 LIBRARY = "Dieci-Faust/moon_fwcheck"
 VERSION = "0.3.0"
+IPSET = "tc-adventureking/ipset"
+MOONCAP = "usagi-star/mooncap"
+EXPERIMENTS = {
+    "minimal-consumer": {LIBRARY: VERSION},
+    "ipset": {LIBRARY: VERSION, IPSET: "0.3.4"},
+    "mooncap": {LIBRARY: VERSION, MOONCAP: "0.1.0"},
+}
 
 
-def run(*command, cwd=MODULE):
+def run(*command, cwd=None):
     print("+", *command, flush=True)
     result = subprocess.run(command, cwd=cwd, stdout=subprocess.PIPE, timeout=300)
     if result.returncode:
@@ -22,40 +29,69 @@ def run(*command, cwd=MODULE):
     return result.stdout
 
 
-def check_dependency():
-    tree = json.loads(run("moon", "tree", "--json"))
+def check_dependencies(module, expected):
+    tree = json.loads(run("moon", "tree", "--json", cwd=module))
     root = tree["root"]
     modules = tree["modules"]
     direct = [modules[e["to"]] for e in tree["edges"] if e["from"] == root]
-    resolved = [(m["name"], m["version"], m["source"]["kind"]) for m in direct]
+    resolved = {m["name"]: m["version"] for m in direct}
     if modules[root]["workspace_member"]:
         raise SystemExit("Run the consumer outside any moon.work workspace")
-    if resolved != [(LIBRARY, VERSION, "registry")]:
-        raise SystemExit(f"Expected a standalone consumer of {LIBRARY}@{VERSION}, got {resolved}")
-    print(f"PASS Mooncakes {LIBRARY}@{VERSION}")
+    if resolved != expected or len(direct) != len(expected):
+        raise SystemExit(f"Expected direct dependencies {expected}, got {resolved}")
+    for index, item in enumerate(modules):
+        if index != root and item["source"]["kind"] != "registry":
+            raise SystemExit(f"Non-registry dependency: {item['name']}")
+    print("PASS Mooncakes", *(f"{key}@{value}" for key, value in resolved.items()))
 
 
-def check_backend(target):
+def check_backend(module, target, expected):
     # Only inspect imports made by this consumer. The library has private packages.
-    tree = json.loads(run("moon", "tree", "--package", "--json", "--target", target))
+    tree = json.loads(run("moon", "tree", "--package", "--json", "--target", target, cwd=module))
     imports = set()
     for edge in tree["edges"]:
         node = tree["nodes"][edge["to"]]
-        if edge["from"] in tree["root"] and node["module"] == LIBRARY:
-            imports.add(node["rel"])
-    if imports != {""}:
-        raise SystemExit(f"Expected only the published root package, got {imports}")
+        if edge["from"] not in tree["root"] or node["module"] not in expected:
+            continue
+        if node["module"] == LIBRARY and node["rel"]:
+            raise SystemExit(f"Import the public root package only, found {node['rel']}")
+        if "source" in edge["kinds"]:
+            imports.add(node["module"])
+    if imports != set(expected):
+        raise SystemExit(f"Expected source imports of {set(expected)}, got {imports}")
     flags = ("--target", target, "--frozen", "--deny-warn")
-    run("moon", "check", *flags)
-    print(run("moon", "test", *flags).decode("utf-8").strip())
-    data = run("moon", "run", ".", *flags, "--release")
-    report = json.loads(data)
+    run("moon", "check", *flags, cwd=module)
+    print(run("moon", "test", *flags, cwd=module).decode("utf-8").strip())
+    return run("moon", "run", ".", *flags, "--release", cwd=module)
+
+
+def check_filter(module, name, samples):
+    """Each sample specifies stdin and expected stdout, or None for rejection."""
+    run("moon", "build", f"cmd/{name}", "--target", "wasm", "--release",
+        "--deny-warn", "--frozen", cwd=module)
+    wasm = module / "_build/wasm/release/build/cmd" / name / f"{name}.wasm"
+    for number, (payload, expected) in enumerate(samples, 1):
+        result = subprocess.run(
+            ["moonrun", str(wasm), "--"], cwd=module, input=payload,
+            capture_output=True, timeout=30,
+        )
+        if expected is None:
+            ok = result.returncode == 2 and not result.stdout and result.stderr.strip()
+        else:
+            ok = result.returncode == 0 and result.stdout.splitlines() == expected.splitlines()
+        if not ok:
+            raise SystemExit(f"cmd/{name} stdin case {number} failed: exit {result.returncode}, "
+                             f"stderr {result.stderr[:200]!r}")
+    print(f"PASS cmd/{name}: {number} stdin cases")
+
+
+def check_minimal(report):
     (single_run,) = report["runs"]
     issue, trace = single_run["results"]
     observed = (report["version"], issue["ruleId"], trace["ruleId"])
     if observed != ("2.1.0", "FW001", "TRACE001"):
-        raise SystemExit(f"Unexpected {target} executable output")
-    return data
+        raise SystemExit(f"Unexpected SARIF output: {observed}")
+    print("PASS SARIF 2.1.0 with FW001 and TRACE001")
 
 
 def check_sarif_tools(executable, reports):
@@ -78,18 +114,38 @@ def check_sarif_tools(executable, reports):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("experiment", nargs="?", choices=EXPERIMENTS, default="minimal-consumer")
     parser.add_argument("--sarif-tools", type=Path, help="optional path to the sarif-tools CLI")
+    parser.add_argument("--cli", type=Path, help="use a local verified v0.3.0 main.wasm for MoonCap")
     args = parser.parse_args()
+    if args.sarif_tools and args.experiment != "minimal-consumer":
+        parser.error("--sarif-tools is for minimal-consumer only")
+    if args.cli and args.experiment != "mooncap":
+        parser.error("--cli is for mooncap only")
+    module = BRIDGES / args.experiment
+    expected = EXPERIMENTS[args.experiment]
     print(run("moon", "version", "--all").decode("utf-8").strip())
     print(run("node", "--version").decode("utf-8").strip())
-    check_dependency()
-    run("moon", "fmt", "--check")
-    reports = {target: check_backend(target) for target in ("wasm", "js")}
+    check_dependencies(module, expected)
+    run("moon", "fmt", "--check", cwd=module)
+    reports = {target: check_backend(module, target, expected) for target in ("wasm", "js")}
     if reports["wasm"] != reports["js"]:
-        raise SystemExit("Wasm and JS produced different SARIF bytes")
-    print("PASS Wasm and JS produced identical SARIF 2.1.0 with FW001 and TRACE001")
-    if args.sarif_tools:
-        check_sarif_tools(args.sarif_tools.resolve(strict=True), reports)
+        raise SystemExit("Wasm and JS produced different output bytes")
+    print("PASS Wasm and JS produced identical output")
+    if args.experiment == "ipset":
+        from check_ipset import check_compaction, stdin_cases
+
+        check_compaction(json.loads(reports["wasm"]))
+        check_filter(module, "compact", stdin_cases())
+    elif args.experiment == "mooncap":
+        from check_mooncap import check_replay, stdin_cases
+
+        check_filter(module, "queries", stdin_cases())
+        check_replay(module, reports["wasm"], args.cli)
+    else:
+        check_minimal(json.loads(reports["wasm"]))
+        if args.sarif_tools:
+            check_sarif_tools(args.sarif_tools.resolve(strict=True), reports)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,9 @@
+import {
+  "Dieci-Faust/fwcheck_mooncap/bridge",
+  "moonbitlang/core/buffer",
+  "moonbitlang/core/env",
+}
+
+supported_targets = "wasm"
+
+pkgtype(kind: "executable")

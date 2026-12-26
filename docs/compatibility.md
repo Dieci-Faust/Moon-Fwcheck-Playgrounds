@@ -40,9 +40,12 @@ sarif copy -o merged.sarif compare.sarif single.sarif
 
 合并预期为 3 个 run、14 条结果。逐个核对 `runs` 的顺序、规则定义、报告位置、路径及 `properties`，包含 `side`、`packetIndex` 和 `firstDifference`。
 
+## P2、P3 的实测边界
+
+- **[P2 地址清单](../bridges/ipset/)**　[IPSet 0.3.4](https://github.com/tc-adventureking/moon-ipset) 各入口的默认值不同。`ip_network` 默认拒绝 `192.0.2.10/24`，`IpSet::from_cidrs` 和主仓 `IpRange::parse_cidr` 会归一化成 `192.0.2.0/24`。归并命令先用 `Cidr::parse(strict=true)` 检查所有输入。两个地址族的 40 个样例裁决都相同，但归并消除了重复项诊断，36 个查询的步数改变。保留主仓逐规则审计。
+- **[P3 离线查询](../bridges/mooncap/)**　[MoonCap 0.1.0](https://github.com/usagi-star/mooncap/tree/v0.1.0) 公开子包负责解码，主仓根包检查数据包模型。将输出和独立参考查询分别交给 `v0.3.0 compare`，四包报告逐字节一致。仅支持经典 PCAP 的原始 IPv4/TCP 记录。主仓示例适用 [Apache-2.0](../bridges/mooncap/fixtures/LICENSE)。
+
 ## 后续 MoonBit 实验
 
-- **P2**　[IPSet 0.3.4](https://github.com/tc-adventureking/moon-ipset) 默认拒绝 `192.0.2.10/24`。显式使用 `strict=false` 后与主仓一样得到 `192.0.2.0/24`。
-- **P3**　[MoonCap 0.1.0](https://github.com/usagi-star/mooncap/tree/v0.1.0) 的公开子包可解码合成 PCAP。用主仓四个查询做往返试验，得到 2 个裁决变化、1 个仅路径变化、1 个相同。该样例只验证数据交换。
 - **P4**　初步试验证实 MoonBit 原生 `Json` 配合 [bobzhang/jsonschema 0.1.7](https://github.com/bobzhang/jsonkit.mbt/tree/main/jsonschema) 和 [OASIS SARIF 2.1.0 Schema](https://docs.oasis-open.org/sarif/sarif/v2.1.0/os/schemas/sarif-schema-2.1.0.json) 可以校验并按序保留这些 run。删掉 `codeFlows` 等可选证据仍可能通过结构校验，须另外比较完整内容。
 - **P5**　主仓 [`cmd/web`](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/v0.3.0/cmd/web/pkg.generated.mbti) 可单独试用。编辑器需把从 1 开始的 Unicode 码点列转换为从 0 开始的 UTF-16 位置。该子包与 P1 的根包兼容性分开验证。
