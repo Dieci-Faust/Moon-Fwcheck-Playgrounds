@@ -1,0 +1,84 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const { execFileSync } = require("node:child_process");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+
+// VS Code loads this file from a separate development extension. The extension
+// under test must come from the installed VSIX, never from the source tree.
+exports.run = async () => {
+  const vscode = require("vscode");
+  const extension = vscode.extensions.getExtension("dieci-faust.moon-fwcheck");
+  assert.ok(extension, "VSIX was not discovered by the extension host");
+  const installed = fs.realpathSync(extension.extensionPath);
+  assert.equal(path.dirname(installed), fs.realpathSync(process.env.FWCHECK_EXTENSIONS));
+  await require("./host.cjs").run();
+  fs.writeFileSync(process.env.FWCHECK_SUCCESS, vscode.version);
+};
+
+async function main() {
+  const { downloadAndUnzipVSCode, resolveCliPathFromVSCodeExecutablePath } =
+    require("@vscode/test-electron");
+  const build = path.resolve(__dirname, "../_build");
+  const vsix = path.join(build, "moon-fwcheck.vsix");
+  fs.accessSync(vsix);
+  const executable = process.env.VSCODE_EXECUTABLE_PATH || await downloadAndUnzipVSCode({
+    version: "1.151.1", cachePath: path.join(build, "vscode-test"), timeout: 60000,
+  });
+  const cli = resolveCliPathFromVSCodeExecutablePath(executable);
+  const parent = fs.realpathSync(os.tmpdir());
+  const temp = fs.mkdtempSync(path.join(parent, "fwcheck-host-"));
+  try {
+    const runner = path.join(temp, "runner");
+    const workspace = path.join(temp, "workspace");
+    const extensions = path.join(temp, "extensions");
+    const marker = path.join(temp, "passed");
+    for (const dir of [runner, workspace, extensions]) fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(runner, "package.json"), JSON.stringify({
+      publisher: "local", name: "fwcheck-test-runner", version: "0.0.1",
+      engines: { vscode: "^1.96.0" }, main: "./run.cjs", activationEvents: [],
+    }));
+    fs.copyFileSync(__filename, path.join(runner, "run.cjs"));
+    fs.copyFileSync(path.join(__dirname, "host.cjs"), path.join(runner, "host.cjs"));
+    const env = {
+      ...process.env, FWCHECK_EXTENSIONS: extensions, FWCHECK_TEST_WORKSPACE: workspace,
+      FWCHECK_SUCCESS: marker,
+    };
+    for (const key of ["ELECTRON_RUN_AS_NODE", "VSCODE_IPC_HOOK_CLI", "VSCODE_PORTABLE"]) {
+      delete env[key];
+    }
+    const profile = [`--user-data-dir=${path.join(temp, "data")}`, `--extensions-dir=${extensions}`];
+    const options = { env, stdio: "inherit", windowsHide: true, timeout: 90000, killSignal: "SIGKILL" };
+    const install = [...profile, "--install-extension", vsix, "--force"];
+    if (process.platform === "win32") {
+      // code.cmd needs cmd.exe. Quoted environment variables keep paths with spaces intact.
+      const cliEnv = { ...env };
+      const args = [cli, ...install].map((value, i) => {
+        cliEnv[`FWCHECK_ARG_${i}`] = value;
+        return `"%FWCHECK_ARG_${i}%"`;
+      });
+      execFileSync(env.ComSpec || "cmd.exe", ["/d", "/v:off", "/s", "/c", `"${args.join(" ")}"`],
+        { ...options, env: cliEnv, windowsVerbatimArguments: true });
+    } else {
+      execFileSync(cli, install, options);
+    }
+    execFileSync(executable, [
+      workspace, ...profile, "--disable-updates", "--disable-telemetry", "--disable-workspace-trust",
+      "--skip-welcome", "--skip-release-notes", "--disable-gpu",
+      ...(process.platform === "linux" && process.env.CI ? ["--no-sandbox"] : []),
+      `--extensionDevelopmentPath=${runner}`, `--extensionTestsPath=${path.join(runner, "run.cjs")}`,
+    ], options);
+    assert.ok(fs.existsSync(marker), "VS Code exited without completing host tests");
+    console.log(`PASS installed VSIX in VS Code ${fs.readFileSync(marker, "utf8")}`);
+  } finally {
+    assert.equal(path.dirname(fs.realpathSync(temp)), parent);
+    fs.rmSync(temp, { recursive: true, force: true, maxRetries: 8, retryDelay: 150 });
+  }
+}
+
+if (require.main === module) main().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});

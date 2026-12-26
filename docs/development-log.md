@@ -1,5 +1,11 @@
 # 开发日志
 
+## 2026-12-26 · P5 VS Code
+
+- 新增 [MoonBit 坐标转换与分析入口](../bridges/vscode/)和 [VS Code 扩展](../vscode-extension/)。主仓根包和 `cmd/web` 均来自 `Dieci-Faust/moon_fwcheck@0.3.0`。提供自动诊断、关联规则和可跳转的离线追踪，使用编辑器文档 URI 与版本防止过时结果误定位。
+- [坐标复测](compatibility.md#p5-编辑器坐标与宿主)覆盖非 BMP 字符、组合字符、制表符、BOM、CRLF、空选区与越界拒绝。两后端各 12 项测试，另有 4 项 Node 测试。通过 v0.3.0 CLI 与 Python UTF-16 编码独立核对原始报告和选区。
+- Windows 干净副本的 P1–P5 全部通过，同一工具链下重建 VSIX 字节一致。首次宿主试验发现打开文件时检查未自动启动，补充显式语言激活事件后，Windows VS Code 1.151.1 隔离安装验收通过。CI 扩为 5 个实验 × 3 个平台，Ubuntu 的 P5 另跑真实宿主并保存 VSIX。
+
 ## 2026-12-26 · P4 SARIF 汇流
 
 - 新增[独立模块](../bridges/sarif/)，用 MoonBit 原生 `Json` 按序合并完整 run。`bobzhang/jsonschema@0.1.7` 使用[内嵌 OASIS Schema](../bridges/sarif/schema/NOTICE.md) 校验输入和输出。`cmd/merge --verify` 逐字段核对候选与原件，能发现通过结构校验的路径缺失。

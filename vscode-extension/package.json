@@ -1,0 +1,46 @@
+{
+  "name": "moon-fwcheck",
+  "displayName": "Moon-Fwcheck",
+  "description": "Check local iptables-save rules, jump to related rules and follow packet traces offline.",
+  "publisher": "dieci-faust",
+  "version": "0.1.0",
+  "license": "SEE LICENSE IN dist/LICENSE.txt",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds.git",
+    "directory": "vscode-extension"
+  },
+  "engines": { "vscode": "^1.96.0" },
+  "categories": ["Linters"],
+  "main": "./dist/extension.js",
+  "activationEvents": ["onLanguage:moon-fwcheck-v4", "onLanguage:moon-fwcheck-v6"],
+  "files": ["dist/extension.js", "dist/worker.mjs", "dist/engine.mjs", "dist/LICENSE.txt", "dist/NOTICE.txt"],
+  "capabilities": {
+    "untrustedWorkspaces": { "supported": true },
+    "virtualWorkspaces": { "supported": false }
+  },
+  "contributes": {
+    "languages": [
+      { "id": "moon-fwcheck-v4", "aliases": ["iptables-save (IPv4)"], "extensions": [".v4"] },
+      { "id": "moon-fwcheck-v6", "aliases": ["ip6tables-save (IPv6)"], "extensions": [".v6"] }
+    ],
+    "commands": [
+      { "command": "moon-fwcheck.check", "category": "Moon-Fwcheck", "title": "Check Current Rules" },
+      { "command": "moon-fwcheck.related", "category": "Moon-Fwcheck", "title": "Go to Related Rule" },
+      { "command": "moon-fwcheck.trace", "category": "Moon-Fwcheck", "title": "Trace Packet" }
+    ]
+  },
+  "scripts": {
+    "build": "moon -C ../bridges/vscode build engine --target js --release --frozen --deny-warn && tsc && node scripts/stage.cjs",
+    "package": "npm run build && vsce package --no-dependencies --out _build/moon-fwcheck.vsix",
+    "test": "node --test test/engine.test.cjs",
+    "test:host": "node test/run.cjs"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "@types/vscode": "1.96.0",
+    "@vscode/test-electron": "4.0.0",
+    "@vscode/vsce": "4.1.1",
+    "typescript": "5.9.3"
+  }
+}

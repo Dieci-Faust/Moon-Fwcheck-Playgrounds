@@ -1,0 +1,4 @@
+*filter
+:INPUT DROP [0:0]
+-A INPUT -s 2001:db8::/32 -m comment --comment "测试 🌙" -p tcp --dport BAD🌙 -j DROP
+COMMIT

@@ -1,0 +1,3 @@
+import {
+  "Dieci-Faust/moon_fwcheck" @fw,
+}

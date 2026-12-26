@@ -18,6 +18,7 @@ EXPERIMENTS = {
     "ipset": {LIBRARY: VERSION, IPSET: "0.3.4"},
     "mooncap": {LIBRARY: VERSION, MOONCAP: "0.1.0"},
     "sarif": {LIBRARY: VERSION, "bobzhang/jsonschema": "0.1.7"},
+    "vscode": {LIBRARY: VERSION},
 }
 
 
@@ -50,14 +51,20 @@ def check_backend(module, target, expected):
     # Only inspect imports made by this consumer. The library has private packages.
     tree = json.loads(run("moon", "tree", "--package", "--json", "--target", target, cwd=module))
     imports = set()
+    public = {"", "cmd/web"} if module.name == "vscode" else {""}
+    used = set()
     for edge in tree["edges"]:
         node = tree["nodes"][edge["to"]]
         if edge["from"] not in tree["root"] or node["module"] not in expected:
             continue
-        if node["module"] == LIBRARY and node["rel"]:
-            raise SystemExit(f"Import the public root package only, found {node['rel']}")
+        if node["module"] == LIBRARY and node["rel"] not in public:
+            raise SystemExit(f"Unexpected Moon-Fwcheck package: {node['rel']}")
         if "source" in edge["kinds"]:
             imports.add(node["module"])
+            if node["module"] == LIBRARY:
+                used.add(node["rel"])
+    if used != public:
+        raise SystemExit(f"Expected Moon-Fwcheck packages {public}, got {used}")
     if imports != set(expected):
         raise SystemExit(f"Expected source imports of {set(expected)}, got {imports}")
     flags = ("--target", target, "--frozen", "--deny-warn")
@@ -118,12 +125,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("experiment", nargs="?", choices=EXPERIMENTS, default="minimal-consumer")
     parser.add_argument("--sarif-tools", type=Path, help="optional path to the sarif-tools CLI")
-    parser.add_argument("--cli", type=Path, help="local v0.3.0 main.wasm for mooncap or sarif")
+    parser.add_argument("--cli", type=Path, help="local v0.3.0 main.wasm for mooncap, sarif or vscode")
     args = parser.parse_args()
     if args.sarif_tools and args.experiment not in ("minimal-consumer", "sarif"):
         parser.error("--sarif-tools is for minimal-consumer or sarif only")
-    if args.cli and args.experiment not in ("mooncap", "sarif"):
-        parser.error("--cli is for mooncap or sarif only")
+    if args.cli and args.experiment not in ("mooncap", "sarif", "vscode"):
+        parser.error("--cli is for mooncap, sarif or vscode only")
     module = BRIDGES / args.experiment
     expected = EXPERIMENTS[args.experiment]
     print(run("moon", "version", "--all").decode("utf-8").strip())
@@ -152,6 +159,10 @@ def main():
         originals = check_merge(module, reports["wasm"], args.cli)
         if args.sarif_tools:
             check_sarif_tools(args.sarif_tools.resolve(strict=True), originals)
+    elif args.experiment == "vscode":
+        from check_vscode import check_extension
+
+        check_extension(module, reports["wasm"], args.cli)
     else:
         check_minimal(json.loads(reports["wasm"]))
         if args.sarif_tools:

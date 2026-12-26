@@ -1,0 +1,149 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const path = require("node:path");
+const vscode = require("vscode");
+
+const { commands, languages, window, workspace } = vscode;
+
+function diagnostics(doc) {
+  return languages.getDiagnostics(doc.uri).filter(d => d.source === "Moon-Fwcheck");
+}
+
+// Activation and background analysis can finish before or after the editor opens.
+function waitForCode(doc, code) {
+  return new Promise((resolve, reject) => {
+    const listener = languages.onDidChangeDiagnostics(check);
+    const timer = setTimeout(() => {
+      listener.dispose();
+      const seen = diagnostics(doc).map(d => d.code);
+      reject(new Error("Waiting for " + code + " in " + doc.uri + ", observed " + JSON.stringify(seen)));
+    }, 20_000);
+    function check() {
+      const finding = diagnostics(doc).find(d => d.code === code);
+      if (finding) {
+        clearTimeout(timer);
+        listener.dispose();
+        resolve(finding);
+      }
+    }
+    check();
+  });
+}
+
+function checkRange(doc, range, row, start, end, text) {
+  assert.deepEqual(
+    [range.start.line, range.start.character, range.end.line, range.end.character],
+    [row, start, row, end],
+  );
+  assert.equal(doc.getText(range), text);
+}
+
+async function replaceAll(editor, text) {
+  const doc = editor.document;
+  const range = new vscode.Range(doc.positionAt(0), doc.positionAt(doc.getText().length));
+  assert.ok(await editor.edit(edit => edit.replace(range, text)));
+}
+
+// Accept the preset packet and the first path item in the isolated test window.
+// Trigger acceptance until the command settles, regardless of worker startup time.
+async function followFirstStep() {
+  let timer;
+  let timeout;
+  try {
+    const trace = commands.executeCommand("moon-fwcheck.trace");
+    const deadline = new Promise((_, reject) => {
+      timeout = setTimeout(() => reject(new Error("Trace picker timed out")), 20000);
+      timer = setInterval(() => {
+        commands.executeCommand("workbench.action.acceptSelectedQuickOpenItem").then(undefined, reject);
+      }, 200);
+    });
+    await Promise.race([trace, deadline]);
+  } finally {
+    clearInterval(timer);
+    clearTimeout(timeout);
+  }
+}
+
+exports.run = async () => {
+  const extension = vscode.extensions.getExtension("dieci-faust.moon-fwcheck");
+  assert.ok(extension, "The installed Moon-Fwcheck extension was not found");
+  // The runner removes the entire test workspace after the host releases its watchers.
+  const dir = await fs.mkdtemp(path.join(process.env.FWCHECK_TEST_WORKSPACE, "Moon 标点 # "));
+  const opened = [];
+  async function open(family, text) {
+    const file = path.join(dir, "同名 规则 # 1." + family);
+    await fs.writeFile(file, text, "utf8");
+    const doc = await workspace.openTextDocument(vscode.Uri.file(file));
+    opened.push(doc);
+    await window.showTextDocument(doc, { preview: false });
+    assert.equal(doc.languageId, "moon-fwcheck-" + family);
+    return doc;
+  }
+
+  try {
+    const rules = rule => "*filter\r\n:INPUT DROP [0:0]\r\n" + rule + "\r\nCOMMIT\r\n";
+    const ipv4 = await open("v4", "\uFEFF" + rules(
+      '-A INPUT -m comment --comment "🌙" -p tcp --dport BAD🌙 -j DROP',
+    ));
+    assert.equal(ipv4.eol, vscode.EndOfLine.CRLF);
+    // No command or explicit activation. Opening a file must trigger analysis.
+    const badPort = await waitForCode(ipv4, "PARSE006");
+    assert.ok(extension.isActive);
+    assert.equal(badPort.severity, vscode.DiagnosticSeverity.Error);
+    // The first emoji shifts the start, and the second changes the length.
+    checkRange(ipv4, badPort.range, 2, 50, 55, "BAD🌙");
+    const partial = await waitForCode(ipv4, "FW008");
+    const bom = ipv4.getText().startsWith("\uFEFF") ? 1 : 0;
+    checkRange(ipv4, partial.range, 0, bom, bom + 7, "*filter");
+
+    const ipv6 = await open("v6", rules(
+      "-A INPUT -s 2001:db8::/32 -p tcp --dport 80 -j ACCEPT\r\n" +
+      "\t-A INPUT -s 2001:db8:1::/48 -p tcp --dport 80 -j DROP",
+    ));
+    const shadow = await waitForCode(ipv6, "FW001");
+    assert.deepEqual(diagnostics(ipv6).map(d => d.code), ["FW001"]);
+    checkRange(ipv6, shadow.range, 3, 1, 3, "-A");
+    assert.equal(shadow.relatedInformation?.length, 1);
+    const related = shadow.relatedInformation[0].location;
+    assert.equal(related.uri.toString(), ipv6.uri.toString());
+    checkRange(ipv6, related.range, 2, 0, 2, "-A");
+    const active = window.activeTextEditor;
+    assert.equal(active.document, ipv6);
+    active.selection = new vscode.Selection(shadow.range.start, shadow.range.start);
+    await commands.executeCommand("moon-fwcheck.related");
+    assert.equal(window.activeTextEditor.document, ipv6);
+    checkRange(ipv6, window.activeTextEditor.selection, 2, 0, 2, "-A");
+
+    assert.deepEqual(diagnostics(ipv4).map(d => d.code).sort(), ["FW008", "PARSE006"]);
+    const editor = await window.showTextDocument(ipv4, { preview: false });
+    await replaceAll(editor, rules("\t-A INPUT -p tcp --dport STALE -j ACCEPT"));
+    await replaceAll(editor, rules("-A INPUT -p tcp --dport 443 -j ACCEPT"));
+    assert.ok(ipv4.isDirty);
+    await commands.executeCommand("moon-fwcheck.check");
+    assert.deepEqual(diagnostics(ipv4), []);
+    editor.selection = new vscode.Selection(0, 0, 0, 0);
+    await followFirstStep();
+    checkRange(ipv4, window.activeTextEditor.selection, 2, 0, 2, "-A");
+
+    // Wait for a fresh edit-driven result, then verify that neither the old
+    // positions nor diagnostics from the other file have been restored.
+    await replaceAll(editor, rules("-A INPUT -p tcp --dport NEW -j DROP"));
+    const current = await waitForCode(ipv4, "PARSE006");
+    checkRange(ipv4, current.range, 2, 24, 27, "NEW");
+    assert.deepEqual(diagnostics(ipv4).map(d => d.code).sort(), ["FW008", "PARSE006"]);
+    assert.deepEqual(diagnostics(ipv6).map(d => d.code), ["FW001"]);
+    checkRange(ipv6, diagnostics(ipv6)[0].range, 3, 1, 3, "-A");
+    console.log("PASS Moon-Fwcheck host: automatic checks, ranges, related rule and edits");
+  } finally {
+    for (const doc of opened) {
+      if (doc.isClosed) continue;
+      if (doc.isDirty) await doc.save();
+      await window.showTextDocument(doc, { preview: false });
+      if (window.activeTextEditor?.document === doc) {
+        await commands.executeCommand("workbench.action.closeActiveEditor");
+      }
+    }
+  }
+};

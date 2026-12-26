@@ -16,7 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-        experiment: [minimal-consumer, ipset, mooncap, sarif]
+        experiment: [minimal-consumer, ipset, mooncap, sarif, vscode]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     steps:
@@ -44,5 +44,16 @@ jobs:
       - name: Verify SARIF with both backends and Microsoft sarif-tools
         if: matrix.experiment == 'sarif' && runner.os == 'Linux'
         run: python scripts/check_consumer.py sarif --sarif-tools "$(command -v sarif)"
+      - name: Test the installed VSIX in VS Code
+        if: matrix.experiment == 'vscode' && runner.os == 'Linux'
+        working-directory: vscode-extension
+        run: xvfb-run -a npm run test:host
       - name: Check for changes to tracked files
         run: git diff --exit-code
+      - name: Save the tested VSIX
+        if: matrix.experiment == 'vscode' && runner.os == 'Linux'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: moon-fwcheck-vsix
+          path: vscode-extension/_build/moon-fwcheck.vsix
+          if-no-files-found: error

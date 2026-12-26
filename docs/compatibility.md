@@ -53,6 +53,20 @@ sarif copy -o merged.sarif compare.sarif single.sarif
 - **[P2 地址清单](../bridges/ipset/)**　[IPSet 0.3.4](https://github.com/tc-adventureking/moon-ipset) 各入口的默认值不同。`ip_network` 默认拒绝 `192.0.2.10/24`，`IpSet::from_cidrs` 和主仓 `IpRange::parse_cidr` 会归一化成 `192.0.2.0/24`。归并命令先用 `Cidr::parse(strict=true)` 检查所有输入。两个地址族的 40 个样例裁决都相同，但归并消除了重复项诊断，36 个查询的步数改变。保留主仓逐规则审计。
 - **[P3 离线查询](../bridges/mooncap/)**　[MoonCap 0.1.0](https://github.com/usagi-star/mooncap/tree/v0.1.0) 公开子包负责解码，主仓根包检查数据包模型。将输出和独立参考查询分别交给 `v0.3.0 compare`，四包报告逐字节一致。仅支持经典 PCAP 的原始 IPv4/TCP 记录。主仓示例适用 [Apache-2.0](../bridges/mooncap/fixtures/LICENSE)。
 
-## 后续 MoonBit 实验
+## P5 编辑器坐标与宿主
 
-- **P5**　主仓 [`cmd/web`](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/v0.3.0/cmd/web/pkg.generated.mbti) 可单独试用。编辑器需把从 1 开始的 Unicode 码点列转换为从 0 开始的 UTF-16 位置。该子包与 P1 的根包兼容性分开验证。
+[P5](../bridges/vscode/) 使用主仓 [`cmd/web`](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/v0.3.0/cmd/web/pkg.generated.mbti) 和根包，两个后端都从 Mooncakes 安装。验收脚本对 P1–P4 仍只允许导入主仓根包。VS Code 使用打包后的 JS，在后台线程中处理当前缓冲区。
+
+[词法器](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/v0.3.0/lexer.mbt#L64-L93)按 Unicode 码点计数，[桥接入口](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/v0.3.0/cmd/web/bridge.mbt#L126-L141)去掉至多一个开头 BOM。VS Code 的行与字符从 0 开始，字符偏移按 UTF-16 码元计。实测如下。
+
+| 场景 | 主仓 `(行, 列, 长度)` | VS Code `行 [起, 止)` | 实际文本 |
+| --- | --- | --- | --- |
+| [IPv6 样例](../bridges/vscode/fixtures/unicode.v6)注释与错误端口各有一个 🌙 | `(3, 70, 4)` | `2 [70, 75)` | `BAD🌙` |
+| [Windows 宿主测试](../vscode-extension/test/host.cjs)的 IPv4 错误端口 | `(3, 50, 4)` | `2 [50, 55)` | `BAD🌙` |
+| [HTTPS 样例](../bridges/vscode/fixtures/https.v4)制表符后的遮蔽诊断 | `(5, 2, 2)` | `4 [1, 3)` | `-A` |
+| 上一条诊断关联的先行规则 | `(4, 3, 2)` | `3 [2, 4)` | `-A` |
+| 原文以 U+FEFF 和 `BAD🌙` 开头 | `(1, 1, 4)` | `0 [1, 6)` | `BAD🌙` |
+
+主仓缺入口链时把停止位置指向表头，缺表时 `stopSpan` 为 `null`。关联与停止位置分别转换，保留缺失状态。跳转按执行次序排列，允许先进入用户链再返回到行号更小的调用方。
+
+本地实测为 Windows、VS Code 1.151.1、Node 26.13.0 和 `moonc v1.0.0-rc1`。使用独立用户配置安装 VSIX 后验证自动激活、双文件、未保存编辑、诊断关联与追踪选区。语言贡献本身在本次测试中没有触发自动检查，扩展显式声明两项 `onLanguage`。扩展 API 类型基线为 1.96，未逐版本实测。

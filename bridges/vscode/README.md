@@ -1,0 +1,44 @@
+# P5 · VS Code 能否选中正确的规则？
+
+打开 [unicode.v6](fixtures/unicode.v6)，第 3 行的注释和错误端口各有一个 🌙。期望 `PARSE006` 选中 `BAD🌙`，左端不多选空格，右端不切开表情。打开 [https.v4](fixtures/https.v4)，第 5 行的 `FW001` 应关联到第 4 行先放行的规则。用默认查询执行 `Moon-Fwcheck: Trace Packet` 可以逐步跳到第 3、4 行。
+
+## 安装和试用
+
+1. 从 [GitHub Actions](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/workflows/minimal-consumer.yml) 成功的运行中下载 `moon-fwcheck-vsix` 并解压，或按下节自行生成。
+2. 在 VS Code 桌面版打开「扩展」视图，点右上角 `…`，选择「从 VSIX 安装」，选中 `moon-fwcheck.vsix`。
+3. 打开样例，在「问题」面板查看结果。更多操作见[扩展使用说明](../../vscode-extension/README.md)。
+
+安装包内含分析器，运行时无需额外工具。安装包仅用于实验，未发布到 Marketplace。
+
+## 在仓库根目录构建
+
+需要 MoonBit、Python 3.10+、Node.js 24.5+ 和 npm。首次使用需能访问 Mooncakes、npm 和主仓发布附件。可用 `--cli PATH_TO_MAIN_WASM` 复用已有 v0.3.0 附件。
+
+```sh
+moon -C bridges/vscode update
+python scripts/check_consumer.py vscode
+```
+
+[验收脚本](../../scripts/check_vscode.py)会在 `vscode-extension/` 中运行 `npm ci --ignore-scripts`，根据锁文件重建开发依赖。输出为 `vscode-extension/_build/moon-fwcheck.vsix`。脚本核对 VSIX 文件清单与内容，并用 v0.3.0 CLI 独立生成两个样例的原始报告，再用 Python 的 UTF-16 编码计算期望位置。四个 Node 测试覆盖原文切片、两种地址族、实际执行顺序及未裁决路径。
+
+只看 MoonBit 演示可执行 `moon -C bridges/vscode run . --target wasm` 或将后端换为 `js`。两者均调用相同的[分析入口](engine/review.mbt)。
+
+**真实宿主验收**　构建后执行 `npm --prefix vscode-extension run test:host`。Linux 无桌面环境时在命令前加 `xvfb-run -a`。默认下载固定版 VS Code 1.151.1，也可将 `VSCODE_EXECUTABLE_PATH` 设为已有的 VS Code 可执行文件（Windows 为 `Code.exe`）。[测试程序](../../vscode-extension/test/run.cjs)用全新临时配置和扩展目录安装 VSIX，检查加载位置，再在[实际编辑器](../../vscode-extension/test/host.cjs)核对诊断与选区。不会安装到个人配置。
+
+## 坐标约定
+
+| 输入或输出 | 行 | 列与长度 |
+| --- | --- | --- |
+| 主仓 `span` | 从 1 开始 | `column` 从 1 开始，`length` 按 Unicode 码点计数 |
+| 扩展 `range` | 从 0 开始 | `start`、`end` 是行内 UTF-16 码元偏移，左闭右开 |
+
+[坐标模块](coordinates/coordinates.mbt)按原始缓冲区分行，分别查起点 `column − 1` 与终点 `column − 1 + length`。例如 [unicode.v6](fixtures/unicode.v6) 的原始位置为 `(3, 70, 4)`，编辑器选区为第 `2` 行 `[70, 75)`。前一个 🌙 影响起点，第二个 🌙 还会影响长度。
+
+- CRLF 计一次换行，制表符计一个码元。保留组合字符、零宽连接符和引号，不按视觉宽度或字素簇计算。主仓 `cmd/web` 拒绝单独的 CR。
+- 通常 VS Code 已消费文件开头的 BOM。仅当 `getText()` 仍以 U+FEFF 开始，才补回入口移除的一个码点，而且只在第一行补一次。
+- 主位置、关联位置、每个追踪步骤和停止位置分别映射。保留原始 `span` 便于核对。合法的空选区不会扩大，越界会拒绝整份结果。没有停止位置时不创建跳转。
+- [扩展](../../vscode-extension/src/extension.ts)用原文档 URI 和版本绑定结果。打开、编辑后自动检查，旧标记随修改清除。文档关闭或版本变化时丢弃过时结果，切换编辑器后取消旧追踪的跳转。
+
+## 依赖边界
+
+本模块只从 Mooncakes 引入 `Dieci-Faust/moon_fwcheck@0.3.0`，使用根包的 `SourceSpan` 和公开的 [cmd/web.run](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/v0.3.0/cmd/web/pkg.generated.mbti)。主仓负责规则解析、分析、单包追踪和输入限制。下游 MoonBit 负责请求与坐标转换，TypeScript 负责文档生命周期和交互。安装包附本仓许可证、主仓及 MoonBit core 的许可和声明。

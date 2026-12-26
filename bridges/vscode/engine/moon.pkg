@@ -1,0 +1,14 @@
+import {
+  "Dieci-Faust/fwcheck_vscode/coordinates",
+  "Dieci-Faust/moon_fwcheck" @fw,
+  "Dieci-Faust/moon_fwcheck/cmd/web",
+  "moonbitlang/core/json",
+}
+
+supported_targets = "js+wasm"
+
+pkgtype(kind: "foreign_library")
+
+options(
+  link: { "js": { "format": "esm" } },
+)

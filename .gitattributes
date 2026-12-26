@@ -7,6 +7,9 @@ moon.pkg text eol=lf
 *.v6 text eol=lf
 *.json text eol=lf
 *.py text eol=lf
+*.ts text eol=lf
+*.cjs text eol=lf
+*.mjs text eol=lf
 *.yml text eol=lf
 *.md text eol=lf
 # Retain the OASIS original's CRLF bytes for the pinned SHA-256.

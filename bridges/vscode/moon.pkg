@@ -1,0 +1,18 @@
+import {
+  "Dieci-Faust/fwcheck_vscode/engine",
+}
+
+supported_targets = "js+wasm"
+
+pkgtype(kind: "executable")
+
+rule(
+  name: "embed_example",
+  command: "moon tool embed --text --input $input --output $output --name example",
+)
+
+dev_build(
+  rule: "embed_example",
+  input: "fixtures/https.v4",
+  output: "example.generated.mbt",
+)
