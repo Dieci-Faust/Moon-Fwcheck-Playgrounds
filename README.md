@@ -1,19 +1,17 @@
 # Moon-Fwcheck-Playgrounds
 
-[![Mooncakes integrations](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/workflows/minimal-consumer.yml/badge.svg?branch=main)](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/workflows/minimal-consumer.yml)
+**[下载完整试用包 v0.6.1（ZIP）](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.6.1/Moon-Fwcheck-Playgrounds-0.6.1.zip)** · [仅下载 VS Code 扩展（VSIX）](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.6.1/Moon-Fwcheck-0.6.1.vsix) · [发布说明与校验清单](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.6.1)
 
 **改完防火墙规则，哪些流量的裁决变了？哪些地址刚刚失去访问权限？** 这里用 MoonBit 社区包把离线抓包、规则比较、策略验证和 VS Code 定位串起来。你可以从合成样例开始，也可以用自己的两版规则和脱敏输入，在本地复验同一份报告。
 
-本仓是 [Moon-Fwcheck](https://github.com/Dieci-Faust/Moon-Fwcheck) 的下游实验仓。六个独立模块从 Mooncakes 引入已发布的包，主仓保持零第三方依赖。实验不发包，也不修改主机防火墙。
-
-**P0–P10 已实现** · [跨机评审](docs/review.md) · [路线图与下一步](ROADMAP.md) · [开发交接](agent.md) · [兼容性实测](docs/compatibility.md) · [开发日志](docs/development-log.md)
+**第一次试用选 ZIP**，内含安装包、[中文上手说明](docs/quickstart.txt)和[三套演示](#选一个演示)，无需登录 GitHub。只想升级扩展时，选单独的 VSIX 即可。
 
 ## 第一次用，先装 VS Code 扩展
 
-只需要桌面版 VS Code 1.96 或更新版本。**不用打开终端，也不用安装 Python、Node.js 或 MoonBit。** 分析在本机完成。
+只需要桌面版 VS Code 1.96 或更新版本。**不用打开终端，也不用安装 Python、Node.js 或 MoonBit。** 分析在本机完成，不发送数据包，也不修改防火墙。
 
-1. 登录 GitHub，打开 [Actions 主分支运行列表](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/workflows/minimal-consumer.yml?query=branch%3Amain)。点最新一条绿色成功记录的标题，向下滚动到 **Artifacts**，只需下载 **moon-fwcheck-vsix**。完整解压 ZIP，里面有 `moon-fwcheck.vsix` 安装包、[先读我.txt](docs/quickstart.txt) 和三套演示。扩展还未上架 Marketplace。
-2. 打开 VS Code，点左侧「扩展」→ 右上角「…」→「从 VSIX 安装」，选择解压出来的文件。如果出现「重新加载窗口」，点它。已安装 0.6.0 的用户也可以这样升级到 **0.6.1**。
+1. [下载完整试用包](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.6.1/Moon-Fwcheck-Playgrounds-0.6.1.zip)，把 ZIP 全部解压到一个文件夹。找到 `moon-fwcheck.vsix`，保留旁边的三个演示文件夹。
+2. 打开 VS Code，点左侧「扩展」→ 右上角「…」→「从 VSIX 安装」，选择 `moon-fwcheck.vsix`。如果出现「重新加载窗口」，点它。
 3. 点左侧的 **Moon-Fwcheck 盾牌** →「打开示例」。第 4 行先放行，因此第 5 行的丢弃不会生效。悬停在其中一行可以同时看到两条规则，点侧栏行号即可来回定位。
 4. 在侧栏搜索 `192.0.2.10 443`。第 4 行写的是 `192.0.2.0/24`，也会被找到。点「试用数据」看三条查询的结果，第一条由第 4 行放行。想看原因再展开「执行路径」。
 
@@ -21,18 +19,24 @@
 
 ## 选一个演示
 
+**建议先看 SSH 权限变化。** 四条样本查询的结果都没变，但整个 `192.0.2.128/25` 网段失去了 SSH 访问权限。
+
+1. 在盾牌侧栏点「打开回放报告」，选择[完整试用包](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.6.1/Moon-Fwcheck-Playgrounds-0.6.1.zip)解压目录中的 `moon-fwcheck-policy/policy.json`。
+2. 展开第 1 项，点「停止位置」。左侧旧版第 8 行放行，右侧新版第 3 行默认丢弃。
+
 | 你想核对什么 | 解压后的文件夹 | 打开的文件 | 先看这里 |
 | --- | --- | --- | --- |
 | [改动后哪些地址不再符合要求？](bridges/policy/) | `moon-fwcheck-policy` | `policy.json` | 第 1 项，管理网 SSH 的首个反例 `192.0.2.128` |
 | [IPv4 和 IPv6 混在一起，记录顺序还对吗？](docs/replay.md#p8-双栈演示) | `moon-fwcheck-capture` | `capture.json` | 第 2 和第 66 条，分别查看 IPv6 UDP 和 IPv4 TCP |
 | [两版都放行，依据变了吗？](docs/replay.md) | `moon-fwcheck-replay` | `replay.json` | 第 4 个包，停止位置从第 6 行移到第 8 行 |
 
-### 直接用 VS Code 查看
+换一套演示时，再点「打开回放报告」，选择对应文件夹**顶层**的清单。展开记录，点「首次分歧」和「停止位置」对照两侧源码。
 
-1. 打开解压后的 `moon-fwcheck-vsix` 文件夹，任选上表一套演示。若只想更新演示，也可从同一次成功运行单独下载同名 ZIP 并完整解压。
-2. 在盾牌侧栏点「打开回放报告」，选择该演示文件夹**顶层**的对应文件。展开记录，依次点击「首次分歧」和「停止位置」，对照两侧源码。
+## 项目与复验
 
-只查看下载的演示无需安装编译工具。也可以[自行构建 VSIX](bridges/vscode/README.md#在仓库根目录构建)。
+本仓是 [Moon-Fwcheck](https://github.com/Dieci-Faust/Moon-Fwcheck) 的下游实验仓。六个独立模块从 Mooncakes 引入已发布的包，主仓保持零第三方依赖。可以[自行构建 VSIX](bridges/vscode/README.md#在仓库根目录构建)，也可以用下面的命令复验报告。
+
+**P0–P10 已实现** · [跨机评审](docs/review.md) · [路线图与下一步](ROADMAP.md) · [开发交接](agent.md) · [兼容性实测](docs/compatibility.md) · [开发日志](docs/development-log.md)
 
 ### 在本地生成和复验
 
@@ -108,6 +112,8 @@ python scripts/review.py --baseline bridges/policy/fixtures --candidate bridges/
 - **分享前**　仅使用获授权、已脱敏的输入。报告保留规则和地址。回放只解释给定查询，范围验证只覆盖声明的条件，两者都不能证明真实服务可达。
 
 ## 社区包怎样协作
+
+[![Mooncakes integrations](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/workflows/minimal-consumer.yml/badge.svg?branch=main)](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/workflows/minimal-consumer.yml)
 
 各模块使用 `Dieci-Faust/moon_fwcheck@0.3.0`。规则语义由主仓提供，批量比较和范围验证调用校验过摘要的 CLI。各模块通过文件和标准输入交换证据。
 

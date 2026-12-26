@@ -133,4 +133,5 @@ SARIF 合并保留完整 run，外部对照不能覆盖原件。固定样例有�
 1. 功能或命令变化更新 README 和对应专题。规划与验收条件集中维护在 [ROADMAP.md](ROADMAP.md)，交接流程变化更新本文件。把已实测的差异写入兼容性记录，阶段交付记入开发日志。
 2. 检查 `git status --short --branch`、`git diff --check` 和暂存区差异。文档变更检查相对链接、锚点、命令与预期退出码。按既有约定，本地验收后推送本仓 `main`。
 3. 以 `git rev-parse HEAD` 的完整 SHA 核对 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/workflows/minimal-consumer.yml) 的 push 运行。主分支共 20 个作业，含六个模块 × Ubuntu、Windows、macOS 和两个 Ubuntu 评审作业。三个 `vscode` 作业均执行 P6–P9。Ubuntu 的 `sarif` 另跑 Microsoft `sarif-tools==3.0.5`，`vscode` 另跑 `dpkt==1.9.8` 对照和 VSIX 真实宿主。
-4. 核对 `review` 和 `reproduce` 在两台机器上生成相同记录，接收端成功离线复验。确认同次运行的 `moon-fwcheck-vsix`、`moon-fwcheck-replay`、`moon-fwcheck-policy`、`moon-fwcheck-capture` 均非空、未过期且有 SHA-256。检查接收作业成功下载四份产物并用其中的扩展[重新打开报告](scripts/check_artifacts.py)。扩展目前通过 Actions 分发。
+4. 核对 `review` 和 `reproduce` 在两台机器上生成相同记录，接收端成功离线复验。确认同次运行的 `moon-fwcheck-vsix`、`moon-fwcheck-replay`、`moon-fwcheck-policy`、`moon-fwcheck-capture` 均非空、未过期且有 SHA-256。检查接收作业成功下载四份产物并用其中的扩展[重新打开报告](scripts/check_artifacts.py)。
+5. 公开试用入口指向 [GitHub Releases](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/latest)。发布新版本时同步 README、[安装说明](bridges/vscode/README.md#安装和试用)、[回放指南](docs/replay.md)和[评审指南](docs/review.md#连接性与自动验收)里的版本与下载链接。匿名下载整包、单独的 VSIX 和 `SHA256SUMS.txt`，核对摘要及整包内外的 VSIX，再用下载的扩展打开演示。

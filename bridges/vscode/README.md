@@ -4,13 +4,13 @@
 
 ## 安装和试用
 
-1. 从 [GitHub Actions](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/workflows/minimal-consumer.yml) 成功的运行中下载 `moon-fwcheck-vsix` 并解压，或按下节自行生成。
+1. [下载完整试用包 v0.6.1（ZIP）](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.6.1/Moon-Fwcheck-Playgrounds-0.6.1.zip)并全部解压，或按下节自行生成。
 2. 在 VS Code 桌面版打开「扩展」视图，点右上角 `…`，选择「从 VSIX 安装」，选中 `moon-fwcheck.vsix`。
 3. 点左侧盾牌 →「打开示例」。悬停在第 4 或第 5 行对照两条规则，点击侧栏行号来回定位。搜 `192.0.2.10 443` 可找到两条关联规则，点「试用数据」可直接追踪。更多操作见[扩展使用说明](../../vscode-extension/README.md)。
 
 安装包内含分析器，运行时无需额外工具。安装包仅用于实验，未发布到 Marketplace。
 
-0.6.1 起，`moon-fwcheck-vsix` 整包附带[三套演示](../../README.md#选一个演示)。点盾牌侧栏「打开回放报告」，选择 `moon-fwcheck-replay/replay.json` 对照两版规则的首次分歧和停止位置，选择 `moon-fwcheck-policy/policy.json` 核对[范围要求与反例](../policy/)，或选择 `moon-fwcheck-capture/capture.json` 按[原始记录号](../../docs/replay.md#p8-双栈演示)查看 IPv4、IPv6 与 TCP、UDP 混合回放。
+完整试用包附带[三套演示](../../README.md#选一个演示)。点盾牌侧栏「打开回放报告」，选择 `moon-fwcheck-replay/replay.json` 对照两版规则的首次分歧和停止位置，选择 `moon-fwcheck-policy/policy.json` 核对[范围要求与反例](../policy/)，或选择 `moon-fwcheck-capture/capture.json` 按[原始记录号](../../docs/replay.md#p8-双栈演示)查看 IPv4、IPv6 与 TCP、UDP 混合回放。
 
 扩展 0.5.0 起支持[新增回归回放](../policy/README.md#首个反例和新增回归)。本地执行 `python scripts/regressions.py` 后打开 `_build/regressions/regressions.json`，可分别定位原来就被丢弃的 `.0` 和因本次改动被丢弃的 `.2`。同目录的 `policy.json` 保留原有读取方式。
 

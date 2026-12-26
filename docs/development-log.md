@@ -1,5 +1,10 @@
 # 开发日志
 
+## 2026-12-26 · 发布 v0.6.1
+
+- [首个 GitHub Release](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.6.1) 对应[已通过三平台验收的提交](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/51982494438)。[首页](../README.md)提供完整 ZIP 和单独 VSIX 的直接下载链接，首次试用只需 ZIP。
+- 匿名下载 ZIP、VSIX 和 `SHA256SUMS.txt` 均返回 HTTP 200，内容与本地交付文件逐字节一致。解压后用包内扩展复核四包回放、SSH 范围变化和 66 条双栈记录。
+
 ## 2026-12-26 · Playgrounds 首个试用整包 0.6.1
 
 - [整包](../README.md#第一次用先装-vs-code-扩展)沿用扩展版本号。一次下载拿到 VSIX、[上手说明](quickstart.txt)、三套合成演示、许可证和校验清单。保留 Actions 的四个产物名，便于单独更新演示。P9、P10 评审目录不随包分发。

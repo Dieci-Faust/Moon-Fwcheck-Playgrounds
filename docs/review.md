@@ -94,4 +94,4 @@ python scripts/review.py --expect-sha256 EXPECTED_SHA256 --offline --verify _bui
 
 接收作业还下载同次运行的四份产物，检查压缩包摘要，再核对构建作业传递的 VSIX 文件摘要。它用[下载的扩展](../scripts/check_artifacts.py)打开三份下载的演示和重建的四地址报告，核对选区、裁决和跳转前的文件检查。评审包不另行上传。
 
-Git 能访问仓库、Actions 列表可见，都不能证明浏览器能下载附件。下载需登录 GitHub，匿名请求可能返回 `401`。如果浏览器或所在网络不允许下载，可[从源码构建](../bridges/vscode/README.md#在仓库根目录构建)并在本地生成演示。
+试用扩展和三套演示可直接[下载 Release 整包](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.6.1/Moon-Fwcheck-Playgrounds-0.6.1.zip)，无需登录 GitHub。若要核对特定提交的 Actions 产物，下载时仍需登录，匿名请求可能返回 `401`。如果所在网络不允许下载，可[从源码构建](../bridges/vscode/README.md#在仓库根目录构建)并在本地生成演示。

@@ -6,7 +6,7 @@
 
 ## 在 VS Code 中复核
 
-从 [GitHub Actions](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/workflows/minimal-consumer.yml) 选择主分支最新一次成功运行，下载并完整解压 `moon-fwcheck-vsix`。0.6.1 起整包已含三套演示。本地已有扩展和报告时，可直接使用本地文件。
+[下载完整试用包 v0.6.1（ZIP）](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.6.1/Moon-Fwcheck-Playgrounds-0.6.1.zip)并全部解压，保留安装包旁边的三个演示文件夹。本地已有扩展和报告时，可直接使用本地文件。
 
 1. 通过 VS Code 桌面版「扩展」视图右上角的 `…` →「从 VSIX 安装」安装 `moon-fwcheck.vsix`（0.2.0 起支持回放）。
 2. 点盾牌侧栏「打开回放报告」，选择 `moon-fwcheck-replay/replay.json`。也可以在资源管理器中右键该文件执行命令。
