@@ -66,6 +66,40 @@ async function followFirstStep() {
   }
 }
 
+async function checkReplay(opened) {
+  const dir = path.join(process.env.FWCHECK_TEST_WORKSPACE, "双版 # 1");
+  const manifest = vscode.Uri.file(path.join(dir, "replay.json"));
+  const open = () => commands.executeCommand("moon-fwcheck.replay", manifest);
+  const jump = (target, step) => commands.executeCommand("moon-fwcheck.replayJump", 3, target, step);
+  const find = name => window.visibleTextEditors.find(e => path.basename(e.document.fileName) === name);
+  assert.equal(await open(), true, "the installed engine must reproduce all three runs");
+  assert.equal(await commands.executeCommand("moon-fwcheck.replayJump", 3, "first", 0, "stale"), false);
+  assert.equal(await jump("first"), true);
+  const left = find("before.v4"), right = find("after.v4");
+  assert.ok(left && right && left.viewColumn !== right.viewColumn);
+  opened.push(left.document, right.document);
+  checkRange(left.document, left.selection, 5, 0, 2, "-A");
+  checkRange(right.document, right.selection, 5, 0, 2, "-A");
+  assert.equal(await jump("right", 1), true);
+  checkRange(right.document, right.selection, 6, 0, 2, "-A");
+  assert.equal(await jump("stop"), true);
+  checkRange(left.document, left.selection, 5, 0, 2, "-A");
+  checkRange(right.document, right.selection, 7, 0, 2, "-A");
+
+  // The selected side is unchanged, but the other editor now contains new lines.
+  const original = left.document.getText();
+  await replaceAll(left, "# unsaved\n" + original);
+  assert.equal(await jump("right", 0), false);
+  checkRange(right.document, right.selection, 7, 0, 2, "-A");
+  await replaceAll(left, original);
+  if (left.document.isDirty) await left.document.save();
+  assert.equal(await open(), true);
+  await fs.appendFile(path.join(dir, "after.v4"), "# changed on disk\n");
+  assert.equal(await jump("first"), false);
+  assert.equal(await open(), false, "changed snapshots must not load");
+  console.log("PASS installed replay: both columns, first difference, steps, stops and stale snapshots");
+}
+
 exports.run = async () => {
   const extension = vscode.extensions.getExtension("dieci-faust.moon-fwcheck");
   assert.ok(extension, "The installed Moon-Fwcheck extension was not found");
@@ -136,6 +170,7 @@ exports.run = async () => {
     assert.deepEqual(diagnostics(ipv6).map(d => d.code), ["FW001"]);
     checkRange(ipv6, diagnostics(ipv6)[0].range, 3, 1, 3, "-A");
     console.log("PASS Moon-Fwcheck host: automatic checks, ranges, related rule and edits");
+    await checkReplay(opened);
   } finally {
     for (const doc of opened) {
       if (doc.isClosed) continue;

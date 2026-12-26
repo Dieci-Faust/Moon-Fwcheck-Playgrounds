@@ -4,6 +4,20 @@
 
 这里是 [Moon-Fwcheck](https://github.com/Dieci-Faust/Moon-Fwcheck) 的下游实验仓。每个实验从 Mooncakes 引入已发布的包，在独立模块里验证跨包调用、报告交换或编辑器集成。主仓保持零第三方依赖。
 
+## 从抓包到两版规则的差异
+
+一个 SSH 包在修改前后都被放行，依据从第 6 行变成了第 8 行。用 MoonBit、Python 3.10+ 和 Node.js 24.5+ 在仓库根目录运行合成演示。
+
+```sh
+python scripts/replay.py
+```
+
+MoonCap 解码四个合成包，Moon-Fwcheck 逐包比较两版策略，SARIF 工具合并并核对证据。安装[扩展](bridges/vscode/README.md#安装和试用)后，执行 `Moon-Fwcheck: Open Replay Report`，选择 `_build/replay/replay.json`，展开第 4 个包，点击「首次分歧」或「停止位置」对照两侧源码。
+
+[回放指南与自定义输入](docs/replay.md) · [下载同次构建的 VSIX 和演示包](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/workflows/minimal-consumer.yml)
+
+## 独立实验
+
 | 从一个问题开始 | 运行后能看到什么 |
 | --- | --- |
 | [为什么第 5 行的拒绝没生效？](bridges/minimal-consumer/) | 第 4 行先放行了整个网段。SARIF 把遮蔽诊断关联到原始规则 |
@@ -45,5 +59,6 @@ moon -C bridges/minimal-consumer run . --target wasm
 | P3 [MoonCap](bridges/mooncap/) | 已实现 | 合成 PCAP 能否还原有序查询并复现主仓四包比较？ |
 | P4 [SARIF 汇流](bridges/sarif/) | 已实现 | 用 MoonBit 和社区 JSON Schema 包，能否在合并后核对完整路径、关联位置和包序号？ |
 | P5 [VS Code](bridges/vscode/) | 已实现 | 主仓的码点列如何准确映射到编辑器的 UTF-16 选区？[安装包与操作](vscode-extension/) |
+| P6 [双版回放](docs/replay.md) | 已实现 | 同一批离线查询能否复核到两侧的具体规则，并在源文件已变化时阻止过期跳转？ |
 
 各实验独立维护依赖、测试与 CI。正式功能及适用范围以[主仓发布说明](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0)为准。另见 [Mooncakes 接口](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck) · [在线工作台](https://dieci-faust.github.io/Moon-Fwcheck/) · [本仓许可证](LICENSE)。

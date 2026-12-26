@@ -44,6 +44,9 @@ jobs:
       - name: Verify SARIF with both backends and Microsoft sarif-tools
         if: matrix.experiment == 'sarif' && runner.os == 'Linux'
         run: python scripts/check_consumer.py sarif --sarif-tools "$(command -v sarif)"
+      - name: Replay MoonCap through the CLI, SARIF and editor
+        if: matrix.experiment == 'vscode'
+        run: python scripts/check_replay.py --cli bridges/vscode/_build/fwcheck-v0.3.0.wasm
       - name: Test the installed VSIX in VS Code
         if: matrix.experiment == 'vscode' && runner.os == 'Linux'
         working-directory: vscode-extension
@@ -56,4 +59,11 @@ jobs:
         with:
           name: moon-fwcheck-vsix
           path: vscode-extension/_build/moon-fwcheck.vsix
+          if-no-files-found: error
+      - name: Save the synthetic replay demo
+        if: matrix.experiment == 'vscode' && runner.os == 'Linux'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: moon-fwcheck-replay
+          path: _build/replay-demo/
           if-no-files-found: error

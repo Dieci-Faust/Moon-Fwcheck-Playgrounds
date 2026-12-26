@@ -71,11 +71,7 @@ fn annotate(text : String, output : Json) -> Json raise ReviewError {
     doc.attach(item, "relatedSpan", "relatedRange", optional=true)
   }
   for trace in traces {
-    guard trace is { "steps": Array(steps), .. } else { raise InvalidLocation }
-    for step in steps {
-      doc.attach(step, "span", "range")
-    }
-    doc.attach(trace, "stopSpan", "stopRange", optional=true)
+    doc.attach_trace(trace)
   }
   report
 }

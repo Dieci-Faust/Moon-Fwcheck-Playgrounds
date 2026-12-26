@@ -1,9 +1,10 @@
 import * as vscode from "vscode";
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
+import { registerReplay } from "./replay";
 
 type Document = vscode.TextDocument;
-type Position = { line: number; start: number; end: number };
+export type Position = { line: number; start: number; end: number };
 type Finding = {
   code: string;
   message: string;
@@ -11,7 +12,7 @@ type Finding = {
   range: Position;
   relatedRange?: Position;
 };
-type Trace = {
+export type Trace = {
   table: string;
   entryChain: string;
   outcome: { kind: string; message: string };
@@ -65,18 +66,21 @@ function reveal(editor: vscode.TextEditor, target: vscode.Range) {
 function review(doc: Document, packet: string): Promise<Report> {
   const units = doc.offsetAt(doc.lineAt(doc.lineCount - 1).range.end);
   if (units > 256 * 1024) throw new Error("规则文件不能超过 256 KiB");
-  const text = doc.getText();
+  return runWorker({ text: doc.getText(), family: family(doc), packet });
+}
+
+function runWorker<T>(workerData: Record<string, unknown>): Promise<T> {
   return new Promise((resolve, reject) => {
     const worker = new Worker(join(__dirname, "worker.mjs"), {
-      workerData: { text, family: family(doc), packet },
+      workerData,
       execArgv: [],
     });
     const timer = setTimeout(() => {
       reject(new Error("分析超时"));
       void worker.terminate();
-    }, 15000);
+    }, workerData.manifest ? 60000 : 15000);
     let replied = false;
-    worker.once("message", (result: Report | { error: string }) => {
+    worker.once("message", result => {
       replied = true;
       if ("error" in result) reject(new Error(result.error));
       else resolve(result);
@@ -111,6 +115,7 @@ function traceItems(trace: Trace) {
 
 export function activate(context: vscode.ExtensionContext) {
   const { window, workspace, commands } = vscode;
+  registerReplay(context, runWorker);
   const problems = vscode.languages.createDiagnosticCollection("moon-fwcheck");
   const timers = new Map<Document, NodeJS.Timeout>();
   const failures = new Map<Document, string>();

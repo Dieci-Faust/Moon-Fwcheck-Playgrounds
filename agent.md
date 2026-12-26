@@ -2,7 +2,7 @@
 
 ## 当前进度
 
-2026-12-26 已实现 P0–P5。维护者希望证明 MoonBit 社区包能组合成可复现的应用。只有在准确性和审计证据得到验证后，才考虑精简主仓。现阶段保持主仓不变，五个实验各自独立运行。见[兼容性记录](docs/compatibility.md)与[开发日志](docs/development-log.md)。
+2026-12-26 已实现 P0–P6。维护者希望证明 MoonBit 社区包能组合成可复现的应用。只有在准确性和审计证据得到验证后，才考虑精简主仓。现阶段保持主仓不变，五个实验各自独立运行。[P6 双版回放](docs/replay.md)通过命令与文件串联 P3、P4、P5。见[兼容性记录](docs/compatibility.md)与[开发日志](docs/development-log.md)。
 
 ## 接手时先跑
 
@@ -19,6 +19,7 @@ python scripts/check_consumer.py ipset
 python scripts/check_consumer.py mooncap
 python scripts/check_consumer.py sarif
 python scripts/check_consumer.py vscode
+python scripts/check_replay.py
 ```
 
 | 模块 | 每后端测试 | 重点复核 |
@@ -27,11 +28,11 @@ python scripts/check_consumer.py vscode
 | [P2](bridges/ipset/) | 6 | 每族 6 项变 3 项、20 次裁决一致、步数 112 → 63。跨过例外合并的反例必须改变裁决 |
 | [P3](bridges/mooncap/) | 7 | 主仓 CLI 比较产生 2 个裁决变化、1 个路径变化和 1 个相同。第 4 项第 6 行分歧，第 8 行最终放行 |
 | [P4](bridges/sarif/) | 11 | 3 个 run 含 7、4、3 条结果，保留 8 条追踪和 4 处关联位置。删掉 `codeFlows` 仍符合 Schema，但 `--verify` 必须退出 1 |
-| [P5](bridges/vscode/) | 12 | `unicode.v6` 选中 `BAD🌙`，`https.v4` 第 5 行关联第 4 行。另有 4 项 Node 测试和[真实安装包测试](vscode-extension/test/host.cjs) |
+| [P5 与 P6](bridges/vscode/) | 17 | `unicode.v6` 选中 `BAD🌙`。双版回放时第 4 个包在第 6 行分歧，分别停在第 6、8 行。另有 11 项 Node 测试和[真实安装包测试](vscode-extension/test/host.cjs) |
 
 每个模块的 Wasm 与 JS 演示输出应逐字节一致。三个标准输入命令单独以 Wasm 验收。P3–P5 首次运行会[下载并校验主仓发布的 `main.wasm`](scripts/fwcheck_cli.py)，可用 `--cli` 传入已有文件。P4 的报告与对应规则会保存在 `bridges/sarif/_build/reports/`。
 
-维护者已确认从 P4 起各阶段沿用当前交付流程。完成本地验收后推送本仓 `main`，按提交 SHA 核对 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/workflows/minimal-consumer.yml)。当前应有 5 个实验 × 3 个平台。Ubuntu 的 P4 还须通过 Microsoft `sarif-tools` 对照，P5 要核对宿主测试和 `moon-fwcheck-vsix` 产物。该流程仅涉及本仓交付，未发布到扩展市场。
+维护者已确认从 P4 起各阶段沿用当前交付流程。完成本地验收后推送本仓 `main`，按提交 SHA 核对 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/workflows/minimal-consumer.yml)。当前应有 5 个实验 × 3 个平台，P6 在三个 `vscode` 作业内执行。Ubuntu 的 P4 还须通过 Microsoft `sarif-tools` 对照，P5/P6 要核对宿主测试和 `moon-fwcheck-vsix`、`moon-fwcheck-replay` 两份产物。未发布到扩展市场。
 
 ## 开发边界
 
@@ -50,3 +51,5 @@ P4 保留完整 run，禁止用外部对照产生的合并件覆盖原件。变�
 P5 的 [MoonBit 入口](bridges/vscode/engine/review.mbt)另调用主仓 `cmd/web`。它会移除一个开头 BOM，只有缓冲区中仍存在的 BOM 需要在第一行补回。起止位置都按原文逐码点换算为 UTF-16，不能将主仓长度直接加到起始偏移上。主位置、关联位置和追踪跳转均用这一套映射，保留文档 URI、版本和执行次序。
 
 P5 使用 Node 24.5+，默认验收会以锁文件重建开发依赖并输出 `vscode-extension/_build/moon-fwcheck.vsix`。改动交互后运行 `npm --prefix vscode-extension run test:host`，可设 `VSCODE_EXECUTABLE_PATH` 指定本机可执行文件。使用临时配置和独立扩展目录，以编辑器实际选中的文本验收。保留两个显式 `onLanguage` 激活事件，避免必须先手动执行命令。变更阶段状态时同步更新 README、兼容性记录和开发日志。
+
+P6 用 `python scripts/replay.py` 生成 `_build/replay/`，用 `python scripts/check_replay.py` 生成宿主测试依赖的 `_build/replay-demo/`。改动回放时先跑两个脚本，再跑宿主测试。不要覆盖已有报告。快照、查询和报告按原始字节计算摘要。改动格式时一并核对[生成器](scripts/replay.py)、[加载器](vscode-extension/src/bundle.ts)与 [MoonBit 复算](bridges/vscode/engine/replay.mbt)。主仓 CLI 的退出码 3 表示未裁决，应保留完整路径和原因。界面跳转只使用复算得到的坐标，拒绝过期文件及未保存的编辑。

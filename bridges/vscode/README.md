@@ -10,6 +10,8 @@
 
 安装包内含分析器，运行时无需额外工具。安装包仅用于实验，未发布到 Marketplace。
 
+扩展 0.2.0 还可以[打开双版回放](../../docs/replay.md)。下载同一次运行的 `moon-fwcheck-replay` 并解压，在 `Moon-Fwcheck: Open Replay Report` 中选择 `replay.json`，可以按数据包查看两版规则的首次分歧和停止位置。
+
 ## 在仓库根目录构建
 
 需要 MoonBit、Python 3.10+、Node.js 24.5+ 和 npm。首次使用需能访问 Mooncakes、npm 和主仓发布附件。可用 `--cli PATH_TO_MAIN_WASM` 复用已有 v0.3.0 附件。
@@ -19,11 +21,11 @@ moon -C bridges/vscode update
 python scripts/check_consumer.py vscode
 ```
 
-[验收脚本](../../scripts/check_vscode.py)会在 `vscode-extension/` 中运行 `npm ci --ignore-scripts`，根据锁文件重建开发依赖。输出为 `vscode-extension/_build/moon-fwcheck.vsix`。脚本核对 VSIX 文件清单与内容，并用 v0.3.0 CLI 独立生成两个样例的原始报告，再用 Python 的 UTF-16 编码计算期望位置。四个 Node 测试覆盖原文切片、两种地址族、实际执行顺序及未裁决路径。
+[验收脚本](../../scripts/check_vscode.py)会在 `vscode-extension/` 中运行 `npm ci --ignore-scripts`，根据锁文件重建开发依赖。输出为 `vscode-extension/_build/moon-fwcheck.vsix`。脚本核对 VSIX 文件清单与内容，并用 v0.3.0 CLI 独立生成两个样例的原始报告，再用 Python 的 UTF-16 编码计算期望位置。Node 测试覆盖原文切片、两种地址族、实际执行顺序、未裁决路径和回放文件校验。
 
 只看 MoonBit 演示可执行 `moon -C bridges/vscode run . --target wasm` 或将后端换为 `js`。两者均调用相同的[分析入口](engine/review.mbt)。
 
-**真实宿主验收**　构建后执行 `npm --prefix vscode-extension run test:host`。Linux 无桌面环境时在命令前加 `xvfb-run -a`。默认下载固定版 VS Code 1.151.1，也可将 `VSCODE_EXECUTABLE_PATH` 设为已有的 VS Code 可执行文件（Windows 为 `Code.exe`）。[测试程序](../../vscode-extension/test/run.cjs)用全新临时配置和扩展目录安装 VSIX，检查加载位置，再在[实际编辑器](../../vscode-extension/test/host.cjs)核对诊断与选区。不会安装到个人配置。
+**真实宿主验收**　构建后先执行 `python scripts/check_replay.py` 生成宿主使用的合成回放包，再执行 `npm --prefix vscode-extension run test:host`。Linux 无桌面环境时在 npm 命令前加 `xvfb-run -a`。默认下载固定版 VS Code 1.151.1，也可将 `VSCODE_EXECUTABLE_PATH` 设为已有的 VS Code 可执行文件（Windows 为 `Code.exe`）。[测试程序](../../vscode-extension/test/run.cjs)用全新临时配置和扩展目录安装 VSIX，检查加载位置，再在[实际编辑器](../../vscode-extension/test/host.cjs)核对诊断、双栏选区和过期报告拒绝行为。不会安装到个人配置。
 
 ## 坐标约定
 
