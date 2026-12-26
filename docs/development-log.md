@@ -1,5 +1,11 @@
 # 开发日志
 
+## 2026-12-26 · P9 新增回归回放
+
+- P9.1 固定[四地址输入](../bridges/policy/fixtures/four/)和[两版逐地址预期](../scripts/check_policy.py)。保留 P7 的首个反例 `.0`，确认回归仅有 `192.0.2.2/31`。
+- P9.2 [MoonBit 选包](../bridges/policy/engine/project.mbt)按原要求索引和 IPv4 数值最小地址关联两侧区域。[独立命令](../scripts/regressions.py)用 P6 回放 `.2`，保留原 P7 清单，支持导入旧包和跨目录复验。两后端各 14 项测试。补充追踪坐标原始数字校验，避免小数被 JavaScript 舍入。
+- P9.3 扩展 0.5.0 在同一要求下分别显示新版首个反例和新增回归。Windows 本地通过六个模块、四项端到端验收、23 项 Node 测试和 VS Code 1.151.1 隔离安装验证。[兼容性记录](compatibility.md#p9-新增回归与原代表包)列出实际选区与失败情形。三个平台的编辑器作业增加 [P9 验收](../scripts/check_regressions.py)，继续分发四份产物。
+
 ## 2026-12-26 · P8 后的交接与路线图
 
 - [README](../README.md) 按策略验证、双栈抓包和四包回放区分入口。[接手说明](../agent.md) 分开列出模块测试、报告验收与真实宿主前置条件。

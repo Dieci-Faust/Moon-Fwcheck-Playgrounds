@@ -1,7 +1,7 @@
 import { parentPort, workerData } from "node:worker_threads";
 import { basename } from "node:path";
 import { review, replay, replayBatch } from "./engine.mjs";
-import { loadBundle, loadCapture } from "./bundle.js";
+import { loadBundle, loadCapture, loadRegressions } from "./bundle.js";
 import { isDeepStrictEqual } from "node:util";
 
 function reproduce(bundle) {
@@ -17,8 +17,9 @@ const snapshot = ({ before, after, family = "ipv4" }) => ({ before, after, famil
 
 async function openReplay({ manifest, fingerprint }) {
   const capture = basename(manifest) === "capture.json";
+  const extended = basename(manifest) === "regressions.json" ? await loadRegressions(manifest) : undefined;
   if (fingerprint) {
-    const checked = await (capture ? loadCapture(manifest) : loadBundle(manifest));
+    const checked = extended ?? await (capture ? loadCapture(manifest) : loadBundle(manifest));
     if (fingerprint !== checked.fingerprint) throw new Error("回放文件已替换，请重新打开报告");
     return { verified: true };
   }
@@ -36,15 +37,29 @@ async function openReplay({ manifest, fingerprint }) {
     });
     return { ...metadata, packets, sources, mode: "capture" };
   }
-  const bundle = await loadBundle(manifest);
+  const bundle = extended?.bundle ?? await loadBundle(manifest);
   const result = reproduce(bundle);
   if (bundle.policy) {
-    const { project } = await import("./policy.mjs");
-    const { verifyPolicy } = await import("./policy-review.mjs");
+    const { project, selectRegressions } = await import("./policy.mjs");
+    const { verifyPolicy, verifyRegressions } = await import("./policy-review.mjs");
     result.policy = verifyPolicy(bundle.policy, result, project);
+    if (extended) {
+      const { selection, regression } = extended;
+      const replayed = regression && reproduce(regression);
+      const { selections } = verifyRegressions(
+        bundle.policy, selection, regression?.packets, replayed, selectRegressions,
+      );
+      // A sparse selection uses original check indices in the tree. Bind
+      // duplicate requirements by position, never by matching packet values.
+      result.policy.regressions = selections.map((choice, i) => {
+        const pair = replayed.packets[i];
+        if (pair.index !== i) throw new Error("新增回归的回放顺序不正确");
+        return { ...pair, ...choice, localIndex: i };
+      });
+    }
   }
   return { ...result, sources: [snapshot(bundle)], mode: bundle.family ? "batch" : "replay",
-    fingerprint: bundle.fingerprint };
+    fingerprint: extended?.fingerprint ?? bundle.fingerprint };
 }
 
 if (workerData.manifest) {

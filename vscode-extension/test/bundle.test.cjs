@@ -6,7 +6,7 @@ const fs = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
 const { test } = require("node:test");
-const { bundleFiles, loadBundle, loadCapture, sameBuffer } = require("../dist/bundle.js");
+const { bundleFiles, loadBundle, loadCapture, loadRegressions, sameBuffer } = require("../dist/bundle.js");
 
 const sha = data => createHash("sha256").update(data).digest("hex");
 const runs = ["left", "right", "analysis"].map(side => ({
@@ -220,6 +220,98 @@ test("policy file limits are byte-based and reject malformed UTF-8", async t => 
 
 const tcp = { src: "192.0.2.1", dst: "198.51.100.2", proto: "tcp", sport: 12000, dport: 22 };
 const udp = { src: "2001:db8::1", dst: "2001:db8::2", proto: "udp", sport: 12001, dport: 53 };
+
+async function regressionFixture(t, withChild = true) {
+  const policy = await policyFixture(t);
+  const { dir, files } = policy.replay;
+  const manifest = path.join(dir, "regressions.json");
+  const selection = JSON.stringify({
+    packets: withChild ? [tcp] : [],
+    selections: withChild ? [{ index: 3, beforeRegionIndex: 0, regionIndex: 1 }] : [],
+  }) + "\n";
+  const data = {
+    format: "moon-fwcheck-regressions/v1",
+    sha256: { "policy.json": sha(await fs.readFile(policy.manifest)), "selection.json": sha(selection) },
+  };
+  const child = path.join(dir, "regression");
+  const replay = structuredClone(policy.replay.data);
+  const save = async () => {
+    if (withChild) {
+      const json = JSON.stringify(replay);
+      await fs.writeFile(path.join(child, "replay.json"), json);
+      data.sha256["regression/replay.json"] = sha(json);
+    }
+    await fs.writeFile(manifest, JSON.stringify(data));
+  };
+  await fs.writeFile(path.join(dir, "selection.json"), selection);
+  if (withChild) {
+    await fs.mkdir(child);
+    for (const [name, text] of Object.entries({ ...files, "packets.json": JSON.stringify([tcp]) })) {
+      await fs.writeFile(path.join(child, name), text);
+      replay.sha256[name] = sha(text);
+    }
+  }
+  await save();
+  return { dir, manifest, child, policy, selection, data, replay, save };
+}
+
+test("regression navigation checks every file in both v1 bundles", async t => {
+  const { dir, manifest, policy, selection, data } = await regressionFixture(t);
+  const loaded = await loadRegressions(manifest);
+  assert.equal(loaded.fingerprint, sha(JSON.stringify(data)));
+  assert.equal(loaded.selection, selection);
+  assert.deepEqual(loaded.bundle, await loadBundle(policy.manifest));
+  assert.deepEqual(JSON.parse(loaded.regression.packets), [tcp]);
+  const names = bundleFiles(manifest);
+  assert.equal(new Set(names).size, 12 + 2 + 7);
+  for (const name of names) {
+    if (name === "regressions.json") continue;
+    const file = path.join(dir, name);
+    const original = await fs.readFile(file);
+    await fs.appendFile(file, " ");
+    await assert.rejects(loadRegressions(manifest));
+    await fs.writeFile(file, original);
+  }
+  await fs.truncate(path.join(dir, "selection.json"), (1 << 20) + 1);
+  await assert.rejects(loadRegressions(manifest), /大小/);
+  assert.ok(await loadBundle(policy.manifest), "v1 policy is still independent");
+});
+
+test("empty selections still require a bound policy and never accept an undeclared child", async t => {
+  const { child, manifest, data, save } = await regressionFixture(t, false);
+  assert.equal((await loadRegressions(manifest)).regression, undefined);
+  for (const bad of [
+    { format: "moon-fwcheck-regressions/v2" }, { extra: true },
+    { sha256: { "policy.json": data.sha256["policy.json"] } },
+    { sha256: { ...data.sha256, "../replay.json": sha("") } },
+    { sha256: { ...data.sha256, "selection.json": "A".repeat(64) } },
+  ]) {
+    await fs.writeFile(manifest, JSON.stringify({ ...data, ...bad }));
+    await assert.rejects(loadRegressions(manifest), /清单格式/);
+  }
+  await save();
+  await fs.mkdir(child);
+  await assert.rejects(loadRegressions(manifest), /未绑定/);
+});
+
+test("a rehashed regression replay cannot switch rule bytes or use v2", async t => {
+  const { child, manifest, replay, save } = await regressionFixture(t);
+  for (const name of ["before.v4", "after.v4"]) {
+    const pathName = path.join(child, name);
+    const old = await fs.readFile(pathName, "utf8");
+    const changed = old.slice(1); // remove BOM while keeping rule behavior unchanged
+    await fs.writeFile(pathName, changed);
+    replay.sha256[name] = sha(changed);
+    await save();
+    await assert.rejects(loadRegressions(manifest), /规则快照/);
+    await fs.writeFile(pathName, old);
+    replay.sha256[name] = sha(old);
+  }
+  replay.format = "moon-fwcheck-replay/v2";
+  replay.family = "ipv4";
+  await save();
+  await assert.rejects(loadRegressions(manifest), /回放清单/);
+});
 
 async function captureFixture(t, packets = [tcp, udp, ...Array(64).fill(tcp)]) {
   const { temp, files } = await fixture(t);

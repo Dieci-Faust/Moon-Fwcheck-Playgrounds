@@ -3,7 +3,7 @@
   "displayName": "Moon-Fwcheck",
   "description": "Check local iptables-save rules, jump to related rules and follow packet traces offline.",
   "publisher": "dieci-faust",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "license": "SEE LICENSE IN dist/LICENSE.txt",
   "repository": {
     "type": "git",
@@ -38,7 +38,7 @@
     },
     "menus": {
       "explorer/context": [
-        { "command": "moon-fwcheck.replay", "when": "resourceScheme == file && (resourceFilename == replay.json || resourceFilename == policy.json || resourceFilename == capture.json)", "group": "navigation" }
+        { "command": "moon-fwcheck.replay", "when": "resourceScheme == file && (resourceFilename == replay.json || resourceFilename == policy.json || resourceFilename == regressions.json || resourceFilename == capture.json)", "group": "navigation" }
       ],
       "view/title": [
         { "command": "moon-fwcheck.closeReplay", "when": "view == moon-fwcheck.packets", "group": "navigation" }

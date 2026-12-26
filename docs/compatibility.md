@@ -113,3 +113,18 @@ sarif copy -o merged.sarif compare.sarif single.sarif
 | 支持边界 | 257 条、超过 1 MiB、分片、损坏帧、不支持的协议和错误校验和均整份拒绝。IPv4 UDP 允许省略校验和，IPv6 UDP 拒绝零校验和 |
 
 复测命令为 `python scripts/check_capture.py`，安装可选的 dpkt 后加 `--dpkt`。扩展 0.4.0 兼容原有回放、策略核对、单批 `moon-fwcheck-replay/v2` 和整份 `moon-fwcheck-capture/v1`。当前验收使用合成离线记录，未接触生产抓包或实际主机防火墙。
+
+## P9 新增回归与原代表包
+
+在 Windows 上使用 MoonBit `0.1.20261126`、Node.js `26.13.0`、Python `3.12.6` 和 VS Code `1.151.1`。沿用 P7 的固定 CLI 和依赖。[独立对照](../scripts/check_regressions.py)检查两套 P6 回放，以及它们对应的原始范围和要求。
+
+| 对照 | 实测结果 |
+| --- | --- |
+| 四个地址 | `.0` 和 `.1` 均为 DROP → DROP，`.2` 和 `.3` 为 ACCEPT → DROP。首个反例 `.0` 只变路径，新增回归 `.2` 改变裁决。两者对应同一个新版区域，起点仍是 `.0` |
+| 数值和顺序 | `.2` 与 `.10` 两个不连续的地址都回归时选 `.2`。混合样例只有第 1 和第 4 项选中 `.2`，映射为要求索引 0、3 和子包索引 0、1 |
+| 旧包和空集 | 将 P7 的 SSH 示例导入新目录，原 `policy.json` 字节一致。首个反例和新增回归同为 `.128`。没有确认回归时省略子包，已有违反、未知、全部符合分别返回 4、3、0 |
+| 原因与预算 | 新版同时有违反和未知时返回 4，保留 `missingInputInterface`。推定默认放行保留 `implicitDefaultAccept`。分区超限出现 `regionLimit` 和空追踪时返回 2，不留下半份报告 |
+| 路径与坐标 | 调换重复要求、遗漏索引、用 `.0` 的整份回放替换 `.2`、篡改范围追踪或 SARIF 停止位置后重算摘要，复核均拒绝。JavaScript 可将 `3.0000000000000001` 舍入为 3，MoonBit 按原始数字拒绝小数行列或长度 |
+| 真实宿主 | 安装扩展 0.5.0 后，`.0` 两侧选中第 2 行 `:INPUT`，`.2` 选中旧版第 3 行 `-A` 和新版第 2 行 `:INPUT`。子包未保存编辑和选包被替换均阻止跳转。单独打开 P7 v1 仍可定位 `.0` |
+
+顶层 `moon-fwcheck-regressions/v1` 不改变 `moon-fwcheck-policy/v1` 或 `moon-fwcheck-replay/v1`。扩展复算集合、选包和所选路径。完整复验需执行 [P9 命令](../bridges/policy/README.md#首个反例和新增回归)，输入来源仍需独立确认。

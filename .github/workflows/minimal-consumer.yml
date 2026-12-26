@@ -50,6 +50,9 @@ jobs:
       - name: Verify policy ranges and replay counterexamples
         if: matrix.experiment == 'vscode'
         run: python scripts/check_policy.py --cli bridges/vscode/_build/fwcheck-v0.3.0.wasm
+      - name: Replay confirmed regressions alongside the original counterexamples
+        if: matrix.experiment == 'vscode'
+        run: python scripts/check_regressions.py --cli bridges/vscode/_build/fwcheck-v0.3.0.wasm
       - name: Replay mixed PCAP and PCAPNG batches in physical record order
         if: matrix.experiment == 'vscode' && runner.os != 'Linux'
         run: python scripts/check_capture.py --cli bridges/vscode/_build/fwcheck-v0.3.0.wasm

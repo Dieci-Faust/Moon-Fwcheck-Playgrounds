@@ -13,6 +13,19 @@ fn Notes::remember(self : Notes, reason : String) -> Unit {
 }
 
 ///|
+/// Validate the original number tokens before a JS reader can round them.
+/// A 256 KiB snapshot can end with an empty span one past the last character.
+fn check_span(value : Json) -> Unit raise PolicyError {
+  let limit = 256 * 1024
+  guard value is { "line": line, "column": column, "length": length, .. } &&
+    integer(line, limit + 1) > 0 &&
+    integer(column, limit + 1) > 0 else {
+    raise Invalid("追踪位置的行列须从 1 开始")
+  }
+  ignore(integer(length, limit))
+}
+
+///|
 /// The range verifier probes the first address of each inclusive interval.
 /// Keep the original trace in the report and identify it by its region index.
 fn check_trace(
@@ -59,6 +72,15 @@ fn check_trace(
   }
   guard (kind == "missingTable") == !has_table && (stop is Null) == !has_table else {
     raise Invalid("追踪停止位置与所选表不一致")
+  }
+  if has_table {
+    check_span(stop)
+  }
+  for step in steps {
+    guard step is { "span": span, .. } else {
+      raise Invalid("追踪步骤缺少位置")
+    }
+    check_span(span)
   }
   match kind {
     "ruleVerdict" | "defaultPolicy" => {

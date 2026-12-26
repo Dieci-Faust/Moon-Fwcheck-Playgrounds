@@ -86,7 +86,7 @@ def decode_capture(args, work):
     return wasm(binaries / "cmd/queries/queries.wasm", work, data=data)
 
 
-def build_replay(work, cli, *, policy=False, family=None):
+def build_replay(work, cli, *, review=None, family=None):
     """Compare a prepared pair of snapshots and ordered queries, without changing the inputs."""
     inputs = (*RULES_BY_FAMILY[family or "ipv4"], "packets.json")
     options = ["--format", "sarif"]
@@ -112,8 +112,8 @@ def build_replay(work, cli, *, policy=False, family=None):
     # The same compiled MoonBit entry point used by VS Code must independently
     # reproduce all three runs before we publish a bundle.
     cmd = ["node", str(ROOT / "scripts/replay-summary.mjs")]
-    if policy:
-        cmd.append("--policy")
+    if review:
+        cmd.append("--" + review)
     if family:
         cmd.extend(["--batch", family])
     result = subprocess.run(cmd, cwd=work, capture_output=True, timeout=90)

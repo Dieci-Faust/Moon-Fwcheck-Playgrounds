@@ -40,6 +40,8 @@ async function main() {
       "merged.sarif", "replay.json"];
     const policy = [...replay, "policy.json", "requirements.json", "projection.json",
       "before.verify.json", "after.verify.json"];
+    const regressions = [...policy, "regressions.json", "selection.json",
+      ...replay.map(name => path.join("regression", name))];
     const capture = ["capture.json", "packets.json"];
     for (const batch of ["batch-01", "batch-02", "batch-03"]) {
       const ext = batch === "batch-03" ? ".v6" : ".v4";
@@ -47,7 +49,7 @@ async function main() {
     }
     for (const [source, folder, files] of [
       ["replay-demo", "双版 # 1", replay], ["policy-demo", "策略 # 2", policy],
-      ["capture-demo", "记录 # 3", capture],
+      ["capture-demo", "记录 # 3", capture], ["regressions-demo", "回归 # 4", regressions],
     ]) {
       const demo = path.resolve(__dirname, "../../_build", source);
       const bundle = path.join(workspace, folder);

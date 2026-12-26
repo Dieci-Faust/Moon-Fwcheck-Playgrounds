@@ -14,9 +14,22 @@ from fwcheck_cli import verified_cli
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "bridges/policy/fixtures"
+FOUR = FIXTURES / "four"
 P3 = ROOT / "bridges/mooncap/fixtures"
 EVIDENCE = ("replay.json", "requirements.json", "before.verify.json",
             "after.verify.json", "projection.json")
+
+# Handwritten verdict, stop line and ordered (event, line) steps for each
+# address. The first counterexample and the first regression are distinct.
+OLD_DROP = ("DROP", 2, [("skipped", 3), ("endOfChain", 2)])
+OLD_ACCEPT = ("ACCEPT", 3, [("matched", 3)])
+NEW_DROP = ("DROP", 2, [("endOfChain", 2)])
+FOUR_PATHS = {
+    "192.0.2.0": (OLD_DROP, NEW_DROP),
+    "192.0.2.1": (OLD_DROP, NEW_DROP),
+    "192.0.2.2": (OLD_ACCEPT, NEW_DROP),
+    "192.0.2.3": (OLD_ACCEPT, NEW_DROP),
+}
 
 
 def require(ok, message):
@@ -101,11 +114,65 @@ def check_demo(folder):
     print("PASS 3 x 256 addresses per policy, SSH 192.0.2.128: ACCEPT L8 -> DROP L3")
 
 
-def check_custom(run, tmp):
-    a, b, req = (tmp / name for name in ("a.v4", "b.v4", "requests.json"))
+def check_four_replay(folder, src):
+    query = requirement(src)
+    del query["expect"]
+    paths = FOUR_PATHS[src]
+    changed = paths[0][0] != paths[1][0]
+    pair, _, _ = check_bundle(folder, [query], {
+        "verdictChanged": int(changed), "pathChanged": int(not changed), "same": 0, "undecided": 0,
+    })
+    for run, expected in zip(pair["runs"], paths, strict=True):
+        row, = [r for r in run["results"] if r["ruleId"] == "TRACE001"]
+        props = row["properties"]
+        locations = row["codeFlows"][0]["threadFlows"][0]["locations"]
+        steps = [(step["properties"]["event"]["kind"],
+                  step["location"]["physicalLocation"]["region"]["startLine"]) for step in locations]
+        require(props["packetIndex"] == 0 and props["packet"]["sourceIp"] == src and
+                (props["outcome"]["verdict"], props["stopSpan"]["line"], steps) == expected,
+                f"unexpected replay path at {src}")
+
+
+def check_four(folder):
+    require(read(folder, "requirements.json") == [requirement("192.0.2.0/30")], "four-address request")
+    for i, side in enumerate(("before", "after")):
+        check, = read(folder, f"{side}.verify.json")["checks"]
+        require(check["status"] == "VIOLATED" and check["counterexample"] == 0,
+                f"{side} counterexample")
+        for src, paths in FOUR_PATHS.items():
+            addr = ipaddress.ip_address(src)
+            part, = [r for r in check["regions"]
+                     if ipaddress.ip_address(r["src"][0]) <= addr <= ipaddress.ip_address(r["src"][1])]
+            trace = part["trace"]
+            steps = [(s["event"]["kind"], s["span"]["line"]) for s in trace["steps"]]
+            require(trace["packet"]["sourceIp"] == part["src"][0] and
+                    part["actual"] == trace["outcome"]["verdict"] and
+                    (part["actual"], trace["stopSpan"]["line"], steps) == paths[i],
+                    f"{side} range path at {src}")
+
+    projection = read(folder, "projection.json")
+    row, = projection["checks"]
+    require(row["before"]["violated"] == ["192.0.2.0/31"] and
+            row["after"]["violated"] == ["192.0.2.0/30"] and
+            row["regressed"] == ["192.0.2.2/31"], "existing violation counted as a regression")
+    require(row["beforeRegionIndex"] == row["regionIndex"] == 0 and
+            projection["packets"] == read(folder, "packets.json"), "first counterexample region")
+    check_four_replay(folder, "192.0.2.0")
+    print("PASS four addresses: first counterexample .0 DROP -> DROP, only .2 and .3 regressed")
+
+
+def mixed_inputs(tmp):
+    a, b = tmp / "a.v4", tmp / "b.v4"
     a.write_bytes(b"*filter\n:INPUT DROP [0:0]\n-A INPUT -s 192.0.2.0/31 -i lan0 -j ACCEPT\n"
                   b"-A INPUT -j ACCEPT\nCOMMIT\n")
     b.write_bytes(b"*filter\n:INPUT DROP [0:0]\n-A INPUT -j REJECT\nCOMMIT\n")
+    accept = requirement("192.0.2.0/30")
+    return a, b, accept, {**accept, "expect": "DROP"}, {**accept, "expect": "NO_ACCEPT"}
+
+
+def check_custom(run, tmp):
+    a, b, accept, drop, deny = mixed_inputs(tmp)
+    req = tmp / "requests.json"
 
     def generate(name, items, code, before=a, after=b):
         folder = tmp / name
@@ -120,9 +187,6 @@ def check_custom(run, tmp):
                 [r["expect"] for r in rows] == [r["expect"] for r in items], "order or duplicates")
         return rows
 
-    accept = requirement("192.0.2.0/30")
-    drop = {**accept, "expect": "DROP"}
-    deny = {**accept, "expect": "NO_ACCEPT"}
     rows = generate("mixed", [accept, drop, deny, accept], 4)
     require([r["after"]["status"] for r in rows] == ["VIOLATED", "VIOLATED", "PROVEN", "VIOLATED"],
             "REJECT must satisfy NO_ACCEPT but not DROP")
@@ -220,6 +284,10 @@ def main():
         second = tmp / "second"
         run(4, "--out", second)
         check_trace_binding(second)
+        four = tmp / "four"
+        run(4, "--out", four, "--before", FOUR / "before.v4", "--after", FOUR / "after.v4",
+            "--requirements", FOUR / "requirements.json")
+        check_four(four)
         check_custom(run, tmp)
     print("PASS policy demo", demo)
 

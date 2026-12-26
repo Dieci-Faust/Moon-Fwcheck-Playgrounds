@@ -6,7 +6,7 @@
 
 本仓是 [Moon-Fwcheck](https://github.com/Dieci-Faust/Moon-Fwcheck) 的下游实验仓。六个独立模块从 Mooncakes 引入已发布的包，主仓保持零第三方依赖。实验不发包，也不修改主机防火墙。
 
-**P0–P8 已实现** · [路线图与下一步](ROADMAP.md) · [开发交接](agent.md) · [兼容性实测](docs/compatibility.md) · [开发日志](docs/development-log.md)
+**P0–P9 已实现** · [路线图与下一步](ROADMAP.md) · [开发交接](agent.md) · [兼容性实测](docs/compatibility.md) · [开发日志](docs/development-log.md)
 
 ## 选一个演示
 
@@ -19,14 +19,23 @@
 ### 直接用 VS Code 查看
 
 1. 从 [GitHub Actions](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/workflows/minimal-consumer.yml) 的**同一次成功运行**下载 `moon-fwcheck-vsix` 和上表任选一个演示包，分别完整解压。
-2. 在 VS Code 桌面版的扩展视图中选择「…」→「从 VSIX 安装」，打开 `moon-fwcheck.vsix`。扩展 0.4.0 支持上表全部入口，内置分析器，未上架 Marketplace。
+2. 在 VS Code 桌面版的扩展视图中选择「…」→「从 VSIX 安装」，打开 `moon-fwcheck.vsix`。扩展 0.5.0 支持上表全部入口和下方的新增回归回放，内置分析器，未上架 Marketplace。
 3. 在命令面板执行 `Moon-Fwcheck: Open Replay Report`，选择演示包**顶层**的对应文件。展开记录，依次点击「首次分歧」和「停止位置」，对照两侧源码。
 
-只查看演示无需安装编译工具。也可以[自行构建 VSIX](bridges/vscode/README.md#在仓库根目录构建)。
+只查看下载的演示无需安装编译工具。也可以[自行构建 VSIX](bridges/vscode/README.md#在仓库根目录构建)。
 
 ### 在本地生成和复验
 
 安装 [MoonBit](https://www.moonbitlang.com/download/)、Python 3.10+ 和 Node.js 24.5+。在本仓根目录执行，无需克隆主仓。首次运行要能访问 Mooncakes 和 [v0.3.0 CLI 发布附件](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0)。先用 `moon -C bridges/mooncap update` 刷新索引，再任选一组命令。每组第二条都使用本地依赖和缓存的 CLI。
+
+**回放新增回归**　两版都违反同一条 SSH 要求，改动又影响了谁？运行[四地址演示](bridges/policy/README.md#首个反例和新增回归)，用扩展 0.5.0 打开 `_build/regressions/regressions.json`，展开第 1 项。
+
+```sh
+python scripts/regressions.py
+python scripts/regressions.py --offline --verify _build/regressions
+```
+
+两条命令都**预期退出 4**。点「新版首个反例」看 `192.0.2.0`，两版都在第 2 行丢弃。点「新增回归」看 `192.0.2.2`，旧版第 3 行放行，新版第 2 行丢弃。它是回归范围 `192.0.2.2/31` 中数值最小的源地址。这份演示在本地生成。
 
 **验证策略要求**　以四包回放的新版规则为起点，再把 SSH 允许来源从 `192.0.2.0/24` 缩至 `/25`。管理网样本来自 `.10`，这次修改没有改变四个样本的裁决或路径。独立声明要求整个 `/24` 放行，验证发现 `192.0.2.128/25` 失去权限。反例 `.128` 在第 8 行分歧，旧版放行，新版走到第 3 行的默认丢弃。
 
@@ -56,7 +65,7 @@ python scripts/replay.py --offline --verify _build/replay
 ## 换成自己的输入
 
 - **[两版规则和离线抓包](docs/replay.md#使用自己的输入)**　经典 PCAP 或单节 PCAPNG，1–256 条、最多 1 MiB。支持 RAW 或 Ethernet II 下未分片的 IPv4/IPv6 TCP、UDP。遇到损坏或不支持的记录会整份拒绝。复验默认使用保存的快照与查询，加 `--pcap FILE` 可逐条核对五元组，无法据此证明两个文件字节相同。
-- **[两版规则和独立要求](bridges/policy/README.md#自定义要求)**　每次 1–16 项，限 IPv4 TCP、`filter/INPUT`，每项固定目的地址、源端口和目的端口，源地址可用 CIDR。扩展复算地址集合和代表包路径，完整范围复验请运行 `python scripts/policy.py --verify 报告目录`。
+- **[两版规则和独立要求](bridges/policy/README.md#自定义要求)**　每次 1–16 项，限 IPv4 TCP、`filter/INPUT`，每项固定目的地址、源端口和目的端口，源地址可用 CIDR。已有 `policy.json` 时可[从原包生成新增回归回放](bridges/policy/README.md#从已有报告生成新增回归回放)。扩展复算地址集合和所选包的路径，完整范围复验请对相应生成器使用 `--verify 报告目录`。
 - **分享前**　仅使用获授权、已脱敏的输入。报告保留规则和地址。回放只解释给定查询，范围验证只覆盖声明的条件，两者都不能证明真实服务可达。
 
 ## 社区包怎样协作
@@ -70,10 +79,10 @@ python scripts/replay.py --offline --verify _build/replay
 | [P3 MoonCap](bridges/mooncap/) | `usagi-star/mooncap@0.1.0` 解码离线记录，保留方向、顺序和重复项 | `python scripts/check_consumer.py mooncap` |
 | [P4 SARIF 汇流](bridges/sarif/) | MoonBit 合并完整 run，`bobzhang/jsonschema@0.1.7` 校验结构，再与原件逐字段对照，检出丢失的路径 | `python scripts/check_consumer.py sarif` |
 | [P5 VS Code](bridges/vscode/) | 将码点位置转成 UTF-16 选区，完整选中 `BAD🌙`，构建扩展需 npm | `python scripts/check_consumer.py vscode` |
-| [P7 策略验证](bridges/policy/) | 用 IPSet 从新版违反集合中排除旧版已违反和未裁决的地址 | `python scripts/check_consumer.py policy` |
+| [P7/P9 策略验证](bridges/policy/) | 用 IPSet 从新版违反集合中排除旧版已违反和未裁决的地址，按要求选出首个新增回归 | `python scripts/check_consumer.py policy` |
 
 只想运行 MoonBit 示例，可执行 `moon -C bridges/minimal-consumer run . --target wasm` 或替换为上表其他模块的目录。另有可读标准输入的 [地址归并](bridges/ipset/README.md#用自己的清单)、[查询转换](bridges/mooncap/README.md#复用离线转换器)和 [SARIF 合并与核对](bridges/sarif/README.md#合并与核对)命令。
 
-[三平台 CI](.github/workflows/minimal-consumer.yml) 检查六个模块的 Wasm 和 JS 输出，并运行 P6–P8 端到端验收。测试通过表示示例结果与预期一致，包含上面刻意保留的策略违反。完整命令见[接手说明](agent.md)。
+[三平台 CI](.github/workflows/minimal-consumer.yml) 检查六个模块的 Wasm 和 JS 输出，并运行 P6–P9 端到端验收。测试通过表示示例结果与预期一致，包含上面刻意保留的策略违反。完整命令见[接手说明](agent.md)。
 
 [主仓发布说明](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0) · [Mooncakes 接口](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck) · [在线工作台](https://dieci-faust.github.io/Moon-Fwcheck/) · [本仓许可证](LICENSE)

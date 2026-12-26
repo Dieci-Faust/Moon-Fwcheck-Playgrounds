@@ -99,6 +99,100 @@ fn result(req : String, a : String, b : String) -> Json raise {
 }
 
 ///|
+fn selection(req : String, a : String, b : String) -> Json raise {
+  let before = a.replace_all(old="after.v4", new="before.v4")
+  @json.parse(select_regressions("[" + req + "]", before, b))
+}
+
+///|
+test "first counterexample and first regression can share one new region" {
+  let req = one
+    .replace_all(old="/29", new="/30")
+    .replace_all(old="DROP", new="ACCEPT")
+  let old = fixture(
+    "VIOLATED",
+    [
+      part("192.0.2.0", "192.0.2.1", "default", "violated"),
+      part("192.0.2.2", "192.0.2.3", "ACCEPT", "satisfied"),
+    ],
+    counterexample=0,
+    expect="ACCEPT",
+  )
+  let current = fixture(
+    "VIOLATED",
+    [part("192.0.2.0", "192.0.2.3", "default", "violated")],
+    counterexample=0,
+    expect="ACCEPT",
+  )
+  assert_true(
+    result(req, old, current)
+    is {
+      "packets": [{ "src": "192.0.2.0", .. }],
+      "checks": [
+        {
+          "beforeRegionIndex": 0,
+          "regionIndex": 0,
+          "regressed": ["192.0.2.2/31"],
+          ..
+        },
+      ],
+      ..
+    },
+  )
+  assert_true(
+    selection(req, old, current)
+    is {
+      "packets": [
+        {
+          "src": "192.0.2.2",
+          "dst": "198.51.100.20",
+          "proto": "tcp",
+          "sport": 42000,
+          "dport": 22,
+          ..
+        },
+      ],
+      "selections": [
+        { "index": 0, "beforeRegionIndex": 1, "regionIndex": 0, .. },
+      ],
+      ..
+    },
+  )
+}
+
+///|
+test "numeric minimum .2 precedes .10 and repeated requirements keep both indices" {
+  let req = one.replace_all(old="/29", new="/28")
+  let old = fixture(
+    "PROVEN",
+    [part("192.0.2.0", "192.0.2.15", "default", "satisfied")],
+    count=2,
+  )
+  let current = fixture(
+    "VIOLATED",
+    [
+      part("192.0.2.0", "192.0.2.1", "unknown", "undecided"),
+      part("192.0.2.2", "192.0.2.2", "REJECT", "violated"),
+      part("192.0.2.3", "192.0.2.9", "DROP", "satisfied"),
+      part("192.0.2.10", "192.0.2.15", "ACCEPT", "violated"),
+    ],
+    counterexample=1,
+    count=2,
+  )
+  assert_true(
+    selection(req + "," + req, old, current)
+    is {
+      "packets": [{ "src": "192.0.2.2", .. }, { "src": "192.0.2.2", .. }],
+      "selections": [
+        { "index": 0, "beforeRegionIndex": 0, "regionIndex": 1, .. },
+        { "index": 1, "beforeRegionIndex": 0, "regionIndex": 1, .. },
+      ],
+      ..
+    },
+  )
+}
+
+///|
 test "old violations and uncertain addresses cannot become confirmed regressions" {
   assert_eq(@fw.version(), "moon-fwcheck 0.3.0")
   assert_true(example() is { "regressed": ["192.0.2.2/31"], .. })
@@ -119,6 +213,17 @@ test "old violations and uncertain addresses cannot become confirmed regressions
     ],
     counterexample=0,
   )
+  assert_true(
+    selection(one, a, b)
+    is {
+      "packets": [{ "src": "192.0.2.2", .. }],
+      "selections": [
+        { "index": 0, "beforeRegionIndex": 2, "regionIndex": 0, .. },
+      ],
+      ..
+    },
+  )
+  assert_true(selection(one, b, a) is { "packets": [], "selections": [], .. })
   assert_true(
     result(one, a, b)
     is {
@@ -316,12 +421,39 @@ test "reject inconsistent report metadata, packet bounds, verdicts and proof sta
 }
 
 ///|
+test "trace steps and stops require exact integer coordinates before JS decoding" {
+  let a = fixture("PROVEN", [
+    part("192.0.2.0", "192.0.2.7", "default", "satisfied"),
+  ])
+  for field in ["span", "stopSpan"] {
+    let prefix = "\"\{field}\":{"
+    let old = prefix + "\"line\":2,\"column\":1,\"length\":6"
+    for
+      coords in [
+        "\"line\":2.0000000000000001,\"column\":1,\"length\":6", "\"line\":2,\"column\":1.0000000000000001,\"length\":6",
+        "\"line\":2,\"column\":1,\"length\":6e0", "\"line\":0,\"column\":1,\"length\":6",
+        "\"line\":2,\"column\":0,\"length\":6", "\"line\":2,\"column\":1,\"length\":-1",
+      ] {
+      let bad = a.replace_all(old~, new=prefix + coords)
+      assert_true(bad != a)
+      assert_true(result(one, a, bad) is { "error": String(_), .. })
+      assert_true(selection(one, bad, a) is { "error": String(_), .. })
+    }
+  }
+  let empty = a.replace_all(old="\"length\":6", new="\"length\":0")
+  assert_true(result(one, empty, empty) is { "checks": [_], .. })
+}
+
+///|
 test "a budget gap must not produce a made-up representative packet" {
   let item = part("192.0.2.0", "192.0.2.7", "unknown", "undecided")
   let a = fixture("UNKNOWN", [item])
   guard item is Object(fields) else { fail("expected a region") }
   fields["trace"] = Json::null()
   fields["reason"] = "regionLimit"
+  assert_true(
+    selection(one, a, fixture("UNKNOWN", [item])) is { "error": String(_), .. },
+  )
   guard result(one, a, fixture("UNKNOWN", [item]))
     is { "error": String(message), .. } else {
     fail("an untraced budget region was accepted")

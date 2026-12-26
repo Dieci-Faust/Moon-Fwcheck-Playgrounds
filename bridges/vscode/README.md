@@ -12,6 +12,8 @@
 
 扩展 0.2.0 起可以[打开双版回放](../../docs/replay.md)。下载同一次运行的 `moon-fwcheck-replay` 并解压，在 `Moon-Fwcheck: Open Replay Report` 中选择 `replay.json`，可以按数据包查看两版规则的首次分歧和停止位置。0.3.0 起也可以下载 `moon-fwcheck-policy`，选择 `policy.json` 核对[范围要求与反例](../policy/)。0.4.0 起支持 `moon-fwcheck-capture`，打开 `capture.json` 按[原始记录号](../../docs/replay.md#p8-双栈演示)查看 IPv4、IPv6 与 TCP、UDP 混合回放。
 
+扩展 0.5.0 起支持[新增回归回放](../policy/README.md#首个反例和新增回归)。本地执行 `python scripts/regressions.py` 后打开 `_build/regressions/regressions.json`，可分别定位原来就被丢弃的 `.0` 和因本次改动被丢弃的 `.2`。同目录的 `policy.json` 保留原有读取方式。
+
 ## 在仓库根目录构建
 
 需要 MoonBit、Python 3.10+、Node.js 24.5+ 和 npm。首次使用需能访问 Mooncakes、npm 和主仓发布附件。可用 `--cli PATH_TO_MAIN_WASM` 复用已有 v0.3.0 附件。
@@ -25,7 +27,17 @@ python scripts/check_consumer.py vscode
 
 只看 MoonBit 演示可执行 `moon -C bridges/vscode run . --target wasm` 或将后端换为 `js`。两者均调用相同的[分析入口](engine/review.mbt)。
 
-**真实宿主验收**　构建后先执行 `python scripts/check_replay.py`、`python scripts/check_policy.py` 和 `python scripts/check_capture.py` 生成宿主使用的三个合成包，再执行 `npm --prefix vscode-extension run test:host`。Linux 无桌面环境时在 npm 命令前加 `xvfb-run -a`。默认下载固定版 VS Code 1.151.1，也可将 `VSCODE_EXECUTABLE_PATH` 设为已有的 VS Code 可执行文件（Windows 为 `Code.exe`）。[测试程序](../../vscode-extension/test/run.cjs)用全新临时配置和扩展目录安装 VSIX，检查加载位置，再在[实际编辑器](../../vscode-extension/test/host.cjs)核对诊断、双栏选区、跨批第 2 与第 66 条定位和过期报告拒绝行为。不会安装到个人配置。
+**真实宿主验收**　构建后执行以下命令，先生成四份合成报告，再启动测试。
+
+```sh
+python scripts/check_replay.py
+python scripts/check_policy.py
+python scripts/check_capture.py
+python scripts/check_regressions.py
+npm --prefix vscode-extension run test:host
+```
+
+Linux 无桌面环境时在 npm 命令前加 `xvfb-run -a`。默认下载固定版 VS Code 1.151.1，也可将 `VSCODE_EXECUTABLE_PATH` 设为已有的 VS Code 可执行文件（Windows 为 `Code.exe`）。[测试程序](../../vscode-extension/test/run.cjs)用全新临时配置和扩展目录安装 VSIX，检查加载位置，再在[实际编辑器](../../vscode-extension/test/host.cjs)核对诊断、双栏选区、跨批第 2 与第 66 条、两类策略证据和过期报告拒绝行为。不会安装到个人配置。
 
 ## 坐标约定
 

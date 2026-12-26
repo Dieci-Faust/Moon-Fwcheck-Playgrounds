@@ -177,9 +177,21 @@ fn regressions(
   old_violated : @ip.IpSet,
   old_undecided : @ip.IpSet,
   new_violated : @ip.IpSet,
-) -> Json {
+) -> @ip.IpSet {
   let satisfied = network.difference(old_violated.union(old_undecided))
-  cidrs(satisfied.intersection(new_violated))
+  satisfied.intersection(new_violated)
+}
+
+///|
+fn Coverage::containing(
+  self : Coverage,
+  source : @ip.Address,
+) -> Int32 raise PolicyError {
+  guard self.regions.search_by(r => r.first() <= source && source <= r.last())
+    is Some(index) else {
+    raise Invalid("区域未覆盖所选代表包")
+  }
+  index
 }
 
 ///|
@@ -187,6 +199,7 @@ fn checked(
   requirements : String,
   before : String,
   after : String,
+  regressions_only~ : Bool,
 ) -> Json raise PolicyError {
   let limit = 256 * 1024
   guard requirements.length() <= limit &&
@@ -206,10 +219,19 @@ fn checked(
   for i, req in requests {
     let a = old[i]
     let b = current[i]
-    let source = b.regions[b.selected].first()
-    guard a.regions.search_by(r => r.first() <= source && source <= r.last())
-      is Some(previous) else {
-      raise Invalid("旧版区域未覆盖新版代表包")
+    let lost = regressions(req.network, a.violated, a.undecided, b.violated)
+    if regressions_only {
+      // IPSet intervals are in numeric order. The selected address may
+      // fall inside an original region on either side of the comparison.
+      guard lost.intervals() is [first, ..] else { continue }
+      let source = first.first()
+      packets.push(query(req.packet(source.to_string())))
+      checks.push({
+        "index": i,
+        "beforeRegionIndex": a.containing(source),
+        "regionIndex": b.containing(source),
+      })
+      continue
     }
     packets.push(query(b.packet))
     checks.push({
@@ -218,10 +240,16 @@ fn checked(
       "src": req.src,
       "before": a.describe(),
       "after": b.describe(),
-      "regressed": regressions(req.network, a.violated, a.undecided, b.violated),
-      "beforeRegionIndex": previous,
+      "regressed": cidrs(lost),
+      "beforeRegionIndex": a.containing(b.regions[b.selected].first()),
       "regionIndex": b.selected,
     })
+  }
+  if regressions_only {
+    return {
+      "packets": Json::array(packets),
+      "selections": Json::array(checks),
+    }
   }
   {
     "packets": Json::array(packets),
@@ -239,7 +267,32 @@ pub fn project(
   beforeReport : String,
   afterReport : String,
 ) -> String {
-  let result : Json = checked(requirements, beforeReport, afterReport) catch {
+  let result : Json = checked(
+    requirements,
+    beforeReport,
+    afterReport,
+    regressions_only=false,
+  ) catch {
+    Invalid(message) => { "error": Json::string(message) }
+  }
+  result.stringify()
+}
+
+///|
+/// Select one replay query per nonempty regression set. Keep the original
+/// requirement indices, including distinct indices for repeated requirements.
+#export_name("selectRegressions")
+pub fn select_regressions(
+  requirements : String,
+  beforeReport : String,
+  afterReport : String,
+) -> String {
+  let result : Json = checked(
+    requirements,
+    beforeReport,
+    afterReport,
+    regressions_only=true,
+  ) catch {
     Invalid(message) => { "error": Json::string(message) }
   }
   result.stringify()
@@ -253,11 +306,13 @@ pub fn example() -> Json {
     try! @ip.IpSet::from_cidrs([cidr])
   }
   {
-    "regressed": regressions(
-      one("192.0.2.0/29"),
-      one("192.0.2.0/32"),
-      one("192.0.2.1/32"),
-      one("192.0.2.0/30"),
+    "regressed": cidrs(
+      regressions(
+        one("192.0.2.0/29"),
+        one("192.0.2.0/32"),
+        one("192.0.2.1/32"),
+        one("192.0.2.0/30"),
+      ),
     ),
   }
 }

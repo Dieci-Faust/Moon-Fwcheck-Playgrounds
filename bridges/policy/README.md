@@ -1,4 +1,6 @@
-# P7 · 从策略要求定位反例
+# P7 / P9 · 从策略要求定位反例和新增回归
+
+想直接核对一次改动收回了谁的权限，可以从[四地址演示](#首个反例和新增回归)开始。已有 P7 报告可以[复验并生成新包](#从已有报告生成新增回归回放)。
 
 管理网的 SSH 放行来源从 [第 8 行的 `/24`](fixtures/before.v4#L8) 变成了 [`/25`](fixtures/after.v4#L8)。[原来的四个包](../mooncap/fixtures/packets.json)仍走相同路径，唯一的管理网样本 `192.0.2.10` 落在保留的一半。为了检查另一半，单独写下[三条要求](fixtures/requirements.json)。
 
@@ -38,6 +40,8 @@ python scripts/policy.py --before old.v4 --after new.v4 --requirements requireme
 python scripts/policy.py --offline --verify _build/review
 ```
 
+要同时回放新增回归，将两条命令中的 `policy.py` 换成 `regressions.py`，为新包另选输出目录。两种入口的要求格式与退出码一致。
+
 要求文件为 UTF-8 JSON 数组，1 至 16 项，最多 256 KiB。每项恰好六个字段，按原序保留重复要求。
 
 ```json
@@ -60,7 +64,7 @@ python scripts/policy.py --offline --verify _build/review
 | 3 | 新版没有确定违反，至少一项未知 | 有 |
 | 2 | 输入、资源、生成或复验错误 | 不发布新包 |
 
-退出码依据新版全部要求。即便旧版也违反同一要求，仍返回 4。复验成功表示证据可重复生成，策略结论保持原样。旧版未知、新版违反时可以确认新版有问题，但不能断定由本次修改引入。
+退出码依据新版全部要求。即便旧版也违反同一要求，仍返回 4。复验成功表示证据可重复生成，策略结论保持原样。旧版未知、新版违反时可以确认新版有问题，但不能断定由本次修改引入。即使没有确认回归，仍可能返回 4 或 3。
 
 上表描述策略脚本的常规结果。[CLI 摘要检查](../../scripts/fwcheck_cli.py)失败时工具会提前退出 `1`，此时没有可用的策略结论。
 
@@ -72,46 +76,21 @@ python scripts/policy.py --offline --verify _build/review
 | `before.verify.json`、`after.verify.json` | 固定 CLI 的 [`verify --mode ranges`](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/v0.3.0/docs/m8b.md) 报告，含每个分区的闭区间、追踪、未裁决原因和首个反例索引 |
 | `projection.json` | [MoonBit 引擎](engine/project.mbt)按要求列出两版状态、违反与未知的 CIDR、确认回归的 CIDR 和代表包所处的两版区域索引 |
 | `replay.json` 及其六份文件 | P6 的两份规则快照、代表包与三份 SARIF。每项选择一个新版代表包，依次优先选第一个反例、第一个未裁决区域、首个符合区域 |
-| `policy.json` | `moon-fwcheck-policy/v1` 清单，绑定前四个策略文件和 `replay.json` 的 SHA-256。内层清单再绑定其余六份文件 |
+| `policy.json` | `moon-fwcheck-policy/v1` 清单，绑定要求、两份范围报告、投影和 `replay.json` 的 SHA-256。内层清单再绑定其余六份文件 |
 
 引擎通过 Mooncakes 使用 `tc-adventureking/ipset@0.3.4` 和 `Dieci-Faust/moon_fwcheck@0.3.0` 根包。先检查分区顺序和重叠，再核对并集覆盖原要求。对每条要求，`regressed` 等于旧版已符合的地址集合与新版违反集合的交集。首个新版反例可能也是旧版已有的问题，查看 `regressed` 才能确定新引入的范围。JSON 索引从 0 开始，界面序号从 1 开始。
 
-扩展复算地址集合和每项代表包的双侧完整路径，用原文转换 UTF-16 坐标。旧版区域的起点可能与新版代表包不同，[路径核对](../../scripts/policy-review.mjs)仅允许这一处源地址差异。未保存的证据或文件摘要变化会阻止跳转。**完整范围复验需运行 `policy.py --verify`**。摘要不能证明发布者身份或要求本身正确。报告含地址和策略，分享前请检查敏感内容。
+扩展复算地址集合和所选包的双侧完整路径，用原文转换 UTF-16 坐标。区域追踪记录的是区间起点。MoonBit 先核对原始起点和所选地址所在的两侧区间，[路径核对](../../scripts/policy-review.mjs)再将两侧追踪中的源地址分别换成所选地址进行比较，其余字段必须一致。原始报告保持不变。未保存的证据或文件摘要变化会阻止跳转。**完整范围复验须运行相应生成器的 `--verify`**。报告含地址和策略，分享前请检查敏感内容。
 
 两版规则分别受 [P6 的编辑器限制](../../docs/replay.md#使用自己的输入)约束。每个验证报告最多 16 MiB，地址集合与代表包汇总最多 1 MiB。每项最多 256 个已追踪区域。超出分区或步数预算导致部分区域缺少路径时，整批拒绝生成回放包，需拆分要求或缩小范围。模型只证明指定条件下的规则裁决，不能证明实际服务可达。
 
 ## 首个反例和新增回归
 
-即使一项要求在两版中都显示 `VIOLATED`，受影响的地址也可能变多。下面用四个合成地址复现这个情况。在仓库根目录的 `_build/` 下准备三个 UTF-8 文件，保留示例中的行序。
-
-**`_build/old.v4`** 只允许后两个地址访问 TCP 22。
-
-```text
-*filter
-:INPUT DROP [0:0]
--A INPUT -s 192.0.2.2/31 -p tcp --dport 22 -j ACCEPT
-COMMIT
-```
-
-**`_build/new.v4`** 删掉这条允许规则。
-
-```text
-*filter
-:INPUT DROP [0:0]
-COMMIT
-```
-
-**`_build/req.json`** 要求整个源地址范围都能通过。
-
-```json
-[{"src":"192.0.2.0/30","dst":"198.51.100.20","proto":"tcp","sport":42000,"dport":22,"expect":"ACCEPT"}]
-```
-
-首次运行时输出目录 `_build/four-addresses` 应不存在。生成和复验都应返回 `4`。
+即使一项要求在两版中都显示 `VIOLATED`，受影响的地址也可能变多。演示[要求](fixtures/four/requirements.json)整个 `192.0.2.0/30` 能访问 TCP 22。[旧版第 3 行](fixtures/four/before.v4#L3)只放行后两个地址，[新版](fixtures/four/after.v4)删掉了这条规则。在仓库根目录运行，生成和复验都应返回 `4`。
 
 ```sh
-python scripts/policy.py --before _build/old.v4 --after _build/new.v4 --requirements _build/req.json --out _build/four-addresses
-python scripts/policy.py --offline --verify _build/four-addresses
+python scripts/regressions.py
+python scripts/regressions.py --offline --verify _build/regressions
 ```
 
 | 源地址 | 旧版 | 新版 | 对这条要求的含义 |
@@ -119,15 +98,37 @@ python scripts/policy.py --offline --verify _build/four-addresses
 | `192.0.2.0`、`.1` | 第 2 行默认 DROP | 第 2 行默认 DROP | 两版都违反 |
 | `192.0.2.2`、`.3` | 第 3 行 ACCEPT | 第 2 行默认 DROP | 这次新增的违反 |
 
-查看输出目录的 `projection.json`。当前 `packets[0].src` 是 `192.0.2.0`，它能证明新版违反要求。要知道哪些地址刚失去访问权限，请看 `checks[0].regressed`，其值为 `["192.0.2.2/31"]`。直接从这个集合选出 `.2` 并单独回放是 [P9 提案](../../ROADMAP.md#p9-回放新增回归)。
+用扩展 0.5.0 的 `Moon-Fwcheck: Open Replay Report` 打开 **`_build/regressions/regressions.json`**，展开第 1 项。点「新版首个反例 · 192.0.2.0」会在两侧选中第 2 行 `:INPUT`。点「新增回归 · 192.0.2.2」会选中旧版第 3 行 `-A` 和新版第 2 行 `:INPUT`。用箭头分别展开两条路径，查看首次分歧和执行步骤。只打开同目录的 `policy.json` 仍可核对原有范围和代表包，缺少新增回放不能解释为没有回归。
+
+不用编辑器也能核对。根目录 `projection.json` 的 `packets[0].src` 为 `.0`，`checks[0].regressed` 为 `["192.0.2.2/31"]`。下表中的文件由 [P9 生成器](../../scripts/regressions.py)额外写入。
+
+| 文件 | 核对内容 |
+| --- | --- |
+| `selection.json` | `packets[0].src` 为 `192.0.2.2`。`selections[0]` 的 `index=0`、`beforeRegionIndex=1`、`regionIndex=0` 指向原要求、旧版第 2 区和新版第 1 区。新版区间仍从 `.0` 开始 |
+| `regression/replay.json` 和六份文件 | P6 v1 子包。两份规则与根目录逐字节相同。第 i 个回放包对应 `selections[i]`，其 `index` 才是原要求索引 |
+| `regressions.json` | `moon-fwcheck-regressions/v1` 清单，绑定 `policy.json`、`selection.json` 和有回放时的 `regression/replay.json` 摘要 |
+
+每项要求只在已确认的回归集合中按 IPv4 数值取最小地址，`.2` 排在 `.10` 前面。保留原顺序和重复要求。集合为空的要求跳过，所有集合都为空时两个数组均为空，不生成 `regression/`。当新版首个反例恰好也是首个新增回归时，两条证据会选到同一地址。控制台只列序号、结论和行号等摘要，具体地址见报告。
+
+## 从已有报告生成新增回归回放
+
+已有完整的 P7 报告时，把 `--policy` 指向包含 `policy.json` 的目录。下例使用开头的 SSH 演示，两条命令都返回 `4`，新增回归与首个反例均选中 `192.0.2.128`。
+
+```sh
+python scripts/regressions.py --policy _build/policy --out _build/ssh-review
+python scripts/regressions.py --offline --verify _build/ssh-review
+```
+
+原目录保持不变。生成器先用保存的规则和要求重跑两侧范围验证和 P7 回放，逐字节核对原件，再在新包中加入回归证据。可整体复制目录后离线复验。复验会重新确定所有应选要求、两侧区域和五元组，逐份核对回放与清单。漏项、乱序、错包、伪造坐标或预算不足导致路径缺失均返回 `2`，不发布残缺报告。如果整套输入和证据一起被替换，仍需外部可信基线来确认来源和要求。
 
 ## 开发验收
 
 ```sh
 python scripts/check_consumer.py policy
 python scripts/check_policy.py
+python scripts/check_regressions.py
 ```
 
-两条验收命令成功时返回 0。前者在 Wasm 和 JS 核对依赖、集合运算和错误输入。后者在两版规则上分别枚举三组各 256 个地址并对照独立预期，核对 P3 四包全部相同、反例选取、完整路径、未知、篡改和跨目录复现。真实宿主步骤见[扩展构建](../vscode/README.md#在仓库根目录构建)。
+三条验收命令成功时都返回 0。第一条在 Wasm 和 JS 核对集合运算、选包和错误输入。第二条对照三组各 256 个地址和四地址逐项预期，第三条复核两组路径、重复要求、空集、预算不足和更新摘要后的改写。真实宿主步骤见[扩展构建](../vscode/README.md#在仓库根目录构建)。
 
 [旧版规则](fixtures/before.v4)来自主仓 [v0.3.0 的 after.v4](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/v0.3.0/examples/compare/after.v4)，新版在此基础上缩小 SSH 来源并标明改动，适用 [Apache-2.0](fixtures/LICENSE)。

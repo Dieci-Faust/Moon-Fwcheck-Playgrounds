@@ -26,7 +26,12 @@ export function bundleFiles(manifest: string, families: Family[] = []) {
       files(family).map(name => join(batchName(i), name)))];
   }
   const names = files(families[0] ?? "ipv4");
-  if (basename(manifest) === "policy.json") names.push("policy.json", ...Object.keys(policyLimits));
+  if (["policy.json", "regressions.json"].includes(basename(manifest))) {
+    names.push("policy.json", ...Object.keys(policyLimits));
+  }
+  if (basename(manifest) === "regressions.json") {
+    names.push("regressions.json", "selection.json", ...files("ipv4").map(name => join("regression", name)));
+  }
   return names;
 }
 const counters = ["verdictChanged", "pathChanged", "same", "undecided"] as const;
@@ -74,7 +79,8 @@ function digest(bytes: Buffer) {
 function decode(bytes: Buffer, name: string) {
   try {
     // The MoonBit readers handle these BOMs. Preserve the input exactly.
-    const ignoreBOM = /\.v[46]$/.test(name) || name === "packets.json" || name === "requirements.json";
+    const ignoreBOM = /\.v[46]$/.test(name) ||
+      ["packets.json", "requirements.json", "selection.json"].includes(name);
     return new TextDecoder("utf-8", { fatal: true, ignoreBOM }).decode(bytes);
   } catch {
     throw new Error(name + " 不是有效的 UTF-8");
@@ -156,7 +162,7 @@ async function localDirectory(manifestPath: string, allowed: string[]) {
   if (!isAbsolute(manifestPath) || !allowed.includes(basename(manifestPath)) ||
       manifestPath.split(/[\\/]/).includes("..") ||
       (process.platform === "win32" && !/^[a-z]:[\\/]/i.test(manifestPath))) {
-    throw new Error("请选择本地目录中的 replay.json、policy.json 或 capture.json");
+    throw new Error("请选择本地目录中的 replay.json、policy.json、regressions.json 或 capture.json");
   }
   const dir = dirname(manifestPath);
   try {
@@ -206,6 +212,40 @@ export async function loadBundle(manifestPath: string) {
 type Query = { src: string; dst: string; proto: "tcp" | "udp"; sport: number; dport: number };
 type Batch = { family: Family; records: number[] };
 type Bundle = Awaited<ReturnType<typeof loadBundle>>;
+
+// Bind both independent v1 replays to the original snapshots. The worker
+// separately derives whether a child is required from the two range reports.
+export async function loadRegressions(path: string) {
+  const dir = await localDirectory(path, ["regressions.json"]);
+  const bytes = await readFile(dir, "regressions.json", 16 * 1024);
+  const data = parse(decode(bytes, "regressions.json"), "regressions.json");
+  const keys = ["policy.json", "selection.json"];
+  const child = "regression/replay.json";
+  if (!exactKeys(data, ["format", "sha256"]) || data.format !== "moon-fwcheck-regressions/v1" ||
+      !(validHashes(data.sha256, keys) || validHashes(data.sha256, [...keys, child]))) {
+    throw new Error("新增回归清单格式不正确");
+  }
+  const bundle = await loadBundle(join(dir, "policy.json"));
+  if (bundle.fingerprint !== data.sha256["policy.json"]) {
+    throw new Error("policy.json 的 SHA-256 与新增回归清单不一致");
+  }
+  const files = await readChecked(dir, { "selection.json": 1 << 20 }, data.sha256);
+  let regression: Bundle | undefined;
+  if (data.sha256[child]) {
+    regression = await loadBundle(join(dir, child));
+    if (regression.family || regression.fingerprint !== data.sha256[child] ||
+        regression.before !== bundle.before || regression.after !== bundle.after) {
+      throw new Error("新增回归的回放清单或规则快照与策略包不一致");
+    }
+  } else {
+    const entry = await lstat(join(dir, "regression")).catch((e: NodeJS.ErrnoException) => {
+      if (e.code !== "ENOENT") throw new Error("无法检查新增回归目录");
+    });
+    if (entry) throw new Error("新增回归清单未绑定回放目录");
+  }
+  return { fingerprint: digest(bytes), bundle, selection: files["selection.json"]!, regression };
+}
+
 const familyOf = (q: Query): Family => isIP(q.src) === 6 ? "ipv6" : "ipv4";
 const total = (summary: Summary) => counters.reduce((n, key) => n + summary[key], 0);
 

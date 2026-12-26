@@ -19,6 +19,19 @@
 
 ## 核对网段策略
 
+### 区分新版首个反例和新增回归
+
+扩展 0.5.0 起支持 `regressions.json`。在 [Playgrounds 源码目录](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds) 运行 `python scripts/regressions.py` 生成[四地址演示](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/tree/main/bridges/policy#首个反例和新增回归)，预期退出 `4`。执行 `Moon-Fwcheck: Open Replay Report`，选择 `_build/regressions/regressions.json`，在「策略核对」展开第 1 项。
+
+| 点击的证据 | 旧版选区 | 新版选区 |
+| --- | --- | --- |
+| 新版首个反例 · `192.0.2.0` | 第 2 行 `:INPUT`，默认丢弃 | 第 2 行 `:INPUT`，默认丢弃 |
+| 新增回归 · `192.0.2.2` | 第 3 行 `-A`，匹配并放行 | 第 2 行 `:INPUT`，默认丢弃 |
+
+展开证据可查看首次分歧、停止位置和两侧步骤。扩展从范围报告重新选包，检查两组回放是否使用同一对规则快照，再从快照复算路径。任一侧证据被编辑后，跳转都会被阻止。要从头复验整个范围，运行 `python scripts/regressions.py --offline --verify _build/regressions`。
+
+### 单独打开策略报告
+
 旧版允许整个 `192.0.2.0/24` 的示例 SSH 查询。新版把来源缩小到 `192.0.2.0/25`。原有四个测试包的结论都没变，但后半个网段的 SSH 查询被默认丢弃。用[策略报告](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/tree/main/bridges/policy)可以找到受影响的地址，并沿一条反例定位规则。
 
 1. 从 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/workflows/minimal-consumer.yml) 下载并解压 `moon-fwcheck-policy`。执行 `Moon-Fwcheck: Open Replay Report`，选择 `policy.json`。也可以在资源管理器中右键打开该清单。
@@ -37,7 +50,7 @@
 2. 在「Moon-Fwcheck · 双版回放」中展开第 4 个包。两版都放行了 SSH。点击「首次分歧」，左右两栏会分别选中旧版和新版的第 6 行。
 3. 点击「停止位置」，旧版停在第 6 行，新版停在第 8 行。展开的步骤按执行顺序排列，点击单步可以单独定位。将鼠标移到未裁决的步骤上，查看缺少的接口等原因。
 
-选择 `replay.json` 只查看逐包结果，即使目录中另有 `policy.json`。打开策略清单会同时核对两层清单中的文件摘要。跳转前会重新读取报告包并检查两侧规则，未保存的包内编辑或磁盘变化会阻止过期跳转。若要查看新一轮修改，请重新生成报告包。执行 `Moon-Fwcheck: Close Replay Report` 可关闭视图。
+选择 `replay.json` 只查看逐包结果。打开 `policy.json` 会核对两层清单，显示范围集合和新版代表包。此时没有加载新增回归回放，不能据此推断没有新增回归。跳转前会重新读取报告包并检查两侧规则，未保存的包内编辑或磁盘变化会阻止过期跳转。若要查看新一轮修改，请重新生成报告包。执行 `Moon-Fwcheck: Close Replay Report` 可关闭视图。
 
 ## 试一遍
 
@@ -63,6 +76,6 @@
 
 - 自动诊断处理处于相应语言模式的本地文件和未命名文档。使用本地后台线程，无需保存即可分析，不上传文本、不发送数据包、不修改防火墙。输入改变后需重新追踪。
 - 双版回放兼容 `moon-fwcheck-replay/v1` 的 IPv4/TCP 查询。`moon-fwcheck-replay/v2` 每批包含同一地址族的 TCP 或 UDP 查询。每批最多 64 条，`moon-fwcheck-capture/v1` 最多 256 条。打开单独的 SARIF 文件无法复验规则快照。
-- 策略核对接受 `moon-fwcheck-policy/v1` 报告包，包含 1 至 16 项 IPv4/TCP 来源范围要求，每项指定一个目的地址及固定端口。报告和规则可能包含地址、接口及链名，分享前请脱敏。
+- 策略核对接受 `moon-fwcheck-policy/v1` 和 `moon-fwcheck-regressions/v1` 报告包，包含 1 至 16 项 IPv4/TCP 来源范围要求，每项指定一个目的地址及固定端口。报告和规则可能包含地址、接口及链名，分享前请脱敏。
 - 主仓入口限制为 256 KiB、2,000 行、每行 10,238 个 UTF-8 字节。支持 LF 与 CRLF。文件级失败显示在状态栏，点击可重试。解析错误可能导致分析不完整，留意 `FW008`。
 - [构建与验收](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/tree/main/bridges/vscode) · [主仓与支持范围](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/v0.3.0)

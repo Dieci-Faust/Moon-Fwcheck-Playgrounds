@@ -151,6 +151,62 @@ async function checkPolicy(opened) {
   console.log("PASS installed policy: counterexample, default policy, dirty requirements and forged summary");
 }
 
+async function checkRegressions(opened) {
+  const dir = path.join(process.env.FWCHECK_TEST_WORKSPACE, "回归 # 4");
+  const file = name => path.join(dir, name);
+  const digest = bytes => createHash("sha256").update(bytes).digest("hex");
+  const root = await fs.readFile(file("regressions.json"));
+  const original = await fs.readFile(file("policy.json"));
+  const open = (name = "regressions.json") => commands.executeCommand("moon-fwcheck.replay", vscode.Uri.file(file(name)));
+  const jump = (witness, fingerprint = digest(root), target = "stop") =>
+    commands.executeCommand("moon-fwcheck.replayJump", 0, target, undefined, fingerprint, witness);
+  const find = name => window.visibleTextEditors.find(e => path.relative(file(name), e.document.fileName) === "");
+
+  assert.equal(await open(), true);
+  assert.equal(await jump("regression", digest(original)), false, "v1 rows must not target a regression session");
+  assert.equal(await jump("representative"), true);
+  const left = find("before.v4"), right = find("after.v4");
+  assert.ok(left && right && left.viewColumn !== right.viewColumn);
+  opened.push(left.document, right.document);
+  // .0 already failed. .2 was accepted by line 3 in the same snapshot.
+  checkRange(left.document, left.selection, 1, 0, 6, ":INPUT");
+  checkRange(right.document, right.selection, 1, 0, 6, ":INPUT");
+  assert.equal(await jump("regression"), true);
+  checkRange(left.document, left.selection, 2, 0, 2, "-A");
+  checkRange(right.document, right.selection, 1, 0, 6, ":INPUT");
+  assert.match(left.document.lineAt(2).text, /192\.0\.2\.2\/31.*ACCEPT/);
+  assert.equal(await jump("regression", digest(root), "first"), true);
+  checkRange(left.document, left.selection, 2, 0, 2, "-A");
+  checkRange(right.document, right.selection, 1, 0, 6, ":INPUT");
+
+  const nested = await workspace.openTextDocument(vscode.Uri.file(file("regression/packets.json")));
+  opened.push(nested);
+  const editor = await window.showTextDocument(nested, { preview: false });
+  await replaceAll(editor, "[]");
+  assert.equal(await jump("representative"), false, "dirty child evidence invalidates the entire report");
+  await commands.executeCommand("workbench.action.files.revert");
+  assert.equal(await open(), true);
+
+  // Rehash a selection falsely attributing the existing failure to this change.
+  const selection = JSON.parse(await fs.readFile(file("selection.json")));
+  assert.equal(selection.packets[0].src, "192.0.2.2");
+  selection.packets[0].src = "192.0.2.0";
+  selection.selections[0].beforeRegionIndex = 0;
+  const changed = JSON.stringify(selection) + "\n";
+  await fs.writeFile(file("selection.json"), changed);
+  assert.equal(await jump("regression"), false, "stale selection must block regression navigation");
+  const data = JSON.parse(root);
+  data.sha256["selection.json"] = digest(changed);
+  await fs.writeFile(file("regressions.json"), JSON.stringify(data));
+  assert.equal(await open(), false, "rehashing a wrong witness must not validate the report");
+  assert.equal(await open("policy.json"), true, "the original v1 policy still opens independently");
+  assert.equal(await jump("regression", digest(original)), false, "v1 cannot substitute the representative");
+  assert.equal(await jump("representative", digest(original)), true);
+  const old = find("before.v4");
+  checkRange(old.document, old.selection, 1, 0, 6, ":INPUT");
+  console.log("PASS installed regression: .0 and .2, both stops, stale files and independent policy v1");
+}
+
 async function checkCapture(opened) {
   const dir = path.join(process.env.FWCHECK_TEST_WORKSPACE, "记录 # 3");
   const file = path.join(dir, "capture.json");
@@ -275,6 +331,7 @@ exports.run = async () => {
     await checkReplay(opened);
     await checkPolicy(opened);
     await checkCapture(opened);
+    await checkRegressions(opened);
   } finally {
     for (const doc of opened) {
       if (doc.isClosed) continue;

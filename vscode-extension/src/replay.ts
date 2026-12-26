@@ -37,16 +37,23 @@ type Check = {
   beforeRegionIndex: number;
   regionIndex: number;
 };
+type Regions = Pick<Check, "beforeRegionIndex" | "regionIndex">;
+type Regression = Pair & Regions;
 type Replay = {
   sources: { before: string; after: string; family: Family }[];
   mode: "replay" | "batch" | "capture";
   fingerprint: string;
   packets: Pair[];
   summary: Record<Kind, number>;
-  policy?: { checks: Check[]; summary: { proven: number; violated: number; unknown: number } };
+  policy?: {
+    checks: Check[];
+    summary: { proven: number; violated: number; unknown: number };
+    regressions?: Regression[];
+  };
 };
 type Session = Replay & { manifest: string };
-type Row = vs.TreeItem & { pair?: Pair };
+type Witness = "representative" | "regression";
+type Row = vs.TreeItem & { pair?: Pair; witness?: Witness };
 type Target = "first" | "stop" | Side;
 const line = (p?: Position) => p ? `L${p.line + 1}` : "无位置";
 
@@ -94,7 +101,23 @@ function policyRow(pair: Pair, check: Check): Row {
   return item;
 }
 
-function policyDetails(pair: Pair, check: Check): Row[] {
+function witnessRow(pair: Pair, regions: Regions, label: string, witness?: Witness): Row {
+  const p = pair.left.packet;
+  const item = row(pair, `${label} · ${p.sourceIp}`,
+    `${pair.left.outcome.message} → ${pair.right.outcome.message}`, "stop");
+  item.tooltip = `旧版区域 #${regions.beforeRegionIndex + 1} → 新版区域 #${regions.regionIndex + 1}\n` +
+    `${p.sourceIp}:${p.sourcePort} → ${p.destinationIp}:${p.destinationPort}\n` +
+    `旧版 ${pair.left.outcome.message} · ${line(pair.left.stopRange)}\n` +
+    `新版 ${pair.right.outcome.message} · ${line(pair.right.stopRange)}`;
+  if (witness) {
+    item.witness = witness;
+    item.pair = pair;
+    item.collapsibleState = vs.TreeItemCollapsibleState.Collapsed;
+  }
+  return item;
+}
+
+function policyDetails(pair: Pair, check: Check, regressions?: Regression[]): Row[] {
   const rows: Row[] = [];
   function details(label: string, values: string[]) {
     if (!values.length) return;
@@ -110,14 +133,14 @@ function policyDetails(pair: Pair, check: Check): Row[] {
     details(label + "未知", result.undecided);
     if (result.reasons) details(label + "未裁决原因", result.reasons);
   }
-  const p = pair.left.packet;
-  const kind = { PROVEN: "符合示例", VIOLATED: "反例", UNKNOWN: "未裁决示例" }[check.after.status];
-  const sample = row(pair, `代表包 · 新版${kind} · ${p.sourceIp}`,
-    `${pair.left.outcome.message} → ${pair.right.outcome.message}`, "stop");
-  sample.tooltip = `旧版区域 #${check.beforeRegionIndex + 1} → 新版区域 #${check.regionIndex + 1}\n` +
-    `${p.sourceIp}:${p.sourcePort} → ${p.destinationIp}:${p.destinationPort}\n` +
-    `旧版 ${pair.left.outcome.message}\n新版 ${pair.right.outcome.message}`;
-  rows.push(sample);
+  const kind = { PROVEN: "新版符合示例", VIOLATED: "新版首个反例", UNKNOWN: "新版未裁决示例" }[check.after.status];
+  if (regressions) {
+    rows.push(witnessRow(pair, check, kind, "representative"));
+    const selected = regressions.find(r => r.index === check.index);
+    if (selected) rows.push(witnessRow(selected, selected, "新增回归", "regression"));
+  } else {
+    rows.push(witnessRow(pair, check, "代表包 · " + kind), ...steps(pair));
+  }
   return rows;
 }
 
@@ -192,10 +215,13 @@ export function registerReplay(
         if (!item) return active.packets.map(pair => policy
           ? policyRow(pair, policy.checks[pair.index]!) : packetRow(pair, mode));
         const pair = item.pair;
-        if (!pair || active.packets[pair.index] !== pair) return [];
-        const children = steps(pair);
-        if (policy) children.unshift(...policyDetails(pair, policy.checks[pair.index]!));
-        for (const child of children) child.command?.arguments?.push(active.fingerprint);
+        if (!pair || resolvePair(active, pair.index, item.witness) !== pair) return [];
+        const children = policy && !item.witness
+          ? policyDetails(pair, policy.checks[pair.index]!, policy.regressions)
+          : steps(pair);
+        for (const child of children) {
+          child.command?.arguments?.push(active.fingerprint, item.witness ?? child.witness);
+        }
         return children;
       },
     },
@@ -218,9 +244,10 @@ export function registerReplay(
   async function open(uri?: vs.Uri) {
     if (!uri) {
       const doc = vs.window.activeTextEditor?.document;
-      uri = doc && ["replay.json", "policy.json", "capture.json"].includes(basename(doc.uri.fsPath)) ? doc.uri :
+      uri = doc && ["replay.json", "policy.json", "regressions.json", "capture.json"].includes(basename(doc.uri.fsPath)) ? doc.uri :
         (await vs.window.showOpenDialog({
-          title: "选择 capture.json、replay.json 或 policy.json", canSelectMany: false, filters: { "回放清单": ["json"] },
+          title: "选择 capture.json、replay.json、policy.json 或 regressions.json",
+          canSelectMany: false, filters: { "回放清单": ["json"] },
         }))?.[0];
     }
     if (!uri) return false;
@@ -241,10 +268,11 @@ export function registerReplay(
       checkEditors(manifest, result.sources);
       active = { ...result, manifest };
       if (result.policy) {
-        const s = result.policy.summary;
+        const { summary: s, regressions } = result.policy;
         view.title = "Moon-Fwcheck · 策略核对";
         view.message = `新版范围（CLI 报告）\n符合 ${s.proven} · 违反 ${s.violated} · 未知 ${s.unknown}\n` +
-          "已复算代表包。完整范围请用 --verify 复核。";
+          (regressions ? `已复算代表包和 ${regressions.length} 项新增回归的路径。` :
+            "仅复算代表包，未加载新增回归回放。") + "完整范围请用 --verify 复核。";
       } else {
         const s = result.summary;
         view.title = result.mode === "capture" ? "Moon-Fwcheck · 抓包回放" : "Moon-Fwcheck · 双版回放";
@@ -265,10 +293,15 @@ export function registerReplay(
     }
   }
 
-  async function jump(index: number, target: Target, step?: number, expected?: string) {
+  function resolvePair(session: Session, index: number, witness?: Witness) {
+    if (witness === "regression") return session.policy?.regressions?.find(r => r.index === index);
+    if (witness === undefined || witness === "representative") return session.packets[index];
+  }
+
+  async function jump(index: number, target: Target, step?: number, expected?: string, witness?: Witness) {
     const session = active;
     if (!session || !Number.isInteger(index) || (expected && expected !== session.fingerprint)) return false;
-    const pair = session.packets[index];
+    const pair = resolvePair(session, index, witness);
     if (!pair || pair.index !== index) return false;
     const id = ++generation;
     const { manifest, fingerprint, sources } = session;
