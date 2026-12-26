@@ -2,7 +2,7 @@
 
 ## 从哪里开始
 
-当前已实现 **P0–P10**，扩展版本为 [0.5.0](vscode-extension/package.json)。维护目标是用已发布的 MoonBit 社区包组成可复现的应用。优先保证裁决、未裁决原因、报告和源码坐标准确，再评估精简主仓的可能性。开发在本仓完成，主仓独立、零第三方依赖。
+当前已实现 **P0–P10**，扩展版本为 [0.6.0](vscode-extension/package.json)。体验维护 #2 已完成首轮侧栏、搜索、批量追踪和真实宿主复测。维护目标是用已发布的 MoonBit 社区包组成可复现的应用。优先保证裁决、未裁决原因、报告和源码坐标准确，再评估精简主仓的可能性。开发在本仓完成，主仓独立、零第三方依赖。
 
 | 想了解什么 | 从这里看 |
 | --- | --- |
@@ -41,7 +41,7 @@ python scripts/check_consumer.py vscode
 python scripts/check_consumer.py policy
 ```
 
-每项检查包来源、导入边界、格式、Wasm 和 JS 测试，逐字节比较两个后端的发布构建输出。三个标准输入命令单独用 Wasm 验收。下表为 P10 时的测试基线。
+每项检查包来源、导入边界、格式、Wasm 和 JS 测试，逐字节比较两个后端的发布构建输出。三个标准输入命令单独用 Wasm 验收。下表为扩展 0.6.0 时的测试基线。
 
 | 模块 | 每后端测试数 | 重点复核 |
 | --- | ---: | --- |
@@ -49,7 +49,7 @@ python scripts/check_consumer.py policy
 | [P2 IPSet](bridges/ipset/) | 6 | 每族 6 项变 3 项、20 次裁决一致、步数 112 → 63。跨过例外规则合并的反例必须改变裁决 |
 | [P3/P8 MoonCap](bridges/mooncap/) | 21 | 四包比较有 2 个裁决变化、1 个路径变化和 1 个相同。第 4 项从第 6 行分歧，新版第 8 行放行 |
 | [P4 SARIF](bridges/sarif/) | 11 | 3 个 run 各含 7、4、3 条结果，保留 8 条追踪和 4 处关联位置。删掉 `codeFlows` 仍符合 Schema，但合并工具 `--verify` 必须退出 1 |
-| [P5 编辑器](bridges/vscode/) | 19 | `unicode.v6` 选中 `BAD🌙`。另有 23 项 Node 测试和 VSIX 打包检查 |
+| [P5 编辑器](bridges/vscode/) | 32 | `unicode.v6` 选中 `BAD🌙`，1800 行样例命中第 137、1671 行。另有 27 项 Node 测试和 VSIX 打包检查 |
 | [P7/P9/P10 策略集合](bridges/policy/) | 20 | 确认回归为 `192.0.2.2/31`。核对最小地址、区域索引和追踪坐标。分开统计旧版已违反、符合或未知的部分 |
 
 P3–P5 和端到端检查需要[固定 SHA-256 的主仓 CLI](scripts/fwcheck_cli.py)。首次会下载 v0.3.0 的 `main.wasm`，也可用 `--cli PATH` 指定本地附件。P4 的报告和规则位于 `bridges/sarif/_build/reports/`。P5 以 `npm ci --ignore-scripts` 重建锁定依赖，输出 `vscode-extension/_build/moon-fwcheck.vsix`。
@@ -93,6 +93,8 @@ IPSet 只归并生成规则前的清单或计算单项要求的地址集合。�
 SARIF 合并保留完整 run，外部对照不能覆盖原件。固定样例有改动时，用同版本 CLI 在 `bridges/sarif` 下重新生成 `fixtures/compare.json`，保留相对 URI。保留 OASIS Schema 原始字节与[声明](bridges/sarif/schema/NOTICE.md)。不提交本机报告或 `*.generated.mbt`。
 
 ### P5–P6 坐标与回放
+
+扩展 0.6.0 从盾牌侧栏进入。复测「打开示例」、搜索 `192.0.2.10 443`、点两侧行号与「试用数据」。`FW001` 只在编辑器显示为规则顺序警告，原始报告仍为 error。搜索显式条件与按执行顺序追踪要分别验证。切换规则或编辑文件后，旧搜索和批量结果都不能跳转。
 
 [主仓位置](bridges/vscode/README.md#坐标约定)的行列从 1 开始，列与长度按 Unicode 码点计。VS Code 从 0 开始，以 UTF-16 码元表示左闭右开选区。用原文分别换算两端，禁止把码点长度直接加到 UTF-16 起点上。仅当缓冲区仍保留开头 BOM，才在第一行补回入口移除的一个 BOM。复测 CRLF、非 BMP、组合字符、空选区和越界。
 

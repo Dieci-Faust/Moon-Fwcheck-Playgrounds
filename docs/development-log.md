@@ -1,5 +1,11 @@
 # 开发日志
 
+## 2026-12-26 · 首轮试用与 VS Code 0.6.0
+
+- [体验维护 #2](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/issues/2) 的首轮反馈集中在安装包难找、规则顺序提示像语法报错、关联行相距太远，以及逐条输入 JSON。把[安装步骤](../README.md#第一次用先装-vs-code-扩展)提前，扩展内置可编辑的示例与三条试用查询。
+- [侧栏](../vscode-extension/src/panel.ts)展示规则对照、即时搜索和批量裁决。支持从结果带入五元组，按需展开路径。通过 MoonBit 实现[显式条件搜索](../bridges/vscode/engine/search.mbt)和[批量追踪](../bridges/vscode/engine/batch.mbt)，保留原始引擎评级、全部旧报告入口和离线复验。
+- Windows 本地六模块双后端、五项端到端检查、27 项 Node 测试及隔离安装验证通过。1800 行样本和四份产物复核见[兼容性记录](compatibility.md#扩展-060-首次使用与长规则文件)。尚需独立使用者复测。
+
 ## 2026-12-26 · P10 稳定化
 
 - [评审命令](review.md#可信输入与候选提交)要求文件和 Git 候选显式指定可信基线。无参数保留四地址演示。P7 自定义样例使用 `_build/custom-policy`，与 P10 默认输出分开。

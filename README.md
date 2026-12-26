@@ -8,6 +8,17 @@
 
 **P0–P10 已实现** · [跨机评审](docs/review.md) · [路线图与下一步](ROADMAP.md) · [开发交接](agent.md) · [兼容性实测](docs/compatibility.md) · [开发日志](docs/development-log.md)
 
+## 第一次用，先装 VS Code 扩展
+
+只需要桌面版 VS Code 1.96 或更新版本。**不用打开终端，也不用安装 Python、Node.js 或 MoonBit。** 分析在本机完成。
+
+1. 登录 GitHub，打开 [Actions 主分支运行列表](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/workflows/minimal-consumer.yml?query=branch%3Amain)。点最新一条绿色成功记录的标题，向下滚动到 **Artifacts**，下载 **moon-fwcheck-vsix**。解压 ZIP，里面的 `moon-fwcheck.vsix` 就是安装包。扩展还未上架 Marketplace。
+2. 打开 VS Code，点左侧「扩展」→ 右上角「…」→「从 VSIX 安装」，选择解压出来的文件。如果出现「重新加载窗口」，点它。确认扩展版本至少为 **0.6.0**。
+3. 点左侧的 **Moon-Fwcheck 盾牌** →「打开示例」。第 4 行先放行，因此第 5 行的丢弃不会生效。悬停在其中一行可以同时看到两条规则，点侧栏行号即可来回定位。
+4. 在侧栏搜索 `192.0.2.10 443`。第 4 行写的是 `192.0.2.0/24`，也会被找到。点「试用数据」看三条查询的结果，第一条由第 4 行放行。想看原因再展开「执行路径」。
+
+有自己的文件时，点「打开规则」选择 `.v4` 或 `.v6`，再点「导入 JSON 追踪」选择[这样的查询数组](bridges/mooncap/fixtures/packets.json)。每批最多 64 项，可以按 IP、端口或裁决筛选。[详细用法与限制](vscode-extension/README.md)。
+
 ## 选一个演示
 
 | 你想核对什么 | 下载的演示包 | 打开的文件 | 先看这里 |
@@ -18,9 +29,8 @@
 
 ### 直接用 VS Code 查看
 
-1. 登录 GitHub，从 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/workflows/minimal-consumer.yml) 的**同一次成功运行**下载 `moon-fwcheck-vsix` 和上表任选一个演示包，分别完整解压。
-2. 在 VS Code 桌面版的扩展视图中选择「…」→「从 VSIX 安装」，打开 `moon-fwcheck.vsix`。扩展 0.5.0 支持上表全部入口和下方的新增回归回放，内置分析器，未上架 Marketplace。
-3. 在命令面板执行 `Moon-Fwcheck: Open Replay Report`，选择演示包**顶层**的对应文件。展开记录，依次点击「首次分歧」和「停止位置」，对照两侧源码。
+1. 从下载扩展的**同一次成功运行**中选择上表一个演示包，完整解压。
+2. 在盾牌侧栏点「打开回放报告」，选择演示包**顶层**的对应文件。展开记录，依次点击「首次分歧」和「停止位置」，对照两侧源码。
 
 只查看下载的演示无需安装编译工具。也可以[自行构建 VSIX](bridges/vscode/README.md#在仓库根目录构建)。
 
@@ -28,7 +38,7 @@
 
 安装 [MoonBit](https://www.moonbitlang.com/download/)、Python 3.10+ 和 Node.js 24.5+。在本仓根目录执行，无需克隆主仓。首次运行要能访问 Mooncakes 和 [v0.3.0 CLI 发布附件](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0)。先用 `moon -C bridges/mooncap update` 刷新索引，再任选一组命令。每组第二条都使用本地依赖和缓存的 CLI。
 
-**回放新增回归**　两版都违反同一条 SSH 要求，改动又影响了谁？运行[四地址演示](bridges/policy/README.md#首个反例和新增回归)，用扩展 0.5.0 打开 `_build/regressions/regressions.json`，展开第 1 项。
+**回放新增回归**　两版都违反同一条 SSH 要求，改动又影响了谁？运行[四地址演示](bridges/policy/README.md#首个反例和新增回归)，用扩展 0.6.0 打开 `_build/regressions/regressions.json`，展开第 1 项。
 
 ```sh
 python scripts/regressions.py

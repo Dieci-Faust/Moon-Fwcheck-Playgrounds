@@ -76,6 +76,7 @@ def check_extension(module, demo, path):
         files = {"[Content_Types].xml", "extension.vsixmanifest", "extension/package.json",
                  "extension/readme.md"}
         for name in ("engine.mjs", "worker.mjs", "extension.js", "bundle.js", "replay.js",
+                     "inspector.js", "panel.js", "shield.svg", "https.v4",
                      "policy.mjs", "policy-review.mjs", "LICENSE.txt", "NOTICE.txt"):
             files.add("extension/dist/" + name)
             if archive.read("extension/dist/" + name) != (extension / "dist" / name).read_bytes():

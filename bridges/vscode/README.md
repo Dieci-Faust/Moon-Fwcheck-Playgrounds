@@ -1,18 +1,20 @@
 # P5 · VS Code 能否选中正确的规则？
 
-打开 [unicode.v6](fixtures/unicode.v6)，第 3 行的注释和错误端口各有一个 🌙。期望 `PARSE006` 选中 `BAD🌙`，左端不多选空格，右端不切开表情。打开 [https.v4](fixtures/https.v4)，第 5 行的 `FW001` 应关联到第 4 行先放行的规则。用默认查询执行 `Moon-Fwcheck: Trace Packet` 可以逐步跳到第 3、4 行。
+打开 [unicode.v6](fixtures/unicode.v6)，第 3 行的注释和错误端口各有一个 🌙。期望 `PARSE006` 选中 `BAD🌙`，左端不多选空格，右端不切开表情。打开 [https.v4](fixtures/https.v4)，第 5 行的 `FW001` 应关联到第 4 行先放行的规则。默认查询在第 4 行放行，展开路径可以定位被跳过的第 3 行。
 
 ## 安装和试用
 
 1. 从 [GitHub Actions](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/workflows/minimal-consumer.yml) 成功的运行中下载 `moon-fwcheck-vsix` 并解压，或按下节自行生成。
 2. 在 VS Code 桌面版打开「扩展」视图，点右上角 `…`，选择「从 VSIX 安装」，选中 `moon-fwcheck.vsix`。
-3. 打开样例，在「问题」面板查看结果。更多操作见[扩展使用说明](../../vscode-extension/README.md)。
+3. 点左侧盾牌 →「打开示例」。悬停在第 4 或第 5 行对照两条规则，点击侧栏行号来回定位。搜 `192.0.2.10 443` 可找到两条关联规则，点「试用数据」可直接追踪。更多操作见[扩展使用说明](../../vscode-extension/README.md)。
 
 安装包内含分析器，运行时无需额外工具。安装包仅用于实验，未发布到 Marketplace。
 
 扩展 0.2.0 起可以[打开双版回放](../../docs/replay.md)。下载同一次运行的 `moon-fwcheck-replay` 并解压，在 `Moon-Fwcheck: Open Replay Report` 中选择 `replay.json`，可以按数据包查看两版规则的首次分歧和停止位置。0.3.0 起也可以下载 `moon-fwcheck-policy`，选择 `policy.json` 核对[范围要求与反例](../policy/)。0.4.0 起支持 `moon-fwcheck-capture`，打开 `capture.json` 按[原始记录号](../../docs/replay.md#p8-双栈演示)查看 IPv4、IPv6 与 TCP、UDP 混合回放。
 
 扩展 0.5.0 起支持[新增回归回放](../policy/README.md#首个反例和新增回归)。本地执行 `python scripts/regressions.py` 后打开 `_build/regressions/regressions.json`，可分别定位原来就被丢弃的 `.0` 和因本次改动被丢弃的 `.2`。同目录的 `policy.json` 保留原有读取方式。
+
+0.6.0 新增[规则搜索](engine/search.mbt)和[批量追踪](engine/batch.mbt)。前者从已解析规则及词法单元读取明确写出的条件，按原行号返回。后者在同一份规则上追踪单个 JSON 对象或至多 64 项的数组，沿用单包的地址族、入口和坐标约定。单个查询最多 10,000 步，超限时保留未裁决，整批超过 30,000 步请分批提交。
 
 ## 在仓库根目录构建
 

@@ -47,15 +47,16 @@ async function replaceAll(editor, text) {
   assert.ok(await editor.edit(edit => edit.replace(range, text)));
 }
 
-// Accept the preset packet and the first path item in the isolated test window.
+// Accept the preset packet. The result should land directly at the decision,
+// even if a different rule was visited first.
 // Trigger acceptance until the command settles, regardless of worker startup time.
-async function followFirstStep() {
+async function tracePreset() {
   let timer;
   let timeout;
   try {
     const trace = commands.executeCommand("moon-fwcheck.trace");
     const deadline = new Promise((_, reject) => {
-      timeout = setTimeout(() => reject(new Error("Trace picker timed out")), 20000);
+      timeout = setTimeout(() => reject(new Error("Trace input timed out")), 20000);
       timer = setInterval(() => {
         commands.executeCommand("workbench.action.acceptSelectedQuickOpenItem").then(undefined, reject);
       }, 200);
@@ -295,6 +296,8 @@ exports.run = async () => {
       "\t-A INPUT -s 2001:db8:1::/48 -p tcp --dport 80 -j DROP",
     ));
     const shadow = await waitForCode(ipv6, "FW001");
+    assert.equal(shadow.severity, vscode.DiagnosticSeverity.Warning);
+    assert.match(shadow.message, /第 4 行不会生效.*第 3 行/);
     assert.deepEqual(diagnostics(ipv6).map(d => d.code), ["FW001"]);
     checkRange(ipv6, shadow.range, 3, 1, 3, "-A");
     assert.equal(shadow.relatedInformation?.length, 1);
@@ -307,17 +310,45 @@ exports.run = async () => {
     await commands.executeCommand("moon-fwcheck.related");
     assert.equal(window.activeTextEditor.document, ipv6);
     checkRange(ipv6, window.activeTextEditor.selection, 2, 0, 2, "-A");
+    await commands.executeCommand("moon-fwcheck.related");
+    checkRange(ipv6, active.selection, 3, 1, 3, "-A");
+    for (const line of [2, 3]) {
+      const providers = await commands.executeCommand("vscode.executeHoverProvider", ipv6.uri,
+        new vscode.Position(line, 20));
+      const md = providers.flatMap(hover => hover.contents).find(content =>
+        content.value?.includes("command:moon-fwcheck.locate"));
+      assert.ok(md, "both whole rule lines should offer direct navigation");
+      assert.match(md.value, /2001:db8::\/32.*ACCEPT/);
+      assert.match(md.value, /2001:db8:1::\/48.*DROP/);
+    }
+    const lenses = await commands.executeCommand("vscode.executeCodeLensProvider", ipv6.uri);
+    const lens = lenses.find(l => l.command?.command === "moon-fwcheck.locate");
+    assert.ok(lens?.command.title.includes("第 3 行"));
+    const locate = () => commands.executeCommand(lens.command.command, ...lens.command.arguments);
+    assert.equal(await locate(), true);
+    checkRange(ipv6, active.selection, 2, 0, 2, "-A");
+    await commands.executeCommand("moon-fwcheck.inspect");
+    const packets = vscode.Uri.file(path.join(dir, "数据包.json"));
+    const one = { src: "2001:db8:1::10", dst: "2001:db8:2::20", proto: "tcp", sport: 49152, dport: 80 };
+    const load = () => commands.executeCommand("moon-fwcheck.importPackets", packets);
+    await fs.writeFile(packets.fsPath, JSON.stringify([one, { ...one, dport: 53 }, one]));
+    assert.equal(await load(), true);
+    await fs.writeFile(packets.fsPath, JSON.stringify([one, { ...one, dport: -1 }]));
+    assert.equal(await load(), false);
+    assert.deepEqual(diagnostics(ipv6).map(d => d.code), ["FW001"]);
+    console.log("PASS installed inspector: warning, hover, code lens, two-way navigation and JSON batches");
 
     assert.deepEqual(diagnostics(ipv4).map(d => d.code).sort(), ["FW008", "PARSE006"]);
     const editor = await window.showTextDocument(ipv4, { preview: false });
     await replaceAll(editor, rules("\t-A INPUT -p tcp --dport STALE -j ACCEPT"));
-    await replaceAll(editor, rules("-A INPUT -p tcp --dport 443 -j ACCEPT"));
+    await replaceAll(editor, rules("-A INPUT -p tcp --dport 80 -j DROP\r\n-A INPUT -p tcp --dport 443 -j ACCEPT"));
     assert.ok(ipv4.isDirty);
     await commands.executeCommand("moon-fwcheck.check");
     assert.deepEqual(diagnostics(ipv4), []);
     editor.selection = new vscode.Selection(0, 0, 0, 0);
-    await followFirstStep();
-    checkRange(ipv4, window.activeTextEditor.selection, 2, 0, 2, "-A");
+    assert.equal(await locate(), false, "a link from another document must not jump");
+    await tracePreset();
+    checkRange(ipv4, window.activeTextEditor.selection, 3, 0, 2, "-A");
 
     // Wait for a fresh edit-driven result, then verify that neither the old
     // positions nor diagnostics from the other file have been restored.

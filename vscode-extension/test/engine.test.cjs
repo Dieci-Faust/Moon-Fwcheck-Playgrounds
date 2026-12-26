@@ -88,3 +88,53 @@ test("the staged worker returns an unresolved trace with its source range", { ti
   assert.equal(trace.steps[0].event.reasons[0].kind, "missingInputInterface");
   checkRange(lines, trace.stopRange, 2, "-A");
 });
+
+async function send(t, text, request) {
+  const worker = new Worker(path.join(__dirname, "../dist/worker.mjs"), {
+    workerData: { text, family: "ipv4", ...request },
+  });
+  t.after(() => worker.terminate());
+  const [result] = await once(worker, "message");
+  return result;
+}
+
+test("search and batch decisions agree on the distant-rule example", { timeout: 20000 }, async t => {
+  const lines = ["# Offline synthetic example", "*filter", ":INPUT DROP [0:0]",
+    ":FORWARD DROP [0:0]", ":OUTPUT ACCEPT [0:0]"];
+  for (let n = 6; n < 1800; n++) {
+    const ip = ["198.51.100", "203.0.113", "192.0.2"][n % 3] + "." + (1 + n * 41 % 253);
+    lines.push(n === 137 ? "-A INPUT -s 192.0.2.0/24 -p tcp --dport 443 -j ACCEPT" :
+      n === 1671 ? "-A INPUT -s 192.0.2.10/32 -p tcp --dport 443 -j DROP" :
+      `-A INPUT -s ${ip}/32 -p ${n % 5 ? "tcp" : "udp"} --dport ${10000 + n} -j ${n % 4 ? "ACCEPT" : "DROP"}`);
+  }
+  lines.push("COMMIT");
+  const text = lines.join("\r\n");
+  const p = JSON.parse(packet);
+  const queries = [p, { ...p, dport: 80 }, { ...p, proto: "udp", dport: 53 }];
+  const [review, search, batch] = await Promise.all([
+    send(t, text, { packet: "" }), send(t, text, { query: "192.0.2.10 443" }),
+    send(t, text, { packets: JSON.stringify(queries) }),
+  ]);
+  const [issue] = review.diagnostics;
+  assert.equal(issue.code, "FW001");
+  assert.equal(issue.severity, "error"); // The UI alone labels this as a rule-order warning.
+  checkRange(lines, issue.range, 1670, "-A");
+  checkRange(lines, issue.relatedRange, 136, "-A");
+  assert.deepEqual(search.hits.map(h => h.range), [issue.relatedRange, issue.range]);
+  assert.deepEqual(batch.traces.map(t => [t.outcome.kind, t.outcome.verdict, t.stopRange.line + 1]), [
+    ["ruleVerdict", "ACCEPT", 137], ["defaultPolicy", "DROP", 3], ["defaultPolicy", "DROP", 3],
+  ]);
+  assert.equal(batch.traces[0].steps.length, 132);
+});
+
+test("worker keeps malformed queries atomic and classifies uncertain matches separately", async t => {
+  const text = "*filter\n:INPUT DROP [0:0]\n-A INPUT -i lan0 -j ACCEPT\nCOMMIT";
+  const invalid = await send(t, text, { packets: "[" + packet + ',{"src":"foo","src":"bar"}]' });
+  assert.match(invalid.error, /第 2 项/);
+  assert.equal(invalid.traces, undefined);
+  const { traces } = await send(t, text, { packets: packet });
+  const single = await send(t, text, { packet });
+  assert.deepEqual(traces, single.traces);
+  assert.equal(traces[0].outcome.kind, "uncertainMatch");
+  assert.equal(traces[0].outcome.verdict, undefined);
+});

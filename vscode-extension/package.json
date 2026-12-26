@@ -1,9 +1,9 @@
 {
   "name": "moon-fwcheck",
   "displayName": "Moon-Fwcheck",
-  "description": "Check local iptables-save rules, jump to related rules and follow packet traces offline.",
+  "description": "离线检查 iptables-save 规则。按地址、端口搜索，对照冲突规则，批量追踪 JSON 中的查询。",
   "publisher": "dieci-faust",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "license": "SEE LICENSE IN dist/LICENSE.txt",
   "repository": {
     "type": "git",
@@ -14,7 +14,7 @@
   "categories": ["Linters"],
   "main": "./dist/extension.js",
   "activationEvents": ["onLanguage:moon-fwcheck-v4", "onLanguage:moon-fwcheck-v6"],
-  "files": ["dist/extension.js", "dist/bundle.js", "dist/replay.js", "dist/worker.mjs", "dist/engine.mjs", "dist/policy.mjs", "dist/policy-review.mjs", "dist/LICENSE.txt", "dist/NOTICE.txt"],
+  "files": ["dist/extension.js", "dist/inspector.js", "dist/panel.js", "dist/shield.svg", "dist/https.v4", "dist/bundle.js", "dist/replay.js", "dist/worker.mjs", "dist/engine.mjs", "dist/policy.mjs", "dist/policy-review.mjs", "dist/LICENSE.txt", "dist/NOTICE.txt"],
   "capabilities": {
     "untrustedWorkspaces": { "supported": true },
     "virtualWorkspaces": { "supported": false }
@@ -25,19 +25,38 @@
       { "id": "moon-fwcheck-v6", "aliases": ["ip6tables-save (IPv6)"], "extensions": [".v6"] }
     ],
     "commands": [
+      { "command": "moon-fwcheck.inspect", "category": "Moon-Fwcheck", "title": "查看检查结果与搜索规则", "icon": "$(shield)" },
+      { "command": "moon-fwcheck.importPackets", "category": "Moon-Fwcheck", "title": "导入 JSON 追踪数据包", "icon": "$(file-code)" },
       { "command": "moon-fwcheck.check", "category": "Moon-Fwcheck", "title": "Check Current Rules" },
       { "command": "moon-fwcheck.related", "category": "Moon-Fwcheck", "title": "Go to Related Rule" },
       { "command": "moon-fwcheck.trace", "category": "Moon-Fwcheck", "title": "Trace Packet" },
       { "command": "moon-fwcheck.replay", "category": "Moon-Fwcheck", "title": "Open Replay Report" },
       { "command": "moon-fwcheck.closeReplay", "category": "Moon-Fwcheck", "title": "Close Replay Report", "icon": "$(close)" }
     ],
+    "viewsContainers": {
+      "activitybar": [
+        { "id": "moon-fwcheck", "title": "Moon-Fwcheck", "icon": "dist/shield.svg" }
+      ]
+    },
     "views": {
+      "moon-fwcheck": [
+        { "id": "moon-fwcheck.inspector", "name": "规则检查", "type": "webview" }
+      ],
       "explorer": [
         { "id": "moon-fwcheck.packets", "name": "Moon-Fwcheck · 双版回放", "when": "moon-fwcheck.hasReplay" }
       ]
     },
     "menus": {
+      "editor/title": [
+        { "command": "moon-fwcheck.inspect", "when": "editorLangId == moon-fwcheck-v4 || editorLangId == moon-fwcheck-v6", "group": "navigation" }
+      ],
+      "editor/context": [
+        { "command": "moon-fwcheck.inspect", "when": "editorLangId == moon-fwcheck-v4 || editorLangId == moon-fwcheck-v6", "group": "navigation" },
+        { "command": "moon-fwcheck.replay", "when": "resourceScheme == file && (resourceFilename == replay.json || resourceFilename == policy.json || resourceFilename == regressions.json || resourceFilename == capture.json)", "group": "navigation" },
+        { "command": "moon-fwcheck.importPackets", "when": "resourceScheme == file && resourceExtname == .json && resourceFilename != replay.json && resourceFilename != policy.json && resourceFilename != regressions.json && resourceFilename != capture.json && resourceFilename != review.json", "group": "navigation" }
+      ],
       "explorer/context": [
+        { "command": "moon-fwcheck.importPackets", "when": "resourceScheme == file && resourceExtname == .json && resourceFilename != replay.json && resourceFilename != policy.json && resourceFilename != regressions.json && resourceFilename != capture.json && resourceFilename != review.json", "group": "navigation" },
         { "command": "moon-fwcheck.replay", "when": "resourceScheme == file && (resourceFilename == replay.json || resourceFilename == policy.json || resourceFilename == regressions.json || resourceFilename == capture.json)", "group": "navigation" }
       ],
       "view/title": [
@@ -51,7 +70,7 @@
   "scripts": {
     "build": "moon -C ../bridges/vscode build engine --target js --release --frozen --deny-warn && moon -C ../bridges/policy build engine --target js --release --frozen --deny-warn && tsc && node scripts/stage.cjs",
     "package": "npm run build && vsce package --no-dependencies --out _build/moon-fwcheck.vsix",
-    "test": "node --test test/engine.test.cjs test/bundle.test.cjs",
+    "test": "node --test test/engine.test.cjs test/bundle.test.cjs test/panel.test.cjs",
     "test:host": "node test/run.cjs"
   },
   "devDependencies": {

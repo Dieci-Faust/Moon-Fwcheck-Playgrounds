@@ -6,6 +6,8 @@
 
 **P0–P10 已实现。** [体验维护 #2](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/issues/2) 跟踪首次使用和离线复验反馈。[P11 公共拓展包 #1](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/issues/1) 等待第二个独立调用方。
 
+[扩展 0.6.0](vscode-extension/README.md) 已根据首轮反馈加入侧栏、悬停对照、规则搜索和 JSON 批量追踪。后续复测关注首次使用者能否自行安装、解释覆盖关系，并区分搜索命中与最终裁决。独立试用和评审范围理解仍由 #2 跟踪。
+
 ## 已有能力
 
 | 阶段 | 可以复现的结果 | 证据 |
@@ -21,7 +23,7 @@
 
 ## P9 回放新增回归
 
-**哪个包能直接证明这次改动让原本符合的地址违反了要求？** [四地址样例](bridges/policy/README.md#首个反例和新增回归)的两版都违反同一条要求。P7 选出的新版首个反例 `.0` 一直被丢弃。IPSet 算出的回归范围是 `192.0.2.2/31`。运行 `python scripts/regressions.py` 后在扩展 0.5.0 打开 `_build/regressions/regressions.json`，点开 `.2`，可见旧版第 3 行放行、新版第 2 行默认丢弃。
+**哪个包能直接证明这次改动让原本符合的地址违反了要求？** [四地址样例](bridges/policy/README.md#首个反例和新增回归)的两版都违反同一条要求。P7 选出的新版首个反例 `.0` 一直被丢弃。IPSet 算出的回归范围是 `192.0.2.2/31`。运行 `python scripts/regressions.py` 后在扩展 0.6.0 打开 `_build/regressions/regressions.json`，点开 `.2`，可见旧版第 3 行放行、新版第 2 行默认丢弃。
 
 ### 实施顺序
 

@@ -2,6 +2,7 @@ import {
   "Dieci-Faust/fwcheck_vscode/coordinates",
   "Dieci-Faust/moon_fwcheck" @fw,
   "Dieci-Faust/moon_fwcheck/cmd/web",
+  "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
 }
 

@@ -1,0 +1,234 @@
+///|
+#derive(@json.FromJson)
+priv struct BatchProbe {
+  src : String
+  dst : String
+  proto : String
+  sport : Int32?
+  dport : Int32?
+  inIface : String?
+  outIface : String?
+  table : String?
+  tableIndex : Int32?
+  chain : String?
+}
+
+///|
+/// Only on a syntax error, locate the first broken array item. The JSON
+/// reader still decides validity. Ignore commas in strings and containers.
+fn failed_item(raw : StringView) -> Int32 {
+  guard raw.trim_start().strip_prefix("[") is Some(body) else { return 1 }
+  let mut item = 1
+  let mut start = 0
+  let mut depth = 0
+  let mut quoted = false
+  let mut escaped = false
+  for i, c in body.code_units() {
+    if escaped {
+      escaped = false
+    } else if quoted && c == '\\' {
+      escaped = true
+    } else if c == '"' {
+      quoted = !quoted
+    } else if !quoted {
+      match c {
+        '{' | '[' => depth += 1
+        '}' | ']' => depth -= 1
+        ',' if depth == 0 => {
+          ignore(@json.parse(body[start:i], reject_duplicate_keys=true)) catch {
+            _ => return item
+          }
+          start = i + 1
+          item += 1
+        }
+        _ => ()
+      }
+    }
+  }
+  item
+}
+
+///|
+fn batch_items(packets : String) -> Array[Json] raise ReviewError {
+  let limit = 256 * 1024
+  guard packets.length() <= limit && @utf8.encode(packets).length() <= limit else {
+    raise Rejected("查询文件不能超过 256 KiB，请分批追踪")
+  }
+  let raw = packets.strip_prefix("\u{feff}").unwrap_or(packets[:])
+  let input = @json.parse(
+    raw,
+    reject_duplicate_keys=true,
+    preserve_number_repr=true,
+  ) catch {
+    _ =>
+      raise Rejected(
+        "第 \{failed_item(raw)} 项，请检查 JSON 格式或重复字段",
+      )
+  }
+  match input {
+    Object(_) => [input]
+    Array(items) if 1 <= items.length() && items.length() <= 64 => items
+    Array(_) =>
+      raise Rejected(
+        "每批需要 1 至 64 项查询，请检查数量或分批追踪",
+      )
+    _ => raise Rejected("第 1 项，查询必须是 JSON 对象")
+  }
+}
+
+///|
+/// Match the public web bridge's name restrictions. Its invisible characters
+/// include fillers and variation selectors, while private-use names are valid.
+fn batch_name_char(c : Char) -> Bool {
+  let n = c.to_int()
+  if n is (0xE000..<=0xF8FF | 0xF0000..<=0xFFFFD | 0x100000..<=0x10FFFD) {
+    return true
+  }
+  c.is_printable() &&
+  !c.is_whitespace() &&
+  c != ']' &&
+  !(n
+  is (0x034F
+  | 0x115F
+  | 0x1160
+  | 0x17B4
+  | 0x17B5
+  | 0x2065
+  | 0x2800
+  | 0x3164
+  | 0xFE00..<=0xFE0F
+  | 0xFFA0
+  | 0xFFF0..<=0xFFF8
+  | 0xE0000..<=0xE01EF))
+}
+
+///|
+fn batch_trace(
+  policy : @fw.PolicyFile,
+  item : Json,
+) -> @fw.TraceResult raise ReviewError {
+  guard item is Object(fields) else {
+    raise Rejected("查询必须是 JSON 对象")
+  }
+  for key, value in fields {
+    match key {
+      "sport" | "dport" | "tableIndex" => {
+        // Preserve the number token so fractions cannot round to valid ports.
+        guard value is Number(_, repr=Some(raw)) &&
+          raw.iter().all(c => c.is_ascii_digit()) else {
+          raise Rejected("端口和表序号必须是非负十进制整数")
+        }
+      }
+      "src" | "dst" | "proto" => ()
+      "chain" | "table" | "inIface" | "outIface" => {
+        guard value is String(name) &&
+          !name.is_empty() &&
+          !name.char_length_ge(129) &&
+          name.iter().all(batch_name_char) else {
+          raise Rejected("请检查表、链或接口名称")
+        }
+      }
+      _ => raise Rejected("查询包含未知字段")
+    }
+  }
+  let probe : BatchProbe = @json.from_json(item) catch {
+    _ => raise Rejected("请检查 src、dst、proto 和字段类型")
+  }
+  guard @fw.IpAddr::parse(probe.src) is Some(src) &&
+    @fw.IpAddr::parse(probe.dst) is Some(dst) &&
+    (src is V6(_)) == policy.is_ipv6 &&
+    (dst is V6(_)) == policy.is_ipv6 else {
+    raise Rejected("源地址和目的地址必须与所选地址族一致")
+  }
+  guard @fw.Protocol::parse(probe.proto) is Some(proto) && proto != Any else {
+    raise Rejected("请输入具体的协议名或协议号")
+  }
+  if proto.supports_ports() {
+    guard probe.sport is Some(_) && probe.dport is Some(_) else {
+      raise Rejected("TCP 和 UDP 必须同时提供 sport 和 dport")
+    }
+  } else if probe.sport is Some(_) || probe.dport is Some(_) {
+    raise Rejected("仅 TCP 和 UDP 支持端口")
+  }
+  guard @fw.Packet::new(
+      src,
+      dst,
+      proto,
+      probe.sport.unwrap_or(0),
+      probe.dport.unwrap_or(0),
+      in_iface?=probe.inIface,
+      out_iface?=probe.outIface,
+    )
+    is Some(packet) else {
+    raise Rejected("请检查协议、地址族和 0 至 65535 的端口范围")
+  }
+  let table = probe.table.unwrap_or("filter")
+  let chain = probe.chain.unwrap_or("INPUT")
+  if probe.tableIndex is Some(i) {
+    guard policy.tables.get(i) is Some(t) && t.name == table else {
+      raise Rejected("所选规则表的序号与名称不匹配")
+    }
+    // The root API looks up the first table by name. Keep the selected
+    // occurrence's original spans and restore the order for the next query.
+    policy.tables.swap(i, 0)
+    defer policy.tables.swap(i, 0)
+    return @fw.trace_packet(policy, packet, table, chain)
+  }
+  @fw.trace_packet(policy, packet, table, chain)
+}
+
+///|
+fn checked_batch(
+  text : String,
+  family : String,
+  packets : String,
+) -> Json raise ReviewError {
+  let items = batch_items(packets)
+  // Apply the same document checks as Trace Packet once per snapshot.
+  ignore(evaluate(text, family, ""))
+  let rules = text.strip_prefix("\u{feff}").unwrap_or(text[:]).to_owned()
+  let parsed = if family == "ipv6" {
+    @fw.parse_iptables_v6(rules)
+  } else {
+    @fw.parse_iptables_v4(rules)
+  }
+  let traces = []
+  let mut remaining = 30000
+  for i, item in items {
+    let trace = batch_trace(parsed.policy, item) catch {
+      Rejected(msg) => raise Rejected("第 \{i + 1} 项，\{msg}")
+      InvalidLocation => raise InvalidLocation
+    }
+    remaining -= trace.steps.length()
+    guard remaining >= 0 else {
+      raise Rejected(
+        "第 \{i + 1} 项使整批超过 30000 个执行步骤，请分批追踪",
+      )
+    }
+    traces.push(trace)
+  }
+  let report = @json.parse(@fw.render_report(Json, traces~)) catch {
+    _ => raise InvalidLocation
+  }
+  guard annotate(text, { "report": report }) is { "traces": Array(result), .. } &&
+    result.length() == items.length() else {
+    raise InvalidLocation
+  }
+  for i, item in items {
+    if item is { "tableIndex": index, .. } && result[i] is Object(fields) {
+      fields["tableIndex"] = index
+    }
+  }
+  { "traces": Json::array(result) }
+}
+
+///|
+/// Return the entire ordered batch, including duplicate and undecided traces.
+#export_name("traceBatch")
+pub fn trace_batch(text : String, family : String, packets : String) -> String {
+  let result : Json = checked_batch(text, family, packets) catch {
+    Rejected(message) => { "error": Json::string(message) }
+    InvalidLocation => { "error": "追踪结果与当前文档坐标不一致" }
+  }
+  result.stringify()
+}
