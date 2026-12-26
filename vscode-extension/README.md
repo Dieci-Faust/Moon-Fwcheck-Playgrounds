@@ -2,6 +2,18 @@
 
 在 VS Code 桌面版离线检查 `iptables-save`（`.v4`）和 `ip6tables-save`（`.v6`）规则。扩展内置由 MoonBit 编译的 Moon-Fwcheck 0.3.0。安装后不需要 MoonBit、Python 或系统防火墙工具。
 
+## 核对网段策略
+
+旧版允许整个 `192.0.2.0/24` 的示例 SSH 查询。新版把来源缩小到 `192.0.2.0/25`。原有四个测试包的结论都没变，但后半个网段的 SSH 查询被默认丢弃。用[策略报告](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/tree/main/bridges/policy)可以找到受影响的地址，并沿一条反例定位规则。
+
+1. 从 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/workflows/minimal-consumer.yml) 下载并解压 `moon-fwcheck-policy`。执行 `Moon-Fwcheck: Open Replay Report`，选择 `policy.json`。也可以在资源管理器中右键打开该清单。
+2. 在「Moon-Fwcheck · 策略核对」里展开第一项。旧版符合、新版违反的来源是 `192.0.2.128/25`。旧版结果未知的地址不计入这项变化。每项要求分别列出两版的违反和未知网段。悬停可查看完整列表。
+3. 查看代表包 `192.0.2.128`。点击「首次分歧」会同时选中两版的第 8 行。点击「停止位置」会选中旧版第 8 行的放行规则和新版第 3 行的 `:INPUT` 默认丢弃策略。
+
+范围结论来自报告包内的两份 CLI 验证报告。扩展用 MoonBit 和 IPSet 核对地址集合，并为每项要求复算一个代表包的两版路径。选取时优先使用新版反例，其次取未裁决区域，最后取符合示例。展开要求可查看两版未裁决原因和推定的默认放行假设。代表包只说明该条路径，不能证明整个网段的行为。
+
+要从规则和要求重新验证整个范围，可在 [Playgrounds 源码目录](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds) 运行 `python scripts/policy.py --verify <报告包目录>`。示例含一项违反，复验成功后仍返回退出码 4。
+
 ## 对照修改前后的规则
 
 在 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/workflows/minimal-consumer.yml) 下载并解压 `moon-fwcheck-replay`，或按[回放指南](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/blob/main/docs/replay.md)生成自己的报告包。
@@ -10,7 +22,7 @@
 2. 在「Moon-Fwcheck · 双版回放」中展开第 4 个包。两版都放行了 SSH。点击「首次分歧」，左右两栏会分别选中旧版和新版的第 6 行。
 3. 点击「停止位置」，旧版停在第 6 行，新版停在第 8 行。展开的步骤按执行顺序排列，点击单步可以单独定位。将鼠标移到未裁决的步骤上，查看缺少的接口等原因。
 
-扩展只打开报告包中的两份规则快照。不要改动包内文件。打开时校验六份文件的摘要并离线复算，跳转前再次检查文件和两侧编辑器内容。若要查看新一轮修改，请重新生成报告包。执行 `Moon-Fwcheck: Close Replay Report` 可关闭回放视图。
+选择 `replay.json` 只查看逐包结果，即使目录中另有 `policy.json`。打开策略清单会同时核对两层清单中的文件摘要。跳转前会重新读取报告包并检查两侧规则，未保存的包内编辑或磁盘变化会阻止过期跳转。若要查看新一轮修改，请重新生成报告包。执行 `Moon-Fwcheck: Close Replay Report` 可关闭视图。
 
 ## 试一遍
 
@@ -36,5 +48,6 @@
 
 - 自动诊断处理处于相应语言模式的本地文件和未命名文档。使用本地后台线程，无需保存即可分析，不上传文本、不发送数据包、不修改防火墙。输入改变后需重新追踪。
 - 双版回放接受 `moon-fwcheck-replay/v1` 报告包，针对 IPv4/TCP，最多 64 个查询。打开单独的 SARIF 文件无法复验规则快照。
+- 策略核对接受 `moon-fwcheck-policy/v1` 报告包，包含 1 至 16 项 IPv4/TCP 来源范围要求，每项指定一个目的地址及固定端口。报告和规则可能包含地址、接口及链名，分享前请脱敏。
 - 主仓入口限制为 256 KiB、2,000 行、每行 10,238 个 UTF-8 字节。支持 LF 与 CRLF。文件级失败显示在状态栏，点击可重试。解析错误可能导致分析不完整，留意 `FW008`。
 - [构建与验收](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/tree/main/bridges/vscode) · [主仓与支持范围](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/v0.3.0)

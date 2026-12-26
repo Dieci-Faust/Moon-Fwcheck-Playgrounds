@@ -1,0 +1,7 @@
+import {
+  "Dieci-Faust/fwcheck_policy/engine",
+}
+
+supported_targets = "js+wasm"
+
+pkgtype(kind: "executable")

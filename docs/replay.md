@@ -2,6 +2,8 @@
 
 第 4 个包来自管理网，目标为 TCP 22。两版规则都允许它通过。旧版在第 6 行放行整个端口集合，新版在第 6 行跳过这条规则，第 8 行才按来源网段放行。只看最终结果，无法看出放行依据已经改变。
 
+要检查抓包中没有出现的源地址，请看 [P7 策略验证与反例回放](../bridges/policy/)。它把这里的新版作为起点，再缩小第 8 行的来源范围，展示四个样本都没变化时如何找到违反要求的地址。
+
 ## 在 VS Code 中复核
 
 从 [GitHub Actions](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/workflows/minimal-consumer.yml) 选择同一次成功运行，分别下载并解压 `moon-fwcheck-vsix` 和 `moon-fwcheck-replay`。本地已经生成这两项时，可直接使用本地文件。

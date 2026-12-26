@@ -3,7 +3,7 @@
   "displayName": "Moon-Fwcheck",
   "description": "Check local iptables-save rules, jump to related rules and follow packet traces offline.",
   "publisher": "dieci-faust",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "license": "SEE LICENSE IN dist/LICENSE.txt",
   "repository": {
     "type": "git",
@@ -14,7 +14,7 @@
   "categories": ["Linters"],
   "main": "./dist/extension.js",
   "activationEvents": ["onLanguage:moon-fwcheck-v4", "onLanguage:moon-fwcheck-v6"],
-  "files": ["dist/extension.js", "dist/bundle.js", "dist/replay.js", "dist/worker.mjs", "dist/engine.mjs", "dist/LICENSE.txt", "dist/NOTICE.txt"],
+  "files": ["dist/extension.js", "dist/bundle.js", "dist/replay.js", "dist/worker.mjs", "dist/engine.mjs", "dist/policy.mjs", "dist/policy-review.mjs", "dist/LICENSE.txt", "dist/NOTICE.txt"],
   "capabilities": {
     "untrustedWorkspaces": { "supported": true },
     "virtualWorkspaces": { "supported": false }
@@ -38,7 +38,7 @@
     },
     "menus": {
       "explorer/context": [
-        { "command": "moon-fwcheck.replay", "when": "resourceScheme == file && resourceFilename == replay.json", "group": "navigation" }
+        { "command": "moon-fwcheck.replay", "when": "resourceScheme == file && (resourceFilename == replay.json || resourceFilename == policy.json)", "group": "navigation" }
       ],
       "view/title": [
         { "command": "moon-fwcheck.closeReplay", "when": "view == moon-fwcheck.packets", "group": "navigation" }
@@ -49,7 +49,7 @@
     }
   },
   "scripts": {
-    "build": "moon -C ../bridges/vscode build engine --target js --release --frozen --deny-warn && tsc && node scripts/stage.cjs",
+    "build": "moon -C ../bridges/vscode build engine --target js --release --frozen --deny-warn && moon -C ../bridges/policy build engine --target js --release --frozen --deny-warn && tsc && node scripts/stage.cjs",
     "package": "npm run build && vsce package --no-dependencies --out _build/moon-fwcheck.vsix",
     "test": "node --test test/engine.test.cjs test/bundle.test.cjs",
     "test:host": "node test/run.cjs"

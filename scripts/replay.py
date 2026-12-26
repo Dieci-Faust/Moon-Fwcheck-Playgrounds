@@ -7,6 +7,7 @@ import os
 import subprocess
 import sys
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 
 from check_consumer import BRIDGES, EXPERIMENTS, check_dependencies
@@ -37,11 +38,9 @@ def read(path, limit, *, binary=False):
     return data
 
 
-def prepare(args):
+def prepare(args, *additional_builds):
     # Only sync the pinned registry packages during online preparation.
-    builds = [(SARIF, "wasm", "cmd/merge"), (EDITOR, "js", "engine")]
-    if not args.verify:
-        builds.append((CAPTURE, "wasm", ".", "cmd/queries"))
+    builds = [(SARIF, "wasm", "cmd/merge"), (EDITOR, "js", "engine"), *additional_builds]
     for module, target, *packages in builds:
         if not args.offline:
             check_dependencies(module, EXPERIMENTS[module.name])
@@ -91,8 +90,8 @@ def seed(args, work):
     (work / "packets.json").write_bytes(packets)
 
 
-def build(args, work, cli):
-    seed(args, work)
+def build_replay(work, cli, *, policy=False):
+    """Compare a prepared pair of snapshots and ordered queries, without changing the inputs."""
     packets = json.loads((work / "packets.json").read_bytes())
     if not isinstance(packets, list) or not 1 <= len(packets) <= 64:
         raise ValueError("Expected 1-64 packets for a single editor replay. No packets were dropped.")
@@ -112,9 +111,10 @@ def build(args, work, cli):
 
     # The same compiled MoonBit entry point used by VS Code must independently
     # reproduce all three runs before we publish a bundle.
-    result = subprocess.run(
-        ["node", str(ROOT / "scripts/replay-summary.mjs")], cwd=work, capture_output=True, timeout=90,
-    )
+    cmd = ["node", str(ROOT / "scripts/replay-summary.mjs")]
+    if policy:
+        cmd.append("--policy")
+    result = subprocess.run(cmd, cwd=work, capture_output=True, timeout=90)
     if result.returncode:
         detail = result.stderr.decode("utf-8", "replace").strip()
         raise ValueError(detail if detail.startswith("Replay: ") else "Editor replay failed")
@@ -122,14 +122,17 @@ def build(args, work, cli):
     summary = projection["summary"]
     if sum(summary.values()) != len(packets):
         raise ValueError("Unexpected number of classified packets")
-    manifest = {
-        "format": "moon-fwcheck-replay/v1",
-        "sha256": {name: hashlib.sha256((work / name).read_bytes()).hexdigest()
-                   for name in (*INPUTS, *REPORTS)},
-        "summary": summary,
-    }
-    (work / "replay.json").write_bytes((json.dumps(manifest, indent=2) + "\n").encode())
+    write_manifest(work, "replay", (*INPUTS, *REPORTS), summary=summary)
     return projection
+
+
+def write_manifest(work, kind, names, **extra):
+    manifest = {
+        "format": f"moon-fwcheck-{kind}/v1",
+        "sha256": {name: hashlib.sha256((work / name).read_bytes()).hexdigest() for name in names},
+        **extra,
+    }
+    (work / f"{kind}.json").write_bytes((json.dumps(manifest, indent=2) + "\n").encode())
 
 
 def verify_existing(folder, work):
@@ -138,6 +141,23 @@ def verify_existing(folder, work):
         data = read(folder / name, 16384 if name == "replay.json" else limit)
         if data != (work / name).read_bytes():
             raise ValueError(f"{name} differs from the reproduced bundle")
+
+
+@contextmanager
+def bundle_directory(target, verify):
+    # Never run tools in a supplied directory. Publish a complete bundle by
+    # renaming it on the target volume only after all checks have succeeded.
+    parent = None if verify else target.parent
+    if parent is not None:
+        parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".fwcheck-", dir=parent) as tmp:
+        work = Path(tmp) / "bundle"
+        work.mkdir(mode=0o700)
+        yield work
+        if not verify:
+            if os.path.lexists(target):
+                raise ValueError("Output directory already exists")
+            work.rename(target)
 
 
 def main():
@@ -159,24 +179,15 @@ def main():
         parser.error("expected a local directory")
     if (args.out or args.pcap) and target.exists():
         parser.error("--out must name a new directory")
-    cli = prepare(args)
-    # Use a private temporary directory. Never run tools in a supplied bundle.
-    parent = None if args.verify else target.parent
-    if parent is not None:
-        parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix=".fwcheck-", dir=parent) as tmp:
-        work = Path(tmp) / "bundle"
-        work.mkdir(mode=0o700)
-        projection = build(args, work, cli)
-        if args.verify or (not args.out and target.exists()):
+    capture = [] if args.verify else [(CAPTURE, "wasm", ".", "cmd/queries")]
+    cli = prepare(args, *capture)
+    verify = bool(args.verify or (not args.out and target.exists()))
+    with bundle_directory(target, verify) as work:
+        seed(args, work)
+        projection = build_replay(work, cli)
+        if verify:
             verify_existing(target, work)
-            action = "Verified"
-        else:
-            if os.path.lexists(target):
-                raise ValueError("Output directory already exists")
-            work.rename(target)
-            action = "Created"
-    print(action, target.resolve(strict=True) / "replay.json")
+    print("Verified" if verify else "Created", target.resolve(strict=True) / "replay.json")
     print("  ".join(f"{key}={value}" for key, value in projection["summary"].items()))
     for line in projection["rows"]:
         print(line)

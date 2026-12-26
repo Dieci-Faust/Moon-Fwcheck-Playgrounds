@@ -76,7 +76,7 @@ def check_extension(module, demo, path):
         files = {"[Content_Types].xml", "extension.vsixmanifest", "extension/package.json",
                  "extension/readme.md"}
         for name in ("engine.mjs", "worker.mjs", "extension.js", "bundle.js", "replay.js",
-                     "LICENSE.txt", "NOTICE.txt"):
+                     "policy.mjs", "policy-review.mjs", "LICENSE.txt", "NOTICE.txt"):
             files.add("extension/dist/" + name)
             if archive.read("extension/dist/" + name) != (extension / "dist" / name).read_bytes():
                 raise SystemExit(f"VSIX did not include the tested {name}")

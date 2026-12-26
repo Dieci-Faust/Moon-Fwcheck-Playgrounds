@@ -1,6 +1,6 @@
 import * as vs from "vscode";
-import { basename, dirname, join } from "node:path";
-import { sameBuffer } from "./bundle";
+import { basename, dirname, join, relative } from "node:path";
+import { bundleFiles, sameBuffer } from "./bundle";
 import type { Position, Trace } from "./extension";
 
 const names = {
@@ -15,12 +15,31 @@ type Pair = {
   left: Trace & { packet: { sourceIp: string; sourcePort: number; destinationIp: string; destinationPort: number } };
   right: Trace;
 };
+const statuses = { PROVEN: "符合", VIOLATED: "违反", UNKNOWN: "未知" };
+type Bounds = {
+  status: keyof typeof statuses;
+  violated: string[];
+  undecided: string[];
+  reasons?: string[];
+  assumptions?: ["implicitDefaultAccept"];
+};
+type Check = {
+  index: number;
+  expect: string;
+  src: string;
+  before: Bounds;
+  after: Bounds;
+  regressed: string[];
+  beforeRegionIndex: number;
+  regionIndex: number;
+};
 type Replay = {
   before: string;
   after: string;
   fingerprint: string;
   packets: Pair[];
   summary: Record<Kind, number>;
+  policy?: { checks: Check[]; summary: { proven: number; violated: number; unknown: number } };
 };
 type Session = Replay & { manifest: string; uris: Record<Side, vs.Uri> };
 type Row = vs.TreeItem & { pair?: Pair };
@@ -49,6 +68,47 @@ function packetRow(pair: Pair): Row {
     same: "check", pathChanged: "git-compare", verdictChanged: "diff", undecided: "question",
   }[classification]);
   return item;
+}
+
+function policyRow(pair: Pair, check: Check): Row {
+  const { before, after, src, expect } = check;
+  const p = pair.left.packet;
+  const title = `#${check.index + 1}  ${statuses[before.status]} → ${statuses[after.status]} · ${src}`;
+  const warning = before.assumptions || after.assumptions ? " · 含推定策略" : "";
+  const item = row(pair, title, `TCP ${p.destinationPort} · 预期 ${expect}${warning}`);
+  item.pair = pair;
+  item.collapsibleState = vs.TreeItemCollapsibleState.Collapsed;
+  item.iconPath = new vs.ThemeIcon({ PROVEN: "pass", VIOLATED: "error", UNKNOWN: "question" }[after.status]);
+  item.tooltip = `${title} · 预期 ${expect}\n旧版 ${before.status} → 新版 ${after.status}\n` +
+    `代表包 ${p.sourceIp}:${p.sourcePort} → ${p.destinationIp}:${p.destinationPort}`;
+  return item;
+}
+
+function policyDetails(pair: Pair, check: Check): Row[] {
+  const rows: Row[] = [];
+  function details(label: string, values: string[]) {
+    if (!values.length) return;
+    const item = row(pair, label, values.join("、"));
+    item.tooltip = [label, ...values].join("\n");
+    rows.push(item);
+  }
+  details("旧版符合、新版违反", check.regressed);
+  for (const [label, result] of [["旧版", check.before], ["新版", check.after]] as const) {
+    rows.push(row(pair, `${label}范围 · ${result.status}`, `预期 ${check.expect}`));
+    if (result.assumptions) details(label + "假设", ["规则片段推定默认 ACCEPT"]);
+    details(label + "违反", result.violated);
+    details(label + "未知", result.undecided);
+    if (result.reasons) details(label + "未裁决原因", result.reasons);
+  }
+  const p = pair.left.packet;
+  const kind = { PROVEN: "符合示例", VIOLATED: "反例", UNKNOWN: "未裁决示例" }[check.after.status];
+  const sample = row(pair, `代表包 · 新版${kind} · ${p.sourceIp}`,
+    `${pair.left.outcome.message} → ${pair.right.outcome.message}`, "stop");
+  sample.tooltip = `旧版区域 #${check.beforeRegionIndex + 1} → 新版区域 #${check.regionIndex + 1}\n` +
+    `${p.sourceIp}:${p.sourcePort} → ${p.destinationIp}:${p.destinationPort}\n` +
+    `旧版 ${pair.left.outcome.message}\n新版 ${pair.right.outcome.message}`;
+  rows.push(sample);
+  return rows;
 }
 
 function steps(pair: Pair) {
@@ -94,6 +154,16 @@ function checkBuffer(doc: vs.TextDocument, raw: string) {
   }
 }
 
+// A dirty companion file is invisible to the worker reading the saved bundle.
+function checkEditors(manifest: string) {
+  const dir = dirname(manifest);
+  const names = bundleFiles(manifest);
+  if (vs.workspace.textDocuments.some(doc =>
+    doc.isDirty && doc.uri.scheme === "file" &&
+    names.some(name => relative(join(dir, name), doc.uri.fsPath) === "")
+  )) throw new Error("报告包中有未保存的更改，请恢复原文或重新生成报告");
+}
+
 export function registerReplay(
   context: vs.ExtensionContext,
   run: <T>(request: Record<string, unknown>) => Promise<T>,
@@ -107,10 +177,13 @@ export function registerReplay(
       getTreeItem: item => item,
       getChildren: item => {
         if (!active) return [];
-        if (!item) return active.packets.map(packetRow);
+        const policy = active.policy;
+        if (!item) return active.packets.map(pair => policy
+          ? policyRow(pair, policy.checks[pair.index]!) : packetRow(pair));
         const pair = item.pair;
         if (!pair || active.packets[pair.index] !== pair) return [];
         const children = steps(pair);
+        if (policy) children.unshift(...policyDetails(pair, policy.checks[pair.index]!));
         for (const child of children) child.command?.arguments?.push(active.fingerprint);
         return children;
       },
@@ -125,6 +198,7 @@ export function registerReplay(
   function close() {
     generation++;
     active = undefined;
+    view.title = "Moon-Fwcheck · 双版回放";
     view.message = undefined;
     changed.fire();
     return vs.commands.executeCommand("setContext", "moon-fwcheck.hasReplay", false);
@@ -133,13 +207,13 @@ export function registerReplay(
   async function open(uri?: vs.Uri) {
     if (!uri) {
       const doc = vs.window.activeTextEditor?.document;
-      uri = doc && basename(doc.uri.fsPath) === "replay.json" ? doc.uri :
+      uri = doc && ["replay.json", "policy.json"].includes(basename(doc.uri.fsPath)) ? doc.uri :
         (await vs.window.showOpenDialog({
-          title: "选择回放包内的 replay.json", canSelectMany: false, filters: { "回放清单": ["json"] },
+          title: "选择 replay.json 或 policy.json", canSelectMany: false, filters: { "回放清单": ["json"] },
         }))?.[0];
     }
     if (!uri) return false;
-    if (uri.scheme !== "file") return warn(new Error("只支持本地 replay.json"));
+    if (uri.scheme !== "file") return warn(new Error("只支持本地 replay.json 或 policy.json"));
     const manifest = uri.fsPath;
     const id = ++generation;
     // An old tree must not cancel an in-flight open or route its packet
@@ -148,14 +222,24 @@ export function registerReplay(
     view.message = undefined;
     changed.fire();
     try {
+      checkEditors(manifest);
       const result = await vs.window.withProgress({
         location: vs.ProgressLocation.Window, title: "Moon-Fwcheck · 正在复算双版报告",
       }, () => run<Replay>({ manifest }));
       if (id !== generation) return false;
+      checkEditors(manifest);
       const file = (name: string) => vs.Uri.file(join(dirname(manifest), name));
       active = { ...result, manifest, uris: { left: file("before.v4"), right: file("after.v4") } };
-      const s = result.summary;
-      view.message = `裁决变化 ${s.verdictChanged} · 路径变化 ${s.pathChanged} · 相同 ${s.same} · 未裁决 ${s.undecided}`;
+      if (result.policy) {
+        const s = result.policy.summary;
+        view.title = "Moon-Fwcheck · 策略核对";
+        view.message = `新版范围（CLI 报告）\n符合 ${s.proven} · 违反 ${s.violated} · 未知 ${s.unknown}\n` +
+          "已复算代表包。完整范围请用 --verify 复核。";
+      } else {
+        const s = result.summary;
+        view.title = "Moon-Fwcheck · 双版回放";
+        view.message = `裁决变化 ${s.verdictChanged} · 路径变化 ${s.pathChanged} · 相同 ${s.same} · 未裁决 ${s.undecided}`;
+      }
       changed.fire();
       await vs.commands.executeCommand("setContext", "moon-fwcheck.hasReplay", true);
       if (id !== generation) return false;
@@ -191,6 +275,7 @@ export function registerReplay(
         vs.workspace.openTextDocument(uris.left), vs.workspace.openTextDocument(uris.right),
       ]);
       function validate() {
+        checkEditors(manifest);
         checkBuffer(left, before);
         checkBuffer(right, after);
       }

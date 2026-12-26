@@ -1,6 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const { createHash } = require("node:crypto");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const vscode = require("vscode");
@@ -100,6 +101,56 @@ async function checkReplay(opened) {
   console.log("PASS installed replay: both columns, first difference, steps, stops and stale snapshots");
 }
 
+async function checkPolicy(opened) {
+  const dir = path.join(process.env.FWCHECK_TEST_WORKSPACE, "策略 # 2");
+  const manifest = path.join(dir, "policy.json");
+  const digest = text => createHash("sha256").update(text).digest("hex");
+  const original = await fs.readFile(manifest);
+  const open = () => commands.executeCommand("moon-fwcheck.replay", vscode.Uri.file(manifest));
+  const jump = (target, fingerprint = digest(original)) =>
+    commands.executeCommand("moon-fwcheck.replayJump", 0, target, undefined, fingerprint);
+  const find = name => window.visibleTextEditors.find(e =>
+    path.relative(path.join(dir, name), e.document.fileName) === "");
+
+  assert.equal(await open(), true, "verify the policy and the representative traces");
+  const nested = await fs.readFile(path.join(dir, "replay.json"));
+  assert.equal(await jump("first", digest(nested)), false, "plain replay cannot target a policy session");
+  assert.equal(await jump("first"), true);
+  const left = find("before.v4"), right = find("after.v4");
+  assert.ok(left && right && left.viewColumn !== right.viewColumn);
+  opened.push(left.document, right.document);
+  checkRange(left.document, left.selection, 7, 0, 2, "-A");
+  checkRange(right.document, right.selection, 7, 0, 2, "-A");
+  assert.equal(await jump("stop"), true);
+  checkRange(left.document, left.selection, 7, 0, 2, "-A");
+  checkRange(right.document, right.selection, 2, 0, 6, ":INPUT");
+
+  const requirements = await workspace.openTextDocument(vscode.Uri.file(path.join(dir, "requirements.json")));
+  opened.push(requirements);
+  const editor = await window.showTextDocument(requirements, { preview: false });
+  await replaceAll(editor, "[]");
+  assert.equal(await jump("stop"), false, "an unsaved requirement invalidates navigation");
+  await commands.executeCommand("workbench.action.files.revert");
+  assert.equal(await open(), true);
+
+  // Updating the manifest must not let a forged range conclusion pass.
+  const file = path.join(dir, "projection.json");
+  const projection = JSON.parse(await fs.readFile(file, "utf8"));
+  assert.equal(projection.checks[0].src, "192.0.2.0/24");
+  assert.equal(projection.checks[0].before.status, "PROVEN");
+  assert.equal(projection.checks[0].after.status, "VIOLATED");
+  assert.equal(projection.packets[0].src, "192.0.2.128");
+  projection.checks[0].after.status = "PROVEN";
+  const changed = JSON.stringify(projection) + "\n";
+  await fs.writeFile(file, changed);
+  assert.equal(await jump("first"), false, "a changed projection blocks stale navigation");
+  const data = JSON.parse(original);
+  data.sha256["projection.json"] = digest(changed);
+  await fs.writeFile(manifest, JSON.stringify(data));
+  assert.equal(await open(), false, "projected statuses must be reproduced independently");
+  console.log("PASS installed policy: counterexample, default policy, dirty requirements and forged summary");
+}
+
 exports.run = async () => {
   const extension = vscode.extensions.getExtension("dieci-faust.moon-fwcheck");
   assert.ok(extension, "The installed Moon-Fwcheck extension was not found");
@@ -171,6 +222,7 @@ exports.run = async () => {
     checkRange(ipv6, diagnostics(ipv6)[0].range, 3, 1, 3, "-A");
     console.log("PASS Moon-Fwcheck host: automatic checks, ranges, related rule and edits");
     await checkReplay(opened);
+    await checkPolicy(opened);
   } finally {
     for (const doc of opened) {
       if (doc.isClosed) continue;

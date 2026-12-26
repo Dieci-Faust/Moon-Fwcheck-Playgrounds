@@ -10,7 +10,7 @@
 
 安装包内含分析器，运行时无需额外工具。安装包仅用于实验，未发布到 Marketplace。
 
-扩展 0.2.0 还可以[打开双版回放](../../docs/replay.md)。下载同一次运行的 `moon-fwcheck-replay` 并解压，在 `Moon-Fwcheck: Open Replay Report` 中选择 `replay.json`，可以按数据包查看两版规则的首次分歧和停止位置。
+扩展 0.2.0 起可以[打开双版回放](../../docs/replay.md)。下载同一次运行的 `moon-fwcheck-replay` 并解压，在 `Moon-Fwcheck: Open Replay Report` 中选择 `replay.json`，可以按数据包查看两版规则的首次分歧和停止位置。0.3.0 起也可以下载 `moon-fwcheck-policy`，选择 `policy.json` 核对[范围要求与反例](../policy/)。
 
 ## 在仓库根目录构建
 
@@ -25,7 +25,7 @@ python scripts/check_consumer.py vscode
 
 只看 MoonBit 演示可执行 `moon -C bridges/vscode run . --target wasm` 或将后端换为 `js`。两者均调用相同的[分析入口](engine/review.mbt)。
 
-**真实宿主验收**　构建后先执行 `python scripts/check_replay.py` 生成宿主使用的合成回放包，再执行 `npm --prefix vscode-extension run test:host`。Linux 无桌面环境时在 npm 命令前加 `xvfb-run -a`。默认下载固定版 VS Code 1.151.1，也可将 `VSCODE_EXECUTABLE_PATH` 设为已有的 VS Code 可执行文件（Windows 为 `Code.exe`）。[测试程序](../../vscode-extension/test/run.cjs)用全新临时配置和扩展目录安装 VSIX，检查加载位置，再在[实际编辑器](../../vscode-extension/test/host.cjs)核对诊断、双栏选区和过期报告拒绝行为。不会安装到个人配置。
+**真实宿主验收**　构建后先执行 `python scripts/check_replay.py` 和 `python scripts/check_policy.py` 生成宿主使用的两个合成包，再执行 `npm --prefix vscode-extension run test:host`。Linux 无桌面环境时在 npm 命令前加 `xvfb-run -a`。默认下载固定版 VS Code 1.151.1，也可将 `VSCODE_EXECUTABLE_PATH` 设为已有的 VS Code 可执行文件（Windows 为 `Code.exe`）。[测试程序](../../vscode-extension/test/run.cjs)用全新临时配置和扩展目录安装 VSIX，检查加载位置，再在[实际编辑器](../../vscode-extension/test/host.cjs)核对诊断、双栏选区和过期报告拒绝行为。不会安装到个人配置。
 
 ## 坐标约定
 
@@ -43,4 +43,4 @@ python scripts/check_consumer.py vscode
 
 ## 依赖边界
 
-本模块只从 Mooncakes 引入 `Dieci-Faust/moon_fwcheck@0.3.0`，使用根包的 `SourceSpan` 和公开的 [cmd/web.run](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/v0.3.0/cmd/web/pkg.generated.mbti)。主仓负责规则解析、分析、单包追踪和输入限制。下游 MoonBit 负责请求与坐标转换，TypeScript 负责文档生命周期和交互。安装包附本仓许可证、主仓及 MoonBit core 的许可和声明。
+本模块只从 Mooncakes 引入 `Dieci-Faust/moon_fwcheck@0.3.0`，使用根包的 `SourceSpan` 和公开的 [cmd/web.run](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/v0.3.0/cmd/web/pkg.generated.mbti)。主仓负责规则解析、分析、单包追踪和输入限制。下游 MoonBit 负责请求与坐标转换，TypeScript 负责文档生命周期和交互。扩展还单独打包 [P7 的策略引擎](../policy/engine/)，两模块不相互导入。安装包附本仓、主仓、MoonBit core、IPSet 与相关参考材料的许可声明。

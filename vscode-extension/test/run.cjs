@@ -36,12 +36,17 @@ async function main() {
     const extensions = path.join(temp, "extensions");
     const marker = path.join(temp, "passed");
     for (const dir of [runner, workspace, extensions]) fs.mkdirSync(dir);
-    const demo = path.resolve(__dirname, "../../_build/replay-demo");
-    const bundle = path.join(workspace, "双版 # 1");
-    fs.mkdirSync(bundle);
-    for (const name of ["before.v4", "after.v4", "packets.json", "compare.sarif", "analysis.sarif",
-      "merged.sarif", "replay.json"]) {
-      fs.copyFileSync(path.join(demo, name), path.join(bundle, name));
+    const replay = ["before.v4", "after.v4", "packets.json", "compare.sarif", "analysis.sarif",
+      "merged.sarif", "replay.json"];
+    const policy = [...replay, "policy.json", "requirements.json", "projection.json",
+      "before.verify.json", "after.verify.json"];
+    for (const [source, folder, files] of [
+      ["replay-demo", "双版 # 1", replay], ["policy-demo", "策略 # 2", policy],
+    ]) {
+      const demo = path.resolve(__dirname, "../../_build", source);
+      const bundle = path.join(workspace, folder);
+      fs.mkdirSync(bundle);
+      for (const name of files) fs.copyFileSync(path.join(demo, name), path.join(bundle, name));
     }
     fs.writeFileSync(path.join(runner, "package.json"), JSON.stringify({
       publisher: "local", name: "fwcheck-test-runner", version: "0.0.1",

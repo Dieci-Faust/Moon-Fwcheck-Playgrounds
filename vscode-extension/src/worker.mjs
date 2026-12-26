@@ -13,6 +13,11 @@ async function openReplay({ manifest, fingerprint }) {
   const result = JSON.parse(replay(before, after, packets, sarif));
   if (result.error) return result;
   if (!isDeepStrictEqual(bundle.summary, result.summary)) throw new Error("回放统计与复算结果不符");
+  if (bundle.policy) {
+    const { project } = await import("./policy.mjs");
+    const { verifyPolicy } = await import("./policy-review.mjs");
+    result.policy = verifyPolicy(bundle.policy, result, project);
+  }
   return { ...result, before, after, fingerprint: bundle.fingerprint };
 }
 

@@ -19,6 +19,7 @@ EXPERIMENTS = {
     "mooncap": {LIBRARY: VERSION, MOONCAP: "0.1.0"},
     "sarif": {LIBRARY: VERSION, "bobzhang/jsonschema": "0.1.7"},
     "vscode": {LIBRARY: VERSION},
+    "policy": {LIBRARY: VERSION, IPSET: "0.3.4"},
 }
 
 
@@ -162,7 +163,16 @@ def main():
     elif args.experiment == "vscode":
         from check_vscode import check_extension
 
+        # The extension bundles two independent Mooncakes consumers.
+        check_dependencies(BRIDGES / "policy", EXPERIMENTS["policy"])
+        # A module-only tree resolves versions without installing sources.
+        # Materialize the second engine's dependencies before npm's frozen build.
+        run("moon", "tree", "--package", "--target", "js", "--json", cwd=BRIDGES / "policy")
         check_extension(module, reports["wasm"], args.cli)
+    elif args.experiment == "policy":
+        if json.loads(reports["wasm"]) != {"regressed": ["192.0.2.2/31"]}:
+            raise SystemExit("Unexpected regression set in policy demo")
+        print("PASS regressed addresses exclude previous violations and unknowns")
     else:
         check_minimal(json.loads(reports["wasm"]))
         if args.sarif_tools:

@@ -135,3 +135,85 @@ test("editor normalization permits only a removed initial BOM and LF or CRLF con
   assert.equal(sameBuffer("abc", "\uFEFFabc"), false);
   assert.equal(sameBuffer("\uFEFF\uFEFFabc", "abc"), false);
 });
+
+async function policyFixture(t) {
+  const replay = await fixture(t);
+  replay.files["packets.json"] = "\uFEFF[]";
+  await replay.save();
+  const manifest = path.join(replay.dir, "policy.json");
+  const files = {
+    "requirements.json": "\uFEFF[]", "before.verify.json": "{}", "after.verify.json": "{}",
+    "projection.json": "{}",
+  };
+  const data = { format: "moon-fwcheck-policy/v1", sha256: {} };
+  async function save() {
+    data.sha256["replay.json"] = sha(await fs.readFile(replay.manifest));
+    for (const [name, text] of Object.entries(files)) {
+      await fs.writeFile(path.join(replay.dir, name), text);
+      data.sha256[name] = sha(text);
+    }
+    await fs.writeFile(manifest, JSON.stringify(data));
+  }
+  await save();
+  return { replay, files, manifest, data, save };
+}
+
+test("policy binds the nested replay and preserves BOMs for both MoonBit readers", async t => {
+  const { replay, files, manifest, data } = await policyFixture(t);
+  const nested = await loadBundle(replay.manifest);
+  assert.equal(nested.policy, undefined);
+  const result = await loadBundle(manifest);
+  assert.deepEqual(result, {
+    ...nested, fingerprint: sha(JSON.stringify(data)), policy: { ...files, "packets.json": "\uFEFF[]" },
+  });
+  await fs.appendFile(path.join(replay.dir, "before.v4"), "# changed");
+  await assert.rejects(loadBundle(manifest), /before\.v4.*SHA-256/);
+});
+
+test("a policy rejects changes in any nested file or replay manifest", async t => {
+  const { replay, manifest, data } = await policyFixture(t);
+  for (const name of Object.keys(data.sha256)) {
+    const file = path.join(replay.dir, name);
+    const original = await fs.readFile(file);
+    await fs.appendFile(file, "\n");
+    await assert.rejects(loadBundle(manifest), /SHA-256/);
+    await fs.writeFile(file, original);
+  }
+  await fs.unlink(path.join(replay.dir, "projection.json"));
+  await assert.rejects(loadBundle(manifest), /projection\.json/);
+  assert.ok(await loadBundle(replay.manifest), "a plain replay is independent of policy files");
+});
+
+test("policy allows only the fixed layout, exact version, and lowercase digests", async t => {
+  const { manifest, data } = await policyFixture(t);
+  const { ["projection.json"]: removed, ...rest } = data.sha256;
+  for (const bad of [
+    { format: "moon-fwcheck-policy/v2" }, { extra: true }, { sha256: rest },
+    { sha256: { ...rest, "../projection.json": removed } },
+    { sha256: { ...rest, "projection.json": "B".repeat(64) } },
+  ]) {
+    await fs.writeFile(manifest, JSON.stringify({ ...data, ...bad }));
+    await assert.rejects(loadBundle(manifest), { message: "策略清单格式不正确" });
+  }
+});
+
+test("policy file limits are byte-based and reject malformed UTF-8", async t => {
+  const { replay, files, manifest, save } = await policyFixture(t);
+  files["requirements.json"] = Buffer.from([0x80]);
+  await save();
+  await assert.rejects(loadBundle(manifest), /requirements\.json.*UTF-8/);
+  files["requirements.json"] = " ".repeat(256 * 1024);
+  files["projection.json"] = " ".repeat(1 << 20);
+  await save();
+  assert.ok(await loadBundle(manifest));
+  for (const [name, max] of [
+    ["requirements.json", 256 * 1024], ["projection.json", 1 << 20],
+    ["after.verify.json", 16 << 20], ["before.verify.json", 16 << 20], ["policy.json", 16 * 1024],
+  ]) {
+    const file = path.join(replay.dir, name);
+    const original = await fs.readFile(file);
+    await fs.truncate(file, max + 1);
+    await assert.rejects(loadBundle(manifest), /大小/);
+    await fs.writeFile(file, original);
+  }
+});
