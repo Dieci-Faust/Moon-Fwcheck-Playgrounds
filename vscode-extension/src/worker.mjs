@@ -1,24 +1,50 @@
 import { parentPort, workerData } from "node:worker_threads";
-import { review, replay } from "./engine.mjs";
-import { loadBundle } from "./bundle.js";
+import { basename } from "node:path";
+import { review, replay, replayBatch } from "./engine.mjs";
+import { loadBundle, loadCapture } from "./bundle.js";
 import { isDeepStrictEqual } from "node:util";
 
+function reproduce(bundle) {
+  const { before, after, packets, sarif, family } = bundle;
+  const result = JSON.parse(family ? replayBatch(before, after, packets, sarif, family)
+    : replay(before, after, packets, sarif));
+  if (result.error) throw new Error(result.error);
+  if (!isDeepStrictEqual(bundle.summary, result.summary)) throw new Error("回放统计与复算结果不符");
+  return result;
+}
+
+const snapshot = ({ before, after, family = "ipv4" }) => ({ before, after, family });
+
 async function openReplay({ manifest, fingerprint }) {
-  const bundle = await loadBundle(manifest);
+  const capture = basename(manifest) === "capture.json";
   if (fingerprint) {
-    if (fingerprint !== bundle.fingerprint) throw new Error("回放文件已替换，请重新打开报告");
+    const checked = await (capture ? loadCapture(manifest) : loadBundle(manifest));
+    if (fingerprint !== checked.fingerprint) throw new Error("回放文件已替换，请重新打开报告");
     return { verified: true };
   }
-  const { before, after, packets, sarif } = bundle;
-  const result = JSON.parse(replay(before, after, packets, sarif));
-  if (result.error) return result;
-  if (!isDeepStrictEqual(bundle.summary, result.summary)) throw new Error("回放统计与复算结果不符");
+  if (capture) {
+    const packets = [], sources = [];
+    const metadata = await loadCapture(manifest, (bundle, batch, records) => {
+      const result = reproduce(bundle);
+      if (result.packets.length !== records.length) throw new Error("批次记录数量与回放结果不符");
+      sources.push(snapshot(bundle));
+      for (const [localIndex, pair] of result.packets.entries()) {
+        if (pair.index !== localIndex) throw new Error("批次记录顺序与回放结果不符");
+        const index = records[localIndex] - 1;
+        packets[index] = { ...pair, index, batch, localIndex };
+      }
+    });
+    return { ...metadata, packets, sources, mode: "capture" };
+  }
+  const bundle = await loadBundle(manifest);
+  const result = reproduce(bundle);
   if (bundle.policy) {
     const { project } = await import("./policy.mjs");
     const { verifyPolicy } = await import("./policy-review.mjs");
     result.policy = verifyPolicy(bundle.policy, result, project);
   }
-  return { ...result, before, after, fingerprint: bundle.fingerprint };
+  return { ...result, sources: [snapshot(bundle)], mode: bundle.family ? "batch" : "replay",
+    fingerprint: bundle.fingerprint };
 }
 
 if (workerData.manifest) {

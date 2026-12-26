@@ -2,6 +2,21 @@
 
 在 VS Code 桌面版离线检查 `iptables-save`（`.v4`）和 `ip6tables-save`（`.v6`）规则。扩展内置由 MoonBit 编译的 Moon-Fwcheck 0.3.0。安装后不需要 MoonBit、Python 或系统防火墙工具。
 
+## 按抓包记录号查看双版路径
+
+执行 `Moon-Fwcheck: Open Replay Report`，选择解压后的 `capture.json`，或在资源管理器中右键打开这个清单。「Moon-Fwcheck · 抓包回放」按文件中原始记录的顺序显示 IPv4、IPv6、TCP 和 UDP 查询，保留重复项。悬停可查看地址、端口、批次及批内编号。
+
+用[回放指南](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/blob/main/docs/replay.md)中的 66 条合成记录示例试两次跳转。
+
+| 原始记录 | 批内位置 | 点击「首次分歧」和「停止位置」 |
+| --- | --- | --- |
+| #2 · IPv6 UDP 53 | `batch-03` 第 1 条 | 两侧都定位到 `.v6` 的第 3 行。旧版放行，新版丢弃。 |
+| #66 · IPv4 TCP 22 | `batch-02` 第 1 条 | 两侧在 `.v4` 第 6 行首次分歧。旧版停在第 6 行，新版停在第 8 行。 |
+
+每个批次的 `replay.json` 也能单独打开，此时从 1 开始显示批内编号。打开顶层 `capture.json` 可恢复原始记录号。扩展逐批复算并检查记录顺序、同一地址族的规则快照和统计总数。任何一批证据不一致都会阻止整包回放和跳转。
+
+扩展读取报告包里的五元组，无需原始抓包。要与手里的 PCAP 或 PCAPNG 逐条比对，可在源码目录运行 `python scripts/replay.py --verify <报告包目录> --pcap <抓包文件>`。这项检查比较方向、地址、协议、端口、顺序和重复次数，不能确认时间戳或载荷相同。
+
 ## 核对网段策略
 
 旧版允许整个 `192.0.2.0/24` 的示例 SSH 查询。新版把来源缩小到 `192.0.2.0/25`。原有四个测试包的结论都没变，但后半个网段的 SSH 查询被默认丢弃。用[策略报告](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/tree/main/bridges/policy)可以找到受影响的地址，并沿一条反例定位规则。
@@ -47,7 +62,7 @@
 ## 范围
 
 - 自动诊断处理处于相应语言模式的本地文件和未命名文档。使用本地后台线程，无需保存即可分析，不上传文本、不发送数据包、不修改防火墙。输入改变后需重新追踪。
-- 双版回放接受 `moon-fwcheck-replay/v1` 报告包，针对 IPv4/TCP，最多 64 个查询。打开单独的 SARIF 文件无法复验规则快照。
+- 双版回放兼容 `moon-fwcheck-replay/v1` 的 IPv4/TCP 查询。`moon-fwcheck-replay/v2` 每批包含同一地址族的 TCP 或 UDP 查询。每批最多 64 条，`moon-fwcheck-capture/v1` 最多 256 条。打开单独的 SARIF 文件无法复验规则快照。
 - 策略核对接受 `moon-fwcheck-policy/v1` 报告包，包含 1 至 16 项 IPv4/TCP 来源范围要求，每项指定一个目的地址及固定端口。报告和规则可能包含地址、接口及链名，分享前请脱敏。
 - 主仓入口限制为 256 KiB、2,000 行、每行 10,238 个 UTF-8 字节。支持 LF 与 CRLF。文件级失败显示在状态栏，点击可重试。解析错误可能导致分析不完整，留意 `FW008`。
 - [构建与验收](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/tree/main/bridges/vscode) · [主仓与支持范围](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/v0.3.0)

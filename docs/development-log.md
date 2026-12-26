@@ -1,5 +1,11 @@
 # 开发日志
 
+## 2026-12-26 · P8 真实离线格式与双栈分批
+
+- [MoonCap 转换](../bridges/mooncap/)扩展至 Ethernet II、最多两层 VLAN、单节 PCAPNG、IPv6 和 UDP，保留原始 RAW PCAP 演示。两后端各 21 项测试。对不支持、截断或校验失败的记录整份拒绝。
+- [生成器](../scripts/replay.py)按族分批，保留原始物理记录号，支持复验时附带抓包逐条比对。主仓和 Mooncakes 版本保持不变。小型 IPv4/TCP 与 P7 仍用 v1。新演示 66 条记录，33 个裁决变化，17 个路径变化，16 个相同。
+- 扩展 0.4.0 复算每批并按原序展示。编辑器模块两后端各 19 项、Node 20 项及 Windows VS Code 1.151.1 真实宿主通过。三平台扩展作业新增[抓包验收](../scripts/check_capture.py)，Ubuntu 额外用 dpkt 1.9.8 对照并保存 `moon-fwcheck-capture` 演示包。
+
 ## 2026-12-26 · P7 策略验证与反例回放
 
 - P7.1 通过[生成器](../scripts/policy.py)从独立的要求数组运行两次主仓 `verify --mode ranges`，保留报告原件并复用 P6 回放目录。模拟管理网 SSH 来源从 `/24` 缩到 `/25`。原四包均相同，新版范围验证仍找到 1 项违反。

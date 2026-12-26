@@ -4,6 +4,19 @@
 
 这里是 [Moon-Fwcheck](https://github.com/Dieci-Faust/Moon-Fwcheck) 的下游实验仓。每个实验从 Mooncakes 引入已发布的包，在独立模块里验证跨包调用、报告交换或编辑器集成。主仓保持零第三方依赖。
 
+## 从 PCAP 或 PCAPNG 回放双栈流量
+
+在仓库根目录运行 66 条合成 Ethernet II 记录的离线演示。需要 MoonBit、Python 3.10+、Node.js 24.5+，首次使用需要下载固定依赖。
+
+```sh
+python scripts/replay.py --demo-capture
+python scripts/replay.py --offline --verify _build/capture
+```
+
+用 VS Code 扩展 0.4.0 执行 `Moon-Fwcheck: Open Replay Report`，选择 `_build/capture/capture.json`。第 2 条是 IPv6 UDP 53，从放行变为丢弃。第 66 条是 IPv4 TCP 22，两版都放行，命中位置从第 6 行移到第 8 行。它们分属两个批次，界面保留原始记录号。
+
+支持 1–256 条、最多 1 MiB 的离线文件。仅接受指定容器、链路与未分片 IPv4/IPv6 TCP、UDP。遇到不支持或损坏的记录时整份拒绝。详见[输入限制与自己的抓包用法](docs/replay.md#使用自己的输入)。也可从[同一次 CI](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/workflows/minimal-consumer.yml) 下载 `moon-fwcheck-vsix` 和 `moon-fwcheck-capture`。
+
 ## 四包都没变，管理网的 SSH 还符合要求吗？
 
 把 SSH 的来源从 `192.0.2.0/24` 缩到 `/25` 后，四个样例包的裁决和路径都没变。管理网样例来自 `.10`。当要求写明整个 `/24` 都应放行时，范围验证找到了第一个反例 `.128`。IPSet 计算出原先符合、现在违反的网段是 `192.0.2.128/25`。
@@ -53,7 +66,7 @@ python scripts/check_consumer.py vscode
 python scripts/check_consumer.py policy
 ```
 
-脚本核对注册表来源，分别运行 Wasm 和 JS 测试，逐字节比较两端发布构建的输出。P3–P5 和端到端验收还会下载并校验 [v0.3.0 的 CLI](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0)，也可用 `--cli` 指定已有附件。P5 通过 `npm ci` 安装构建依赖，生成 `vscode-extension/_build/moon-fwcheck.vsix`。端到端验收分别运行 `python scripts/check_replay.py` 和 `python scripts/check_policy.py`。程序只在本地分析样例，不发包、不操作主机防火墙。
+脚本核对注册表来源，分别运行 Wasm 和 JS 测试，逐字节比较两端发布构建的输出。P3–P5 和端到端验收还会下载并校验 [v0.3.0 的 CLI](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0)，也可用 `--cli` 指定已有附件。P5 通过 `npm ci` 安装构建依赖，生成 `vscode-extension/_build/moon-fwcheck.vsix`。端到端验收分别运行 `python scripts/check_replay.py`、`python scripts/check_policy.py` 和 `python scripts/check_capture.py`。程序只在本地分析样例，不发包、不操作主机防火墙。
 
 **只用 MoonBit 运行演示**　将以下命令的目录换成 `bridges/ipset`、`bridges/mooncap`、`bridges/sarif` 或 `bridges/vscode`，可以分别得到归并对照 JSON、有序查询数组、合并报告或带编辑器选区的诊断与路径。
 
@@ -75,5 +88,6 @@ moon -C bridges/minimal-consumer run . --target wasm
 | P5 [VS Code](bridges/vscode/) | 已实现 | 主仓的码点列如何准确映射到编辑器的 UTF-16 选区？[安装包与操作](vscode-extension/) |
 | P6 [双版回放](docs/replay.md) | 已实现 | 同一批离线查询能否复核到两侧的具体规则，并在源文件已变化时阻止过期跳转？ |
 | P7 [策略验证与反例回放](bridges/policy/) | 已实现 | 样本之外的哪些地址违反要求？能否把反例定位回两侧规则并保留未裁决原因？ |
+| P8 [双栈离线输入](docs/replay.md#p8-双栈演示) | 已实现 | 从 PCAP 和 PCAPNG 提取混合五元组后，能否跨批次准确还原原始记录号和两版路径？ |
 
 各实验独立维护依赖、测试与 CI。正式功能及适用范围以[主仓发布说明](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0)为准。另见 [Mooncakes 接口](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck) · [在线工作台](https://dieci-faust.github.io/Moon-Fwcheck/) · [本仓许可证](LICENSE)。

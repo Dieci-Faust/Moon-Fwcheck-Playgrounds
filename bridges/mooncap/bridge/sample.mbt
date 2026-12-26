@@ -25,7 +25,7 @@ fn datagram(src : Bytes, dst : Bytes, sport : UInt32, dport : UInt32) -> Bytes {
     b"\x50\x02\x10\x00"
   ip +
   tcp +
-  be16(tcp_checksum(src, dst, tcp + Bytes::make(4, b'\x00'))) +
+  be16(transport_checksum(src, dst, 6U, tcp + Bytes::make(4, b'\x00'))) +
   b"\x00\x00"
 }
 

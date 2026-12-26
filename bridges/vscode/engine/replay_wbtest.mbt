@@ -212,3 +212,105 @@ test "reject altered runs, different inputs and invalid queries without echoing 
     assert_false(output.contains("PRIVATE"))
   }
 }
+
+///|
+let dns6 =
+  #|{"src":"2001:db8::1","dst":"2001:db8::2","proto":"udp","sport":42000,"dport":53}
+
+///|
+test "v2 uses IPv6 parsing and source URIs on all three runs and maps the UDP verdict" {
+  let before = "\u{feff}*filter\r\n:INPUT DROP [0:0]\r\n\t-A INPUT -s 2001:db8::/32 -p udp --dport 53 -j ACCEPT\r\n-A INPUT -s 2001:db8:1::/48 -p udp --dport 53 -j DROP\r\nCOMMIT\r\n"
+  let after = before
+    .replace_all(old="\t-A", new="  -A")
+    .replace_all(old="ACCEPT", new="DROP")
+  let queries = "[" + dns6 + "]"
+  let log = expected_sarif(before, after, queries, family="ipv6")
+  assert_true(
+    @json.parse(log)
+    is {
+      "runs": [
+        { "properties": { "sourceUri": "before.v6", .. }, .. },
+        { "properties": { "sourceUri": "after.v6", .. }, .. },
+        {
+          "results": [
+            {
+              "locations": [
+                {
+                  "physicalLocation": {
+                    "artifactLocation": { "uri": "before.v6", .. },
+                    ..
+                  },
+                  ..
+                },
+              ],
+              ..
+            },
+            ..,
+          ],
+          ..
+        },
+      ],
+      ..
+    },
+  )
+  assert_true(
+    @json.parse(replay_batch(before, after, queries, log, "ipv6"))
+    is {
+      "packets": [
+        {
+          "classification": "verdictChanged",
+          "left": {
+            "packet": { "protocol": "udp", "destinationPort": 53, .. },
+            "stopRange": { "line": 2, "start": 1, "end": 3, .. },
+            "outcome": { "verdict": "ACCEPT", .. },
+            ..
+          },
+          "right": {
+            "stopRange": { "line": 2, "start": 2, "end": 4, .. },
+            "outcome": { "verdict": "DROP", .. },
+            ..
+          },
+          ..
+        },
+      ],
+      ..
+    },
+  )
+  for family in ["ipv4", "IPv6", ""] {
+    assert_true(
+      @json.parse(replay_batch(before, after, queries, log, family))
+      is { "error": String(_), .. },
+    )
+  }
+  let altered = log.replace_all(old="before.v6", new="before.v4")
+  assert_true(
+    @json.parse(replay_batch(before, after, queries, altered, "ipv6"))
+    is { "error": String(_), .. },
+  )
+}
+
+///|
+test "v2 admits mixed transports but keeps the 64 packet and five field limits" {
+  let rules = "*filter\n:INPUT DROP [0:0]\n-A INPUT -p udp -j ACCEPT\nCOMMIT"
+  let udp = https.replace_all(old="tcp", new="udp")
+  let batch = Array::make(32, https + "," + udp).join(",")
+  let packets = "[" + batch + "]"
+  let log = expected_sarif(rules, rules, packets)
+  assert_true(
+    @json.parse(replay_batch(rules, rules, packets, log, "ipv4"))
+    is { "summary": { "same": 64, .. }, .. },
+  )
+  for
+    invalid in [
+      "[" + batch + "," + udp + "]",
+      "[" + dns6 + "]",
+      "[" + https + "," + dns6 + "]",
+      "[" + udp.replace_all(old="}", new=",\"chain\":\"OUTPUT\"}") + "]",
+      "[" + udp.replace_all(old="udp", new="icmp") + "]",
+    ] {
+    assert_true(
+      @json.parse(replay_batch(rules, rules, invalid, log, "ipv4"))
+      is { "error": String(_), .. },
+    )
+  }
+}

@@ -151,6 +151,57 @@ async function checkPolicy(opened) {
   console.log("PASS installed policy: counterexample, default policy, dirty requirements and forged summary");
 }
 
+async function checkCapture(opened) {
+  const dir = path.join(process.env.FWCHECK_TEST_WORKSPACE, "记录 # 3");
+  const file = path.join(dir, "capture.json");
+  const fingerprint = createHash("sha256").update(await fs.readFile(file)).digest("hex");
+  const open = (target = file) => commands.executeCommand("moon-fwcheck.replay", vscode.Uri.file(target));
+  const jump = (number, target, hash) =>
+    commands.executeCommand("moon-fwcheck.replayJump", number - 1, target, undefined, hash);
+  const find = (batch, name) => {
+    const editor = window.visibleTextEditors.find(e =>
+      path.relative(path.join(dir, batch, name), e.document.fileName) === "");
+    assert.ok(editor, "Expected " + batch + "/" + name);
+    if (!opened.includes(editor.document)) opened.push(editor.document);
+    return editor;
+  };
+
+  assert.equal(await open(), true);
+  assert.equal(await jump(2, "first", fingerprint), true);
+  const left6 = find("batch-03", "before.v6"), right6 = find("batch-03", "after.v6");
+  checkRange(left6.document, left6.selection, 2, 0, 2, "-A");
+  checkRange(right6.document, right6.selection, 2, 0, 2, "-A");
+  assert.match(left6.document.lineAt(2).text, /udp.*53.*ACCEPT/);
+  assert.match(right6.document.lineAt(2).text, /udp.*53.*DROP/);
+
+  // The second IPv4 batch and the IPv6 batch both start with local index zero.
+  assert.equal(await jump(66, "first", fingerprint), true);
+  const left4 = find("batch-02", "before.v4"), right4 = find("batch-02", "after.v4");
+  checkRange(left4.document, left4.selection, 5, 0, 2, "-A");
+  checkRange(right4.document, right4.selection, 5, 0, 2, "-A");
+  assert.equal(await jump(66, "stop", fingerprint), true);
+  checkRange(left4.document, left4.selection, 5, 0, 2, "-A");
+  checkRange(right4.document, right4.selection, 7, 0, 2, "-A");
+
+  assert.equal(await open(path.join(dir, "batch-03", "replay.json")), true);
+  assert.equal(await jump(1, "first", fingerprint), false, "root row must not target a batch");
+  assert.equal(await jump(1, "stop"), true);
+  const local = find("batch-03", "after.v6");
+  checkRange(local.document, local.selection, 2, 0, 2, "-A");
+  assert.equal(await jump(2, "stop"), false, "standalone batch uses local numbering");
+
+  assert.equal(await open(), true);
+  const edited = await window.showTextDocument(local.document, { viewColumn: local.viewColumn, preview: false });
+  await replaceAll(edited, "# unsaved\n" + local.document.getText());
+  assert.equal(await jump(66, "first", fingerprint), false, "a dirty sibling batch must invalidate the capture");
+  await commands.executeCommand("workbench.action.files.revert");
+  assert.equal(await open(), true);
+  await fs.appendFile(path.join(dir, "batch-01", "analysis.sarif"), " ");
+  assert.equal(await jump(2, "first", fingerprint), false, "a changed sibling report blocks navigation");
+  assert.equal(await open(), false, "reject the entire capture when a batch is invalid");
+  console.log("PASS installed capture: physical #2 and #66, standalone IPv6 and stale cross-batch evidence");
+}
+
 exports.run = async () => {
   const extension = vscode.extensions.getExtension("dieci-faust.moon-fwcheck");
   assert.ok(extension, "The installed Moon-Fwcheck extension was not found");
@@ -223,6 +274,7 @@ exports.run = async () => {
     console.log("PASS Moon-Fwcheck host: automatic checks, ranges, related rule and edits");
     await checkReplay(opened);
     await checkPolicy(opened);
+    await checkCapture(opened);
   } finally {
     for (const doc of opened) {
       if (doc.isClosed) continue;

@@ -6,7 +6,7 @@ const fs = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
 const { test } = require("node:test");
-const { loadBundle, sameBuffer } = require("../dist/bundle.js");
+const { bundleFiles, loadBundle, loadCapture, sameBuffer } = require("../dist/bundle.js");
 
 const sha = data => createHash("sha256").update(data).digest("hex");
 const runs = ["left", "right", "analysis"].map(side => ({
@@ -216,4 +216,139 @@ test("policy file limits are byte-based and reject malformed UTF-8", async t => 
     await assert.rejects(loadBundle(manifest), /大小/);
     await fs.writeFile(file, original);
   }
+});
+
+const tcp = { src: "192.0.2.1", dst: "198.51.100.2", proto: "tcp", sport: 12000, dport: 22 };
+const udp = { src: "2001:db8::1", dst: "2001:db8::2", proto: "udp", sport: 12001, dport: 53 };
+
+async function captureFixture(t, packets = [tcp, udp, ...Array(64).fill(tcp)]) {
+  const { temp, files } = await fixture(t);
+  const manifest = path.join(temp, "capture.json");
+  const summary = same => ({ same, verdictChanged: 0, pathChanged: 0, undecided: 0 });
+  const data = {
+    format: "moon-fwcheck-capture/v1", sha256: { "packets.json": sha(JSON.stringify(packets)) },
+    summary: summary(packets.length), batches: [],
+  };
+  await fs.writeFile(path.join(temp, "packets.json"), JSON.stringify(packets));
+  const children = [];
+  for (const [family, ext, ip] of [["ipv4", "v4", tcp.src], ["ipv6", "v6", udp.src]]) {
+    const numbers = packets.flatMap((q, i) => q.src === ip ? [i + 1] : []);
+    while (numbers.length) {
+      const records = numbers.splice(0, 64);
+      data.batches.push({ family, records });
+      const name = "batch-0" + data.batches.length;
+      const dir = path.join(temp, name);
+      const batch = {
+        format: "moon-fwcheck-replay/v2", family, sha256: {}, summary: summary(records.length),
+      };
+      const payload = {
+        ...files, "packets.json": JSON.stringify(records.map(n => packets[n - 1])),
+      };
+      await fs.mkdir(dir);
+      for (const [key, text] of Object.entries(payload)) {
+        const filename = key.replace(".v4", "." + ext);
+        await fs.writeFile(path.join(dir, filename), text);
+        batch.sha256[filename] = sha(text);
+      }
+      children.push({ dir, batch, name });
+    }
+  }
+  const save = async () => {
+    for (const { dir, batch, name } of children) {
+      const json = JSON.stringify(batch);
+      await fs.writeFile(path.join(dir, "replay.json"), json);
+      data.sha256[name + "/replay.json"] = sha(json);
+    }
+    await fs.writeFile(manifest, JSON.stringify(data));
+  };
+  await save();
+  return { temp, manifest, data, save, children };
+}
+
+test("mixed physical records survive duplicate queries and local numbering restarts", async t => {
+  const { manifest, children, data } = await captureFixture(t);
+  const mapping = [];
+  const loaded = await loadCapture(manifest, (bundle, i, records) => {
+    assert.ok(bundle.before.startsWith("\uFEFF"));
+    const local = JSON.parse(bundle.packets);
+    for (const [j, record] of records.entries()) mapping[record - 1] = [i, j, local[j]];
+  });
+  assert.deepEqual(loaded, { summary: data.summary, fingerprint: sha(JSON.stringify(data)) });
+  assert.deepEqual(mapping[0], [0, 0, tcp]);
+  assert.deepEqual(mapping[1], [2, 0, udp]);
+  assert.deepEqual(mapping[64], [0, 63, tcp]);
+  assert.deepEqual(mapping[65], [1, 0, tcp]);
+  const batch = await loadBundle(path.join(children[2].dir, "replay.json"));
+  assert.equal(batch.family, "ipv6");
+  assert.deepEqual(JSON.parse(batch.packets), [udp]);
+  const names = bundleFiles(manifest, children.map(c => c.batch.family));
+  assert.equal(names.length, 2 + 3 * 7);
+  assert.ok(names.includes(path.join("batch-03", "after.v6")));
+});
+
+test("256 records fit five batches and an extra record is rejected", async t => {
+  const { manifest, temp } = await captureFixture(t, [...Array(193).fill(tcp), ...Array(63).fill(udp)]);
+  const sizes = [];
+  await loadCapture(manifest, (_, i, records) => { sizes[i] = records.length; });
+  assert.deepEqual(sizes, [64, 64, 64, 1, 63]);
+  await fs.writeFile(path.join(temp, "packets.json"), JSON.stringify(Array(257).fill(tcp)));
+  await assert.rejects(loadCapture(manifest), /查询数量/);
+});
+
+test("reject noncanonical order, duplicate indexes, changed hashes and wrong totals", async t => {
+  const { manifest, temp, data, save } = await captureFixture(t);
+  for (const alter of [
+    d => d.batches.reverse(),
+    d => d.batches[0].records.reverse(),
+    d => d.batches[1].records[0] = 1,
+    d => d.batches[2].family = "ipv4",
+    d => d.sha256["../replay.json"] = sha(""),
+    d => d.sha256["batch-03/replay.json"] = sha(""),
+    d => d.sha256["packets.json"] = sha(""),
+    d => d.summary.same = 65,
+  ]) {
+    const changed = structuredClone(data);
+    alter(changed);
+    await fs.writeFile(manifest, JSON.stringify(changed));
+    await assert.rejects(loadCapture(manifest), /抓包/);
+  }
+  const file = path.join(temp, "packets.json");
+  const original = await fs.readFile(file, "utf8");
+  const duplicate = original.replace('"sport":12000', '"sport":42,"sport":12000');
+  assert.notEqual(duplicate, original);
+  await fs.writeFile(file, duplicate);
+  data.sha256["packets.json"] = sha(duplicate);
+  await save();
+  await assert.rejects(loadCapture(manifest), /五元组/);
+});
+
+test("rehashing a different query or a changed same-family snapshot does not validate it", async t => {
+  const { manifest, save, children } = await captureFixture(t);
+  const { batch, dir } = children[1];
+  for (const [name, text] of [
+    ["packets.json", JSON.stringify([{ ...tcp, sport: 99 }])],
+    ["before.v4", "# changed"], ["after.v4", "# also changed"],
+  ]) {
+    const file = path.join(dir, name);
+    const old = await fs.readFile(file);
+    await fs.writeFile(file, text);
+    batch.sha256[name] = sha(text);
+    await save();
+    await assert.rejects(loadCapture(manifest), /batch-02/);
+    await fs.writeFile(file, old);
+    batch.sha256[name] = sha(old);
+  }
+  await save();
+  await fs.appendFile(path.join(children[2].dir, "merged.sarif"), " ");
+  await assert.rejects(loadCapture(manifest), /SHA-256/);
+});
+
+test("a policy cannot be attached to a v2 batch, and v1 cannot stand in for a batch", async t => {
+  const { manifest, save, children } = await captureFixture(t, [tcp]);
+  const { batch, dir } = children[0];
+  await assert.rejects(loadBundle(path.join(dir, "policy.json")), /v1/);
+  delete batch.family;
+  batch.format = "moon-fwcheck-replay/v1";
+  await save();
+  await assert.rejects(loadCapture(manifest), /batch-01/);
 });

@@ -40,13 +40,22 @@ async function main() {
       "merged.sarif", "replay.json"];
     const policy = [...replay, "policy.json", "requirements.json", "projection.json",
       "before.verify.json", "after.verify.json"];
+    const capture = ["capture.json", "packets.json"];
+    for (const batch of ["batch-01", "batch-02", "batch-03"]) {
+      const ext = batch === "batch-03" ? ".v6" : ".v4";
+      capture.push(...replay.map(name => path.join(batch, name.replace(".v4", ext))));
+    }
     for (const [source, folder, files] of [
       ["replay-demo", "双版 # 1", replay], ["policy-demo", "策略 # 2", policy],
+      ["capture-demo", "记录 # 3", capture],
     ]) {
       const demo = path.resolve(__dirname, "../../_build", source);
       const bundle = path.join(workspace, folder);
-      fs.mkdirSync(bundle);
-      for (const name of files) fs.copyFileSync(path.join(demo, name), path.join(bundle, name));
+      for (const name of files) {
+        const dest = path.join(bundle, name);
+        fs.mkdirSync(path.dirname(dest), { recursive: true });
+        fs.copyFileSync(path.join(demo, name), dest);
+      }
     }
     fs.writeFileSync(path.join(runner, "package.json"), JSON.stringify({
       publisher: "local", name: "fwcheck-test-runner", version: "0.0.1",

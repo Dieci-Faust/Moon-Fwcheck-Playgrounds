@@ -87,12 +87,19 @@ def check_custom(run, tmp):
     pcap.write_bytes(data[:24] + record * 64)
     run("--out", tmp / "limit", *inputs)
     check_bundle(tmp / "limit", json.loads(expected) * 32, {**summary, "undecided": 64})
-    for name, payload in [("truncated", next(cases)[0]), ("oversize", data[:24] + record * 65)]:
+    pcap.write_bytes(data[:24] + record * 65)
+    split = tmp / "split"
+    run("--out", split, *inputs)
+    parts = json.loads((split / "capture.json").read_bytes())
+    require(parts["batches"] == [{"family": "ipv4", "records": list(range(1, 65))},
+                                 {"family": "ipv4", "records": [65]}] and
+            parts["summary"] == {**summary, "undecided": 65}, "lost undecided record at batch boundary")
+    for name, payload in [("truncated", next(cases)[0]), ("oversize", data[:24] + record * 257)]:
         pcap.write_bytes(payload)
         bad = tmp / name
         run("--out", bad, *inputs, reject=True)
         require(not bad.exists(), f"{name} capture left a partial bundle")
-    print("PASS repeated packets, BOM/CRLF, missing interface, truncated capture and 64/65 boundaries")
+    print("PASS repeated packets, BOM/CRLF, missing interface, 64/65 split, truncated and 257 rejected")
 
 
 def main():

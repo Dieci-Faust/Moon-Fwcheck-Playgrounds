@@ -50,6 +50,14 @@ jobs:
       - name: Verify policy ranges and replay counterexamples
         if: matrix.experiment == 'vscode'
         run: python scripts/check_policy.py --cli bridges/vscode/_build/fwcheck-v0.3.0.wasm
+      - name: Replay mixed PCAP and PCAPNG batches in physical record order
+        if: matrix.experiment == 'vscode' && runner.os != 'Linux'
+        run: python scripts/check_capture.py --cli bridges/vscode/_build/fwcheck-v0.3.0.wasm
+      - name: Replay mixed PCAP and PCAPNG batches with independent dpkt files
+        if: matrix.experiment == 'vscode' && runner.os == 'Linux'
+        run: |
+          python -m pip install --only-binary=:all: --no-deps dpkt==1.9.8
+          python scripts/check_capture.py --cli bridges/vscode/_build/fwcheck-v0.3.0.wasm --dpkt
       - name: Test the installed VSIX in VS Code
         if: matrix.experiment == 'vscode' && runner.os == 'Linux'
         working-directory: vscode-extension
@@ -76,4 +84,11 @@ jobs:
         with:
           name: moon-fwcheck-policy
           path: _build/policy-demo/
+          if-no-files-found: error
+      - name: Save the synthetic dual-stack replay
+        if: matrix.experiment == 'vscode' && runner.os == 'Linux'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: moon-fwcheck-capture
+          path: _build/capture-demo/
           if-no-files-found: error

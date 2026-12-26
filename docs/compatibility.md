@@ -51,7 +51,7 @@ sarif copy -o merged.sarif compare.sarif single.sarif
 ## P2、P3 的实测边界
 
 - **[P2 地址清单](../bridges/ipset/)**　[IPSet 0.3.4](https://github.com/tc-adventureking/moon-ipset) 各入口的默认值不同。`ip_network` 默认拒绝 `192.0.2.10/24`，`IpSet::from_cidrs` 和主仓 `IpRange::parse_cidr` 会归一化成 `192.0.2.0/24`。归并命令先用 `Cidr::parse(strict=true)` 检查所有输入。两个地址族的 40 个样例裁决都相同，但归并消除了重复项诊断，36 个查询的步数改变。保留主仓逐规则审计。
-- **[P3 离线查询](../bridges/mooncap/)**　[MoonCap 0.1.0](https://github.com/usagi-star/mooncap/tree/v0.1.0) 公开子包负责解码，主仓根包检查数据包模型。将输出和独立参考查询分别交给 `v0.3.0 compare`，四包报告逐字节一致。仅支持经典 PCAP 的原始 IPv4/TCP 记录。主仓示例适用 [Apache-2.0](../bridges/mooncap/fixtures/LICENSE)。
+- **[P3 离线查询](../bridges/mooncap/)**　[MoonCap 0.1.0](https://github.com/usagi-star/mooncap/tree/v0.1.0) 公开子包负责解码，主仓根包检查数据包模型。将输出和独立参考查询分别交给 `v0.3.0 compare`，四包报告逐字节一致。这里的 P3 基线使用经典 RAW IPv4/TCP，扩展范围见下方 P8。主仓示例适用 [Apache-2.0](../bridges/mooncap/fixtures/LICENSE)。
 
 ## P5 编辑器坐标与宿主
 
@@ -81,7 +81,7 @@ sarif copy -o merged.sarif compare.sarif single.sarif
 | 路径与数据 | 不同目录生成的样例逐字节一致，规则改动并更新摘要后，旧报告仍被拒绝 |
 | 未裁决 | 重复记录各自保留。缺少入口接口时分别保留 `missingInputInterface`，不合成确定裁决 |
 | 编辑器 | 第 4 包可在两栏定位分歧、停止位置和中间步骤。修改磁盘或另一侧未保存的缓冲区后拒绝跳转 |
-| 数量 | P3 与 CLI 可处理 256 条。P6 依照编辑器复算上限接受 64 条，拒绝 65 条和截断输入 |
+| 数量 | P3 与 CLI 可处理 256 条。P6 每次最多 64 条。自 P8 起，65 条同族记录分为 64 + 1，截断仍整份拒绝 |
 
 `--verify` 覆盖生成的快照、查询、报告和清单。PCAP 未放入报告包，只能从已保存的五元组复算。P6 不是通用 SARIF 浏览器，其他工具重排或重写的报告需保留其原件。
 
@@ -98,3 +98,17 @@ sarif copy -o merged.sarif compare.sarif single.sarif
 | 完整性 | 复验拒绝更新摘要后改写的回归网段。代表包复算拒绝改动旧版中间步骤的坐标。两层清单、未保存的要求和伪造结论均经检查 |
 
 扩展 0.3.0 同时接受 P6 的 `replay.json` 和 P7 的 `policy.json`。0.2.0 只能打开前者。P7 的完整范围复验入口是 `python scripts/policy.py --verify 目录`，只在给定快照、要求和验证预算内成立。编辑器使用原件核对分区集合，逐项复算一个代表包，不在宿主内运行外部 CLI。
+
+## P8 离线双栈输入
+
+复用 `usagi-star/mooncap@0.1.0` 的 `capture`、`link`、`net`、`transport` 等公开子包。MoonCap 会跳过部分不认识的 PCAPNG 块，[下游预检](../bridges/mooncap/bridge/pcapng.mbt)先检查允许的块类型、长度和接口，再核对每个 EPB 都对应一个查询。IDB 的 snaplen 必须为正。接口元数据只用于解码，不能据此补造 iptables 的入接口。
+
+| 对照 | 结果 |
+| --- | --- |
+| 容器与链路 | 合成经典 PCAP、PCAPNG 分别配 RAW、Ethernet II，四种均可还原 256 条混合查询。测试含双字节序、多接口、VLAN、奇数长度载荷、零填充和校验失败 |
+| 可复现性 | 同一 66 条记录以经典 RAW PCAP 和 Ethernet II PCAPNG 输入，生成的所有回放数据文件逐字节一致。原始文件和时间戳未写入报告 |
+| 独立文件工具 | [dpkt 1.9.8](https://pypi.org/project/dpkt/1.9.8/) 写出的两份文件跨格式复验通过。129 条 IPv4 和 127 条 IPv6 分成 64、64、1、64、63 五批。129 个裁决变化，63 个路径变化，64 个相同 |
+| 记录映射 | 66 条演示分为 64、1、1。第 2 条定位第三批 `.v6` 第 3 行，第 66 条定位第二批 `.v4` 第 6 行和第 8 行。跨批改动、记录号互换、同族规则不一致都会被拒绝 |
+| 支持边界 | 257 条、超过 1 MiB、分片、损坏帧、不支持的协议和错误校验和均整份拒绝。IPv4 UDP 允许省略校验和，IPv6 UDP 拒绝零校验和 |
+
+复测命令为 `python scripts/check_capture.py`，安装可选的 dpkt 后加 `--dpkt`。扩展 0.4.0 兼容原有回放、策略核对、单批 `moon-fwcheck-replay/v2` 和整份 `moon-fwcheck-capture/v1`。当前验收使用合成离线记录，未接触生产抓包或实际主机防火墙。

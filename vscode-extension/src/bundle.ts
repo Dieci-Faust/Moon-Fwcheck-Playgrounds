@@ -1,18 +1,31 @@
 import { createHash } from "node:crypto";
 import { constants, lstat, open, realpath } from "node:fs/promises";
+import { isIP } from "node:net";
 import { basename, dirname, isAbsolute, join, relative } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
-const limits = {
-  "before.v4": 256 * 1024, "after.v4": 256 * 1024, "packets.json": 256 * 1024,
-  "compare.sarif": 16 << 20, "analysis.sarif": 16 << 20, "merged.sarif": 16 << 20,
-};
+export type Family = "ipv4" | "ipv6";
+export const batchName = (index: number) => "batch-" + String(index + 1).padStart(2, "0");
+export const suffix = (family: Family) => family === "ipv6" ? "v6" : "v4";
+
+function limits(family: Family) {
+  const ext = suffix(family);
+  return {
+    ["before." + ext]: 256 * 1024, ["after." + ext]: 256 * 1024, "packets.json": 256 * 1024,
+    "compare.sarif": 16 << 20, "analysis.sarif": 16 << 20, "merged.sarif": 16 << 20,
+  };
+}
 const policyLimits = {
   "requirements.json": 256 * 1024, "before.verify.json": 16 << 20,
   "after.verify.json": 16 << 20, "projection.json": 1 << 20,
 };
-export function bundleFiles(manifest: string) {
-  const names = ["replay.json", ...Object.keys(limits)];
+export function bundleFiles(manifest: string, families: Family[] = []) {
+  const files = (family: Family) => ["replay.json", ...Object.keys(limits(family))];
+  if (basename(manifest) === "capture.json") {
+    return ["capture.json", "packets.json", ...families.flatMap((family, i) =>
+      files(family).map(name => join(batchName(i), name)))];
+  }
+  const names = files(families[0] ?? "ipv4");
   if (basename(manifest) === "policy.json") names.push("policy.json", ...Object.keys(policyLimits));
   return names;
 }
@@ -61,7 +74,7 @@ function digest(bytes: Buffer) {
 function decode(bytes: Buffer, name: string) {
   try {
     // The MoonBit readers handle these BOMs. Preserve the input exactly.
-    const ignoreBOM = name.endsWith(".v4") || name === "packets.json" || name === "requirements.json";
+    const ignoreBOM = /\.v[46]$/.test(name) || name === "packets.json" || name === "requirements.json";
     return new TextDecoder("utf-8", { fatal: true, ignoreBOM }).decode(bytes);
   } catch {
     throw new Error(name + " 不是有效的 UTF-8");
@@ -82,12 +95,20 @@ function validHashes(hashes: unknown, names: string[]): hashes is Record<string,
   );
 }
 
-function readManifest(text: string): { sha256: Record<string, string>; summary: Summary } {
+function validSummary(value: Summary) {
+  return exactKeys(value, counters) && counters.every(k => Number.isSafeInteger(value[k]) && value[k] >= 0);
+}
+
+function readManifest(text: string): { sha256: Record<string, string>; summary: Summary; family?: Family } {
   const data = parse(text, "replay.json");
-  if (!exactKeys(data, ["format", "sha256", "summary"]) || data.format !== "moon-fwcheck-replay/v1" ||
-      !validHashes(data.sha256, Object.keys(limits)) ||
-      !exactKeys(data.summary, counters) ||
-      !counters.every(k => Number.isSafeInteger(data.summary[k]) && data.summary[k] >= 0)) {
+  const keys = ["format", "sha256", "summary"];
+  if (data?.format === "moon-fwcheck-replay/v2" && (data.family === "ipv4" || data.family === "ipv6")) {
+    keys.push("family");
+  } else if (data?.format !== "moon-fwcheck-replay/v1") {
+    throw new Error("回放清单格式不正确");
+  }
+  if (!exactKeys(data, keys) || !validHashes(data.sha256, Object.keys(limits(data.family ?? "ipv4"))) ||
+      !validSummary(data.summary)) {
     throw new Error("回放清单格式不正确");
   }
   return data;
@@ -131,12 +152,11 @@ function checkReports(files: Record<string, string>) {
   }
 }
 
-export async function loadBundle(manifestPath: string) {
-  const name = basename(manifestPath);
-  if (!isAbsolute(manifestPath) || (name !== "replay.json" && name !== "policy.json") ||
+async function localDirectory(manifestPath: string, allowed: string[]) {
+  if (!isAbsolute(manifestPath) || !allowed.includes(basename(manifestPath)) ||
       manifestPath.split(/[\\/]/).includes("..") ||
       (process.platform === "win32" && !/^[a-z]:[\\/]/i.test(manifestPath))) {
-    throw new Error("请选择本地回放目录中的 replay.json 或 policy.json");
+    throw new Error("请选择本地目录中的 replay.json、policy.json 或 capture.json");
   }
   const dir = dirname(manifestPath);
   try {
@@ -144,10 +164,18 @@ export async function loadBundle(manifestPath: string) {
   } catch {
     throw new Error("回放目录不存在或包含链接");
   }
+  return dir;
+}
+
+export async function loadBundle(manifestPath: string) {
+  const dir = await localDirectory(manifestPath, ["replay.json", "policy.json"]);
+  const name = basename(manifestPath);
   const manifest = await readFile(dir, "replay.json", 16 * 1024);
   let fingerprint = digest(manifest);
+  const { sha256, summary, family } = readManifest(decode(manifest, "replay.json"));
   let policy: Record<string, string> | undefined;
   if (name === "policy.json") {
+    if (family) throw new Error("策略核对仅支持 v1 回放清单");
     const bytes = await readFile(dir, name, 16 * 1024);
     const data = parse(decode(bytes, name), name);
     if (!exactKeys(data, ["format", "sha256"]) || data.format !== "moon-fwcheck-policy/v1" ||
@@ -158,14 +186,91 @@ export async function loadBundle(manifestPath: string) {
     policy = await readChecked(dir, policyLimits, data.sha256);
     fingerprint = digest(bytes);
   }
-  const { sha256, summary } = readManifest(decode(manifest, "replay.json"));
-  const files = await readChecked(dir, limits, sha256);
+  const files = await readChecked(dir, limits(family ?? "ipv4"), sha256);
+  const ext = suffix(family ?? "ipv4");
+  if (family) {
+    const queries = queriesFrom(files["packets.json"]!, 64);
+    if (queries.some(q => familyOf(q) !== family) || total(summary) !== queries.length) {
+      throw new Error("批次地址族或数量与查询不一致");
+    }
+  }
   checkReports(files);
   return {
-    before: files["before.v4"]!, after: files["after.v4"]!, packets: files["packets.json"]!,
+    before: files["before." + ext]!, after: files["after." + ext]!, packets: files["packets.json"]!,
     sarif: files["merged.sarif"]!, fingerprint, summary,
+    ...(family && { family }),
     ...(policy && { policy: { ...policy, "packets.json": files["packets.json"]! } }),
   };
+}
+
+type Query = { src: string; dst: string; proto: "tcp" | "udp"; sport: number; dport: number };
+type Batch = { family: Family; records: number[] };
+type Bundle = Awaited<ReturnType<typeof loadBundle>>;
+const familyOf = (q: Query): Family => isIP(q.src) === 6 ? "ipv6" : "ipv4";
+const total = (summary: Summary) => counters.reduce((n, key) => n + summary[key], 0);
+
+function queriesFrom(text: string, max: number): Query[] {
+  const queries = parse(text, "packets.json");
+  const port = (p: number) => Number.isInteger(p) && p >= 0 && p <= 65535;
+  // The capture generator writes compact JSON. Also check the encoding so
+  // duplicate object keys or rounded port numbers cannot alter record identity.
+  if (!Array.isArray(queries) || !queries.length || queries.length > max ||
+      JSON.stringify(queries) !== text.trim() ||
+      !queries.every(q => exactKeys(q, ["src", "dst", "proto", "sport", "dport"]) &&
+        typeof q.src === "string" && typeof q.dst === "string" && !q.src.includes("%") && !q.dst.includes("%") &&
+        isIP(q.src) !== 0 && isIP(q.src) === isIP(q.dst) &&
+        (q.proto === "tcp" || q.proto === "udp") && port(q.sport) && port(q.dport))) {
+    throw new Error("查询数量或五元组不正确");
+  }
+  return queries;
+}
+
+// Reconstruct the partition from physical records. No manifest-supplied path,
+// index or count is used to select a file or a record.
+function partition(queries: Query[]): Batch[] {
+  const batches: Batch[] = [];
+  for (const family of ["ipv4", "ipv6"] as const) {
+    const ids = queries.flatMap((q, i) => familyOf(q) === family ? [i + 1] : []);
+    for (let i = 0; i < ids.length; i += 64) batches.push({ family, records: ids.slice(i, i + 64) });
+  }
+  return batches;
+}
+
+// Process one SARIF set at a time. Callers publish nothing until the complete
+// capture has passed, including the last batch and the global summary.
+export async function loadCapture(
+  path: string,
+  visit?: (bundle: Bundle, index: number, records: number[]) => void,
+) {
+  const dir = await localDirectory(path, ["capture.json"]);
+  const raw = await readFile(dir, "capture.json", 16 * 1024);
+  const data = parse(decode(raw, "capture.json"), "capture.json");
+  const bytes = await readFile(dir, "packets.json", 256 * 1024);
+  const queries = queriesFrom(decode(bytes, "packets.json"), 256);
+  const batches = partition(queries);
+  const keys = batches.map((_, i) => batchName(i) + "/replay.json");
+  if (!exactKeys(data, ["format", "sha256", "summary", "batches"]) ||
+      data.format !== "moon-fwcheck-capture/v1" || !validSummary(data.summary) ||
+      !validHashes(data.sha256, ["packets.json", ...keys]) ||
+      data.sha256["packets.json"] !== digest(bytes) || !isDeepStrictEqual(data.batches, batches)) {
+    throw new Error("抓包清单、查询摘要或记录编号不正确");
+  }
+  const rules = new Map<Family, [string, string]>();
+  const summary: Summary = { verdictChanged: 0, pathChanged: 0, same: 0, undecided: 0 };
+  for (const [i, { family, records }] of batches.entries()) {
+    const bundle = await loadBundle(join(dir, batchName(i), "replay.json"));
+    const previous = rules.get(family);
+    if (bundle.family !== family || bundle.fingerprint !== data.sha256[keys[i]!] ||
+        !isDeepStrictEqual(parse(bundle.packets, "packets.json"), records.map(n => queries[n - 1])) ||
+        (previous && (previous[0] !== bundle.before || previous[1] !== bundle.after))) {
+      throw new Error(batchName(i) + " 的清单、规则或查询与抓包记录不一致");
+    }
+    rules.set(family, [bundle.before, bundle.after]);
+    for (const key of counters) summary[key] += bundle.summary[key];
+    visit?.(bundle, i, records);
+  }
+  if (!isDeepStrictEqual(summary, data.summary)) throw new Error("抓包统计与批次合计不符");
+  return { fingerprint: digest(raw), summary };
 }
 
 export function sameBuffer(original: string, actual: string) {

@@ -5,13 +5,21 @@ fn compare_report(
   after : String,
   packets : String,
   format : String,
+  family : String,
 ) -> Json raise ReviewError {
+  let ext = if family == "ipv6" { "v6" } else { "v4" }
   let request : Json = {
     "operation": "compare",
-    "family": "ipv4",
+    "family": Json::string(family),
     "format": Json::string(format),
-    "left": { "sourceUri": "before.v4", "rules": Json::string(before) },
-    "right": { "sourceUri": "after.v4", "rules": Json::string(after) },
+    "left": {
+      "sourceUri": Json::string("before." + ext),
+      "rules": Json::string(before),
+    },
+    "right": {
+      "sourceUri": Json::string("after." + ext),
+      "rules": Json::string(after),
+    },
     "packets": Json::string(packets),
   }
   let output = @json.parse(
@@ -22,7 +30,7 @@ fn compare_report(
   }
   guard output is { "report": report, .. } else {
     raise Rejected(
-      "无法完成对比，请检查两份 IPv4 规则和查询列表",
+      "无法完成对比，请检查地址族、两份规则和查询列表",
     )
   }
   report
@@ -35,16 +43,21 @@ fn expected_sarif(
   before : String,
   after : String,
   packets : String,
+  family~ : String = "ipv4",
 ) -> String raise ReviewError {
-  let comparison = compare_report(before, after, packets, "sarif")
+  let comparison = compare_report(before, after, packets, "sarif", family)
   guard comparison is { "runs": Array(runs), .. } && runs.length() == 2 else {
     raise InvalidLocation
   }
   let raw = before.strip_prefix("\u{feff}").unwrap_or(before[:])
-  let parsed = @fw.parse_iptables_v4(raw.to_owned())
+  let (parsed, uri) = if family == "ipv6" {
+    (@fw.parse_iptables_v6(raw.to_owned()), "before.v6")
+  } else {
+    (@fw.parse_iptables_v4(raw.to_owned()), "before.v4")
+  }
   let analysis = @fw.render_report(
     Sarif,
-    source_uri="before.v4",
+    source_uri=uri,
     parse_diagnostics=parsed.diagnostics,
     diagnostics=@fw.analyze_policy(parsed.policy),
   )
@@ -69,9 +82,9 @@ fn Document::attach_trace(
 }
 
 ///|
-/// The web bridge also accepts UDP, alternate chains and interfaces, but
-/// this replay format represents only P3's five fields per physical record.
-fn check_queries(packets : String) -> Unit raise ReviewError {
+/// The original replay and policy formats remain TCP-only. Neither format
+/// permits substituting a different entry chain, interface or step budget.
+fn check_queries(packets : String, legacy : Bool) -> Unit raise ReviewError {
   let text = packets.strip_prefix("\u{feff}").unwrap_or(packets[:])
   let queries = @json.parse(text, reject_duplicate_keys=true) catch {
     _ => raise Rejected("回放查询格式错误")
@@ -86,12 +99,15 @@ fn check_queries(packets : String) -> Unit raise ReviewError {
       is {
         "src": String(_),
         "dst": String(_),
-        "proto": "tcp",
+        "proto": String(proto),
         "sport": _,
         "dport": _,
         ..
-      } else {
-      raise Rejected("回放仅支持 MoonCap 的 IPv4/TCP 五元组")
+      } &&
+      (proto == "tcp" || (!legacy && proto == "udp")) else {
+      raise Rejected(
+        "回放查询与当前版本支持的五元组格式不符",
+      )
     }
   }
 }
@@ -102,22 +118,27 @@ fn checked_replay(
   after : String,
   packets : String,
   sarif : String,
+  family : String,
+  legacy : Bool,
 ) -> Json raise ReviewError {
+  guard family is ("ipv4" | "ipv6") else {
+    raise Rejected("批次地址族须为 ipv4 或 ipv6")
+  }
   guard before.length() <= 256 * 1024 &&
     after.length() <= 256 * 1024 &&
     packets.length() <= 256 * 1024 &&
     sarif.length() <= 16 * 1024 * 1024 else {
     raise Rejected("回放输入超过大小限制")
   }
-  check_queries(packets)
+  check_queries(packets, legacy)
   let candidate = sarif.trim(chars=" \t\r\n")
   guard !candidate.is_empty() &&
-    candidate.equal_to_string(expected_sarif(before, after, packets)) else {
+    candidate.equal_to_string(expected_sarif(before, after, packets, family~)) else {
     raise Rejected(
       "合并报告与复验结果不一致，请重新生成报告",
     )
   }
-  let comparison = compare_report(before, after, packets, "json")
+  let comparison = compare_report(before, after, packets, "json", family)
   guard comparison is { "summary": summary, "packets": Array(items), .. } else {
     raise InvalidLocation
   }
@@ -154,7 +175,34 @@ pub fn replay(
   packets : String,
   sarif : String,
 ) -> String {
-  let result : Json = checked_replay(before, after, packets, sarif) catch {
+  render_replay(before, after, packets, sarif, "ipv4", true)
+}
+
+///|
+/// One v2 batch has exactly one address family and at most 64 queries.
+#export_name("replayBatch")
+pub fn replay_batch(
+  before : String,
+  after : String,
+  packets : String,
+  sarif : String,
+  family : String,
+) -> String {
+  render_replay(before, after, packets, sarif, family, false)
+}
+
+///|
+fn render_replay(
+  before : String,
+  after : String,
+  packets : String,
+  sarif : String,
+  family : String,
+  legacy : Bool,
+) -> String {
+  let result : Json = checked_replay(
+    before, after, packets, sarif, family, legacy,
+  ) catch {
     Rejected(message) => { "error": Json::string(message) }
     InvalidLocation => { "error": "复验结果与当前文档坐标不一致" }
   }

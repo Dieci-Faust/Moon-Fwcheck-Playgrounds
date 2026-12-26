@@ -1,6 +1,6 @@
 import * as vs from "vscode";
 import { basename, dirname, join, relative } from "node:path";
-import { bundleFiles, sameBuffer } from "./bundle";
+import { batchName, bundleFiles, sameBuffer, suffix, type Family } from "./bundle";
 import type { Position, Trace } from "./extension";
 
 const names = {
@@ -10,9 +10,13 @@ type Kind = keyof typeof names;
 type Side = "left" | "right";
 type Pair = {
   index: number;
+  batch?: number;
+  localIndex?: number;
   classification: Kind;
   firstDifference: (Record<Side, { kind: "step" | "stop"; range?: Position }> & { index: number }) | null;
-  left: Trace & { packet: { sourceIp: string; sourcePort: number; destinationIp: string; destinationPort: number } };
+  left: Trace & { packet: {
+    sourceIp: string; sourcePort: number; destinationIp: string; destinationPort: number; protocol: string;
+  } };
   right: Trace;
 };
 const statuses = { PROVEN: "符合", VIOLATED: "违反", UNKNOWN: "未知" };
@@ -34,14 +38,14 @@ type Check = {
   regionIndex: number;
 };
 type Replay = {
-  before: string;
-  after: string;
+  sources: { before: string; after: string; family: Family }[];
+  mode: "replay" | "batch" | "capture";
   fingerprint: string;
   packets: Pair[];
   summary: Record<Kind, number>;
   policy?: { checks: Check[]; summary: { proven: number; violated: number; unknown: number } };
 };
-type Session = Replay & { manifest: string; uris: Record<Side, vs.Uri> };
+type Session = Replay & { manifest: string };
 type Row = vs.TreeItem & { pair?: Pair };
 type Target = "first" | "stop" | Side;
 const line = (p?: Position) => p ? `L${p.line + 1}` : "无位置";
@@ -55,13 +59,19 @@ function row(pair: Pair, label: string, description: string, target?: Target, in
   return item;
 }
 
-function packetRow(pair: Pair): Row {
+function packetRow(pair: Pair, mode: Replay["mode"]): Row {
   const { left, right, classification } = pair;
   const p = left.packet;
-  const label = `#${pair.index + 1}  ${names[classification]} · TCP ${p.destinationPort}`;
+  const ipv6 = p.sourceIp.includes(":");
+  const endpoint = (ip: string, port: number) => (ipv6 ? "[" + ip + "]" : ip) + ":" + port;
+  const prefix = mode === "batch" ? "批内 " : "";
+  const transport = `${ipv6 ? "IPv6" : "IPv4"} ${p.protocol.toUpperCase()} ${p.destinationPort}`;
+  const label = `${prefix}#${pair.index + 1}  ${transport} · ${names[classification]}`;
   const item = row(pair, label, `${left.outcome.message} → ${right.outcome.message}`);
   item.pair = pair;
-  item.tooltip = `${p.sourceIp}:${p.sourcePort} → ${p.destinationIp}:${p.destinationPort}\n` +
+  const origin = pair.batch !== undefined && pair.localIndex !== undefined
+    ? `原始记录 #${pair.index + 1} · ${batchName(pair.batch)} 批内 #${pair.localIndex + 1}\n` : "";
+  item.tooltip = origin + `${endpoint(p.sourceIp, p.sourcePort)} → ${endpoint(p.destinationIp, p.destinationPort)}\n` +
     `旧版 ${left.outcome.message} · ${line(left.stopRange)}\n新版 ${right.outcome.message} · ${line(right.stopRange)}`;
   item.collapsibleState = vs.TreeItemCollapsibleState.Collapsed;
   item.iconPath = new vs.ThemeIcon({
@@ -155,9 +165,9 @@ function checkBuffer(doc: vs.TextDocument, raw: string) {
 }
 
 // A dirty companion file is invisible to the worker reading the saved bundle.
-function checkEditors(manifest: string) {
+function checkEditors(manifest: string, sources: Replay["sources"] = []) {
   const dir = dirname(manifest);
-  const names = bundleFiles(manifest);
+  const names = bundleFiles(manifest, sources.map(s => s.family));
   if (vs.workspace.textDocuments.some(doc =>
     doc.isDirty && doc.uri.scheme === "file" &&
     names.some(name => relative(join(dir, name), doc.uri.fsPath) === "")
@@ -178,8 +188,9 @@ export function registerReplay(
       getChildren: item => {
         if (!active) return [];
         const policy = active.policy;
+        const mode = active.mode;
         if (!item) return active.packets.map(pair => policy
-          ? policyRow(pair, policy.checks[pair.index]!) : packetRow(pair));
+          ? policyRow(pair, policy.checks[pair.index]!) : packetRow(pair, mode));
         const pair = item.pair;
         if (!pair || active.packets[pair.index] !== pair) return [];
         const children = steps(pair);
@@ -207,13 +218,13 @@ export function registerReplay(
   async function open(uri?: vs.Uri) {
     if (!uri) {
       const doc = vs.window.activeTextEditor?.document;
-      uri = doc && ["replay.json", "policy.json"].includes(basename(doc.uri.fsPath)) ? doc.uri :
+      uri = doc && ["replay.json", "policy.json", "capture.json"].includes(basename(doc.uri.fsPath)) ? doc.uri :
         (await vs.window.showOpenDialog({
-          title: "选择 replay.json 或 policy.json", canSelectMany: false, filters: { "回放清单": ["json"] },
+          title: "选择 capture.json、replay.json 或 policy.json", canSelectMany: false, filters: { "回放清单": ["json"] },
         }))?.[0];
     }
     if (!uri) return false;
-    if (uri.scheme !== "file") return warn(new Error("只支持本地 replay.json 或 policy.json"));
+    if (uri.scheme !== "file") return warn(new Error("只支持本地报告清单"));
     const manifest = uri.fsPath;
     const id = ++generation;
     // An old tree must not cancel an in-flight open or route its packet
@@ -227,9 +238,8 @@ export function registerReplay(
         location: vs.ProgressLocation.Window, title: "Moon-Fwcheck · 正在复算双版报告",
       }, () => run<Replay>({ manifest }));
       if (id !== generation) return false;
-      checkEditors(manifest);
-      const file = (name: string) => vs.Uri.file(join(dirname(manifest), name));
-      active = { ...result, manifest, uris: { left: file("before.v4"), right: file("after.v4") } };
+      checkEditors(manifest, result.sources);
+      active = { ...result, manifest };
       if (result.policy) {
         const s = result.policy.summary;
         view.title = "Moon-Fwcheck · 策略核对";
@@ -237,8 +247,11 @@ export function registerReplay(
           "已复算代表包。完整范围请用 --verify 复核。";
       } else {
         const s = result.summary;
-        view.title = "Moon-Fwcheck · 双版回放";
-        view.message = `裁决变化 ${s.verdictChanged} · 路径变化 ${s.pathChanged} · 相同 ${s.same} · 未裁决 ${s.undecided}`;
+        view.title = result.mode === "capture" ? "Moon-Fwcheck · 抓包回放" : "Moon-Fwcheck · 双版回放";
+        const info = result.mode === "capture"
+          ? `${result.packets.length} 条原始记录 · ${result.sources.length} 批\n`
+          : result.mode === "batch" ? "当前只显示批内编号。打开 capture.json 查看原始记录号。\n" : "";
+        view.message = info + `裁决变化 ${s.verdictChanged} · 路径变化 ${s.pathChanged} · 相同 ${s.same} · 未裁决 ${s.undecided}`;
       }
       changed.fire();
       await vs.commands.executeCommand("setContext", "moon-fwcheck.hasReplay", true);
@@ -258,7 +271,12 @@ export function registerReplay(
     const pair = session.packets[index];
     if (!pair || pair.index !== index) return false;
     const id = ++generation;
-    const { manifest, fingerprint, before, after, uris } = session;
+    const { manifest, fingerprint, sources } = session;
+    const source = sources[pair.batch ?? 0];
+    if (!source) return false;
+    const { before, after, family } = source;
+    const dir = pair.batch === undefined ? dirname(manifest) : join(dirname(manifest), batchName(pair.batch));
+    const rule = (name: string) => vs.Uri.file(join(dir, name + "." + suffix(family)));
     try {
       const selections: Partial<Record<Side, Position>> = {};
       for (const side of ["left", "right"] as const) {
@@ -272,10 +290,10 @@ export function registerReplay(
       await run({ manifest, fingerprint });
       if (id !== generation) return false;
       const [left, right] = await Promise.all([
-        vs.workspace.openTextDocument(uris.left), vs.workspace.openTextDocument(uris.right),
+        vs.workspace.openTextDocument(rule("before")), vs.workspace.openTextDocument(rule("after")),
       ]);
       function validate() {
-        checkEditors(manifest);
+        checkEditors(manifest, sources);
         checkBuffer(left, before);
         checkBuffer(right, after);
       }

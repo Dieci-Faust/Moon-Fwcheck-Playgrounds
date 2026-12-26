@@ -68,9 +68,9 @@ test "reject empty, unsupported and oversized batches" {
   rejects(b"", 0, "pcap_global_header_truncated")
   rejects(capture_bytes([]), 0, "empty_capture")
   rejects(
-    data[:20].to_owned() + b"\x01" + data[21:].to_owned(),
+    data[:20].to_owned() + b"\x71" + data[21:].to_owned(),
     0,
-    "expected_raw_ip",
+    "link_type_unsupported",
   )
   let packet = data[40:80].to_owned()
   guard queries(capture_bytes(Array::make(256, packet))).unwrap()
@@ -139,7 +139,7 @@ test "an invalid IPv4 or TCP checksum invalidates the entire batch" {
 test "never guess missing ports or silently skip unsupported records" {
   let packet = sample_pcap()[40:80].to_owned()
   rejects(capture_bytes([packet, b""]), 2, "raw_ip_truncated")
-  rejects(capture_bytes([packet, b"\x60"]), 2, "expected_ipv4")
+  rejects(capture_bytes([packet, b"\x60"]), 2, "ipv6_header_truncated")
   // Header-only datagrams with valid IPv4 checksums.
   let addresses = packet[12:20].to_owned()
   let header = b"\x45\x00\x00\x14\x00\x00\x00\x00\x40"
@@ -147,6 +147,6 @@ test "never guess missing ports or silently skip unsupported records" {
   let udp = header + b"\x11\x14\x88" + addresses
   let fragment = b"\x45\x00\x00\x14\x00\x00\x20\x00\x40\x06\xf4\x92" + addresses
   rejects(capture_bytes([packet, tcp]), 2, "tcp_header_truncated")
-  rejects(capture_bytes([packet, udp]), 2, "expected_tcp")
+  rejects(capture_bytes([packet, udp]), 2, "udp_header_truncated")
   rejects(capture_bytes([packet, fragment]), 2, "fragmented_datagram")
 }
