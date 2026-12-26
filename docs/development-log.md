@@ -1,5 +1,11 @@
 # 开发日志
 
+## 2026-12-26 · P4 SARIF 汇流
+
+- 新增[独立模块](../bridges/sarif/)，用 MoonBit 原生 `Json` 按序合并完整 run。`bobzhang/jsonschema@0.1.7` 使用[内嵌 OASIS Schema](../bridges/sarif/schema/NOTICE.md) 校验输入和输出。`cmd/merge --verify` 逐字段核对候选与原件，能发现通过结构校验的路径缺失。
+- 主仓 v0.3.0 双版比较与静态分析合计 3 个 run、14 条结果。保留 8 条追踪、4 处关联位置和重复诊断。第 4 个包的旧路径为第 6 行，新路径为第 6、7、8 行。Microsoft `sarif-tools 3.0.5` 对照保留全部 run，新增的 `conversion` 只在临时目录处理。
+- Windows 干净副本上 P1–P4 均通过，P4 的 Wasm、JS 各通过 11 项测试，演示输出逐字节一致。另测 CLI 的 16 MiB 单份、32 MiB 整批与候选边界，超出 1 字节均被拒绝。P3 与 P4 共用[固定 CLI 校验](../scripts/fwcheck_cli.py)。CI 扩为 4 个实验 × 3 个平台，Ubuntu 的 P4 额外做外部对照。下一项为 P5。
+
 ## 2026-12-26 · P2 和 P3
 
 - P2 接入 `tc-adventureking/ipset@0.3.4`，以 `cmd/compact` 处理独立的双栈地址清单。示例按族归并，共从 12 项变为 6 项。40 个查询裁决与独立模型一致，追踪从 224 步降至 126 步。诊断与路径会变化，另有跨越拒绝规则的反例。保留主仓的原始分析，未测量性能增益。

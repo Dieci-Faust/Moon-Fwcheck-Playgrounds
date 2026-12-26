@@ -1,0 +1,28 @@
+import {
+  "Dieci-Faust/fwcheck_sarif/merge",
+  "Dieci-Faust/moon_fwcheck" @fw,
+}
+
+pkgtype(kind: "executable")
+
+rule(
+  name: "embed_rules",
+  command: "moon tool embed --text --input $input --output $output --name rules_text",
+)
+
+dev_build(
+  rule: "embed_rules",
+  input: "fixtures/before.v4",
+  output: "rules.generated.mbt",
+)
+
+rule(
+  name: "embed_compare",
+  command: "moon tool embed --text --input $input --output $output --name compare_text",
+)
+
+dev_build(
+  rule: "embed_compare",
+  input: "fixtures/compare.json",
+  output: "compare.generated.mbt",
+)

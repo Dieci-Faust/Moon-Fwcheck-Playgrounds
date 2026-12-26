@@ -1,0 +1,12 @@
+import {
+  "Dieci-Faust/fwcheck_sarif/merge" @sarif,
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/io",
+  "moonbitlang/core/buffer",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+}
+
+supported_targets = "wasm"
+
+pkgtype(kind: "executable")

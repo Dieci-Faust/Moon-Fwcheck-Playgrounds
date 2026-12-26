@@ -9,3 +9,5 @@ moon.pkg text eol=lf
 *.py text eol=lf
 *.yml text eol=lf
 *.md text eol=lf
+# Retain the OASIS original's CRLF bytes for the pinned SHA-256.
+bridges/sarif/schema/sarif-schema-2.1.0.json -text !eol whitespace=cr-at-eol

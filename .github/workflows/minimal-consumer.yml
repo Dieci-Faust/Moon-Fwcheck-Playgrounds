@@ -16,7 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-        experiment: [minimal-consumer, ipset, mooncap]
+        experiment: [minimal-consumer, ipset, mooncap, sarif]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     steps:
@@ -35,7 +35,14 @@ jobs:
       - name: Refresh Mooncakes metadata
         working-directory: bridges/${{ matrix.experiment }}
         run: moon update
+      - name: Install independent SARIF comparison tool
+        if: matrix.experiment == 'sarif' && runner.os == 'Linux'
+        run: 'python -m pip install --only-binary=:all: sarif-tools==3.0.5'
       - name: Check registry dependencies, run Wasm and JS, verify results
+        if: matrix.experiment != 'sarif' || runner.os != 'Linux'
         run: python scripts/check_consumer.py ${{ matrix.experiment }}
+      - name: Verify SARIF with both backends and Microsoft sarif-tools
+        if: matrix.experiment == 'sarif' && runner.os == 'Linux'
+        run: python scripts/check_consumer.py sarif --sarif-tools "$(command -v sarif)"
       - name: Check for changes to tracked files
         run: git diff --exit-code

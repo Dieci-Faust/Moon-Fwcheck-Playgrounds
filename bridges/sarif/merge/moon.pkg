@@ -1,0 +1,15 @@
+import {
+  "bobzhang/jsonschema",
+  "moonbitlang/core/json",
+}
+
+rule(
+  name: "embed_sarif_schema",
+  command: "moon tool embed --text --input $input --output $output --name schema_text",
+)
+
+dev_build(
+  rule: "embed_sarif_schema",
+  input: "../schema/sarif-schema-2.1.0.json",
+  output: "schema.generated.mbt",
+)

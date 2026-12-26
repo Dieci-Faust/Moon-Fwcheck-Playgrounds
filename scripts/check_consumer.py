@@ -17,6 +17,7 @@ EXPERIMENTS = {
     "minimal-consumer": {LIBRARY: VERSION},
     "ipset": {LIBRARY: VERSION, IPSET: "0.3.4"},
     "mooncap": {LIBRARY: VERSION, MOONCAP: "0.1.0"},
+    "sarif": {LIBRARY: VERSION, "bobzhang/jsonschema": "0.1.7"},
 }
 
 
@@ -103,25 +104,26 @@ def check_sarif_tools(executable, reports):
         for name, data in reports.items():
             (folder / f"{name}.sarif").write_bytes(data)
             expected.extend(json.loads(data)["runs"])
-        run(executable, "copy", "-o", "merged.sarif", "wasm.sarif", "js.sarif", cwd=folder)
+        filenames = [f"{name}.sarif" for name in reports]
+        run(executable, "copy", "-o", "merged.sarif", *filenames, cwd=folder)
         merged = json.loads((folder / "merged.sarif").read_bytes())
         for result in merged["runs"]:
             result.pop("conversion", None)
         if merged["version"] != "2.1.0" or merged["runs"] != expected:
             raise SystemExit("SARIF copy changed the original runs")
-        print("PASS sarif-tools preserved both runs and all original evidence")
+        print(f"PASS sarif-tools preserved {len(expected)} runs and all original evidence")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("experiment", nargs="?", choices=EXPERIMENTS, default="minimal-consumer")
     parser.add_argument("--sarif-tools", type=Path, help="optional path to the sarif-tools CLI")
-    parser.add_argument("--cli", type=Path, help="use a local verified v0.3.0 main.wasm for MoonCap")
+    parser.add_argument("--cli", type=Path, help="local v0.3.0 main.wasm for mooncap or sarif")
     args = parser.parse_args()
-    if args.sarif_tools and args.experiment != "minimal-consumer":
-        parser.error("--sarif-tools is for minimal-consumer only")
-    if args.cli and args.experiment != "mooncap":
-        parser.error("--cli is for mooncap only")
+    if args.sarif_tools and args.experiment not in ("minimal-consumer", "sarif"):
+        parser.error("--sarif-tools is for minimal-consumer or sarif only")
+    if args.cli and args.experiment not in ("mooncap", "sarif"):
+        parser.error("--cli is for mooncap or sarif only")
     module = BRIDGES / args.experiment
     expected = EXPERIMENTS[args.experiment]
     print(run("moon", "version", "--all").decode("utf-8").strip())
@@ -142,6 +144,14 @@ def main():
 
         check_filter(module, "queries", stdin_cases())
         check_replay(module, reports["wasm"], args.cli)
+    elif args.experiment == "sarif":
+        from check_sarif import check_merge
+
+        run("moon", "build", "cmd/merge", "--target", "wasm", "--release",
+            "--deny-warn", "--frozen", cwd=module)
+        originals = check_merge(module, reports["wasm"], args.cli)
+        if args.sarif_tools:
+            check_sarif_tools(args.sarif_tools.resolve(strict=True), originals)
     else:
         check_minimal(json.loads(reports["wasm"]))
         if args.sarif_tools:
