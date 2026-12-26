@@ -1,0 +1,11 @@
+* text=auto
+*.mbt text eol=lf
+*.mbti text eol=lf
+moon.mod text eol=lf
+moon.pkg text eol=lf
+*.v4 text eol=lf
+*.v6 text eol=lf
+*.json text eol=lf
+*.py text eol=lf
+*.yml text eol=lf
+*.md text eol=lf

@@ -1,0 +1,13 @@
+# MoonBit module caches and generated interfaces
+_build/
+.mooncakes/
+target/
+pkg.generated.mbti
+
+# Local verification environments
+.venv/
+__pycache__/
+*.pyc
+*.sarif
+.DS_Store
+Thumbs.db

@@ -1,0 +1,5 @@
+import {
+  "Dieci-Faust/fwcheck_consumer/example",
+}
+
+pkgtype(kind: "executable")

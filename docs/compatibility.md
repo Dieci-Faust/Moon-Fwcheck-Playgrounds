@@ -1,0 +1,48 @@
+# 下游兼容性记录
+
+2026-12-26 · 基线为 [`Dieci-Faust/moon_fwcheck@0.3.0`](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0)。P1 的[模块清单](../bridges/minimal-consumer/moon.mod)只有这一项依赖。下面列出的其他包用于独立试验。
+
+## SARIF 工具选型
+
+选择 [Microsoft sarif-tools 3.0.5](https://pypi.org/project/sarif-tools/3.0.5/) 作为外部合并对照。该项目提供 [CLI 和测试](https://github.com/microsoft/sarif-tools)及[持续验证](https://github.com/microsoft/sarif-tools/actions/runs/40578401392)。主要依据是它能保留本项目实际使用的诊断、路径和自定义属性。
+
+在 Windows、`moon 0.1.20261126`、`moonc v1.0.0-rc1` 下，使用主仓 v0.3.0 的[四包样例](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/v0.3.0/examples/compare/packets.json)生成双版 SARIF。原始报告有 2 个 run、11 条结果，其中 8 条为追踪。表内数字为读写一次后仍保留相应字段的结果数。
+
+| 工具 | `codeFlows` | `packetIndex` | `relatedLocations` | 结论 |
+| --- | ---: | ---: | ---: | --- |
+| 主仓原始报告 | 8 | 8 | 2 | 保留为对照 |
+| [MoonSARIF 0.4.0](https://github.com/Noverberrain/MoonSARIF/blob/baa0776706962ee47d3a1a4ae989f08a85411051/types.mbt#L63-L76) | 0 | 8 | 2 | 原包在该工具链上编译失败，表中为临时修正 `to_json` 调用后的结果，8 条追踪的 `kind` 也丢失 |
+| [sarifkit 0.1.3](https://github.com/Derk2006/sarifkit/blob/82ac511da551734136e95d6859191c809c0ee526/json_codec.mbt#L435-L477) | 0 | 0 | 0 | Wasm 和 JS 均可编译，轻量读写会丢失属性与规则定义 |
+| Microsoft sarif-tools 3.0.5 | 8 | 8 | 2 | `sarif copy` 额外记录转换信息，原有 run 内容全部保留 |
+
+微软工具会改写顶层 `$schema`，并在每个 run 增加 `conversion`，其中可能含本机绝对路径。始终保留原件，临时合并件仅用于对照。上述结论只覆盖列出的版本和样例。
+
+## 可选复测
+
+P1 的默认检查只需 Python 标准库。要复测外部合并工具，在仓库根目录使用独立虚拟环境。以下为 Windows PowerShell 命令。
+
+```powershell
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install sarif-tools==3.0.5
+python scripts/check_consumer.py --sarif-tools .venv\Scripts\sarif.exe
+```
+
+Linux 或 macOS 对应路径为 `.venv/bin/python` 和 `.venv/bin/sarif`。脚本在临时目录合并 P1 的 Wasm、JS 两份单 run 报告，排除新增的 `conversion` 后核对两个 run 完整相等。
+
+上表使用的双版报告另从主仓 `v0.3.0` 标签目录生成。按[发布说明](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/v0.3.0/docs/release.md)准备并校验 `main.wasm`，在虚拟环境中运行以下命令。使用 Bash 或 PowerShell 7.4+ 保留 UTF-8。
+
+```sh
+moonrun main.wasm -- compare examples/ai-order.v4 examples/compare/after.v4 examples/compare/packets.json --format sarif > compare.sarif
+moonrun main.wasm -- analyze examples/ai-order.v4 --format sarif > single.sarif
+sarif copy -o copied.sarif compare.sarif
+sarif copy -o merged.sarif compare.sarif single.sarif
+```
+
+合并预期为 3 个 run、14 条结果。逐个核对 `runs` 的顺序、规则定义、报告位置、路径及 `properties`，包含 `side`、`packetIndex` 和 `firstDifference`。
+
+## 后续 MoonBit 实验
+
+- **P2**　[IPSet 0.3.4](https://github.com/tc-adventureking/moon-ipset) 默认拒绝 `192.0.2.10/24`。显式使用 `strict=false` 后与主仓一样得到 `192.0.2.0/24`。
+- **P3**　[MoonCap 0.1.0](https://github.com/usagi-star/mooncap/tree/v0.1.0) 的公开子包可解码合成 PCAP。用主仓四个查询做往返试验，得到 2 个裁决变化、1 个仅路径变化、1 个相同。该样例只验证数据交换。
+- **P4**　初步试验证实 MoonBit 原生 `Json` 配合 [bobzhang/jsonschema 0.1.7](https://github.com/bobzhang/jsonkit.mbt/tree/main/jsonschema) 和 [OASIS SARIF 2.1.0 Schema](https://docs.oasis-open.org/sarif/sarif/v2.1.0/os/schemas/sarif-schema-2.1.0.json) 可以校验并按序保留这些 run。删掉 `codeFlows` 等可选证据仍可能通过结构校验，须另外比较完整内容。
+- **P5**　主仓 [`cmd/web`](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/v0.3.0/cmd/web/pkg.generated.mbti) 可单独试用。编辑器需把从 1 开始的 Unicode 码点列转换为从 0 开始的 UTF-16 位置。该子包与 P1 的根包兼容性分开验证。

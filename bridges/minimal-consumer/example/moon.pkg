@@ -1,0 +1,18 @@
+import {
+  "Dieci-Faust/moon_fwcheck" @fw,
+}
+
+import {
+  "moonbitlang/core/json",
+} for "test"
+
+rule(
+  name: "embed_rules",
+  command: "moon tool embed --text --input $input --output $output --name sample_rules",
+)
+
+dev_build(
+  rule: "embed_rules",
+  input: "../fixtures/https.v4",
+  output: "rules.generated.mbt",
+)
