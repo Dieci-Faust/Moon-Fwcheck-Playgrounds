@@ -1,10 +1,10 @@
 # P10 可复现的变更评审
 
-一项 SSH 要求在两版都违反。接手的人需要知道，哪些违反早已存在，哪些由本次修改引入，以及证据是否足以复验。这里用[四地址样例](../bridges/policy/README.md#首个反例和新增回归)演示两台机器分别从同一份输入重建，并核对同一个评审摘要。
+[四地址样例](../bridges/policy/README.md#首个反例和新增回归)在两版中都违反同一项 SSH 要求。评审报告区分已有违反和新增回归，接收者可在另一台机器独立重建并核对摘要。
 
 ## 先看一次结果
 
-使用 MoonBit、Python 3.10+ 和 Node.js 24.5+。在可信的 Playgrounds 副本根目录执行。
+使用 MoonBit、Python 3.10+ 和 Node.js 24.5+。在可信的 Playgrounds 副本根目录执行。若 `_build/review` 已有旧版报告，先看[复验旧记录](#复验旧记录)。
 
 ```sh
 moon -C bridges/policy update
@@ -12,7 +12,7 @@ python scripts/review.py
 python scripts/review.py --offline --verify _build/review
 ```
 
-两条 Python 命令都应返回 **4**。控制台各输出一行 JSON。四地址样例的关键结果如下。
+两条 Python 命令都应返回 **4**，各输出一行 JSON。
 
 | 字段 | 值 | 解释 |
 | --- | ---: | --- |
@@ -28,27 +28,38 @@ python scripts/review.py --offline --verify _build/review
 
 ## 可信输入与候选提交
 
-评审者负责提供可信的检查程序、工具链、旧版规则和独立要求。使用干净的可信检出目录，保持其代码和依赖与候选隔离。把旧规则和要求分别命名为 `before.v4` 和 `requirements.json` 放在同一个基线目录。继续使用 [P7 的 1–16 项 IPv4/TCP 要求](../bridges/policy/README.md#自定义要求)。
+**使用 `--candidate` 或 `--candidate-commit` 时，生成和复验都必须指定 `--baseline`。** 遗漏时退出 `2`，输出 `complete=false` 和 `error="input"`。无参数运行仍使用四地址演示。
 
-候选方只提供一份新版规则文件。下例使用仓库已有的 SSH 示例，第一项从整个管理网符合变成后半段违反。命令预期返回 `4`，已有违反计数为 0，新增回归计数为 1。
+评审者在干净的可信副本中运行检查程序。基线目录由评审者提供，包含旧版规则 `before.v4` 和独立声明的 [`requirements.json`](../bridges/policy/README.md#自定义要求)。候选方只提供一份新版规则。
+
+### 从文件读取
+
+先确认要求覆盖了要检查的地址。对同一份 [SSH 新规则](../bridges/policy/fixtures/after.v4)，[四地址基线](../bridges/policy/fixtures/four/)仅检查 `192.0.2.0/30` 的 TCP 22，返回 `0`。[管理网基线](../bridges/policy/fixtures/)包含三项要求，能找出失去 SSH 权限的 `192.0.2.128/25`。下列两条命令都返回 `4`，已有违反为 0 项，新增回归为 1 项。
 
 ```sh
 python scripts/review.py --baseline bridges/policy/fixtures --candidate bridges/policy/fixtures/after.v4 --out _build/ssh-change
 python scripts/review.py --baseline bridges/policy/fixtures --candidate bridges/policy/fixtures/after.v4 --offline --verify _build/ssh-change
 ```
 
-也可在本地可信 Git 仓库中按完整提交 ID 和仓库相对路径读取候选文件。下面的命令使用已有 P9 提交，可以直接在包含该对象的本仓副本中运行。
+### 从 Git 提交读取
+
+在包含 P9 提交的本地仓库中运行。评审者指定完整提交 ID 和仓库相对路径。命令只读取该提交中普通文件的原始字节，拒绝目录、链接和越界路径，不检出或执行候选脚本。以下命令使用四地址基线，均返回 `4`。
 
 ```sh
-python scripts/review.py --candidate-commit 17e1f9b169dc4db3985afdd0c14a19eb8d5a0edc --rule bridges/policy/fixtures/four/after.v4 --out _build/from-commit
+python scripts/review.py --baseline bridges/policy/fixtures/four --candidate-commit 17e1f9b169dc4db3985afdd0c14a19eb8d5a0edc --rule bridges/policy/fixtures/four/after.v4 --out _build/from-commit
+python scripts/review.py --baseline bridges/policy/fixtures/four --candidate-commit 17e1f9b169dc4db3985afdd0c14a19eb8d5a0edc --rule bridges/policy/fixtures/four/after.v4 --offline --verify _build/from-commit
 ```
 
-省略 `--baseline` 时使用[四地址旧规则和要求](../bridges/policy/fixtures/four/)。`--candidate-commit` 从当前 Git 仓库读取指定普通文件的原始字节，不检出或执行候选脚本。参数 `--rule` 由评审者指定，拒绝目录、链接和越界路径。复验时传入与生成时相同的候选来源和基线，把 `--out` 换成 `--verify`。若检查程序本身来自候选，或基线由候选替换，评审结论便失去了独立依据。
+### 复验旧记录
+
+评审脚本更新会改变 `checkerSha256`。请保留旧报告目录，在生成时的提交和工具版本下，用原基线与候选参数复验。首版 P10 对应[提交 `ceb3396`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/commit/ceb3396f03a721fd9ebb6af332123567feed2758)，当时省略基线会使用四地址样例。
+
+用新版重评候选时，显式选择基线并用 `--out` 指定新目录。重跑内置演示可执行 `python scripts/review.py --out _build/review-new`，复验时用 `--offline --verify _build/review-new`。
 
 ## 交给另一台机器
 
 1. 固定可信检查程序的提交、输入来源与工具版本。生成端保留 `review.json` 和同目录证据。用 PowerShell 的 `(Get-FileHash _build/review/review.json -Algorithm SHA256).Hash.ToLowerInvariant()` 或 Linux 的 `sha256sum _build/review/review.json` 取得记录摘要。通过独立可信渠道交付 64 位小写十六进制摘要。
-2. 接收端从可信来源准备相同的程序和输入，对照记录中的 `tools` 安装相同版本。首次准备按上节刷新 Mooncakes 索引。把下面的 `EXPECTED_SHA256` 换成收到的摘要，选一个新目录。自定义输入需同时传入原来的基线与候选参数。
+2. 接收端从可信来源准备相同的程序和输入，按 `tools` 安装相同版本，首次使用时[刷新索引](#先看一次结果)。把 `EXPECTED_SHA256` 换成收到的摘要，选一个新目录。自定义输入需同时传入原来的基线与候选参数。
 
 ```sh
 python scripts/review.py --expect-sha256 EXPECTED_SHA256 --out _build/rebuilt
@@ -75,7 +86,7 @@ python scripts/review.py --expect-sha256 EXPECTED_SHA256 --offline --verify _bui
 | 3 | 证据完整，新版无确定违反，至少一项未知 |
 | 2 | 无完整结论。输入错误为 `input`，环境或 CLI 校验失败为 `environment`，超限或缺少预算内的追踪为 `limit`，复验或交接摘要不符为 `verification` |
 
-失败时不发布新报告，保留已有文件。环境或检查程序升级后，原记录可能无法在新版本下逐字节复现。请使用原版本复验，另选新目录生成新版记录。
+失败时不发布新报告，保留已有文件。
 
 ## 连接性与自动验收
 

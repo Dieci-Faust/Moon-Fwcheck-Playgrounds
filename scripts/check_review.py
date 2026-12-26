@@ -14,7 +14,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import review_environment
-from check_policy import FOUR, ROOT, check_four, check_four_replay, mixed_inputs, read, requirement
+from check_policy import FIXTURES, FOUR, ROOT, check_four, check_four_replay, mixed_inputs, read, requirement
 from check_regressions import check_selection, write
 from check_replay import digest
 from fwcheck_cli import SHA256
@@ -96,6 +96,36 @@ def check_inputs(run, tmp):
     print("PASS changed condition, attribution, uncertainty, assumptions, invalid input and limits")
 
 
+def check_baselines(run, tmp):
+    candidate = ("--candidate", FIXTURES / "after.v4")
+    small, full = tmp / "four", tmp / "ssh"
+    for folder, base, expected in (
+        (small, FOUR, counts(proven=1)),
+        (full, FIXTURES, counts(proven=2, violated=1, regressed=1)),
+    ):
+        options = ("--baseline", base, *candidate)
+        run(expected, folder, *options)
+        run(expected, folder, *options, verify=True)
+    run("verification", full, "--baseline", FOUR, *candidate, verify=True)
+    # Use a valid baseline as cwd to catch an empty path resolving to ".".
+    for i, partial in enumerate((candidate, ("--baseline", FOUR), ("--baseline=", *candidate))):
+        run("input", tmp / f"unpaired-{i}", *partial, cwd=FOUR)
+        run("input", small, *partial, cwd=FOUR, verify=True)
+
+    # Control for both the old policy and the other two requirements.
+    # Change only the source range of a single SSH requirement.
+    base = tmp / "scope"
+    base.mkdir()
+    shutil.copyfile(FIXTURES / "before.v4", base / "before.v4")
+    for prefix, expected in ((30, counts(proven=1)), (24, counts(violated=1, regressed=1))):
+        write(base, "requirements.json", [requirement(f"192.0.2.0/{prefix}")])
+        run(expected, tmp / f"scope-{prefix}", "--baseline", base, *candidate)
+    for folder in (full, tmp / "scope-24"):
+        require(read(folder, "projection.json")["checks"][0]["regressed"] == ["192.0.2.128/25"],
+                "unexpected SSH regression range")
+    print("PASS explicit baselines, independent source range change and mismatched review rejection")
+
+
 def check_candidate(run, tmp):
     repo = tmp / "candidate"
     repo.mkdir()
@@ -128,14 +158,18 @@ def check_candidate(run, tmp):
     rule = candidate.relative_to(repo).as_posix()
     candidate.write_bytes(b"*filter\n:INPUT ACCEPT [0:0]\nCOMMIT\n")
     folder = tmp / "from-git"
-    options = ("--candidate-commit", commit, "--rule", rule)
+    source = ("--candidate-commit", commit, "--rule", rule)
+    options = ("--baseline", FOUR, *source)
+    run("input", tmp / "git-no-baseline", *source, cwd=repo)
     run(DEMO, folder, *options, cwd=repo)
     require(read(folder, "review.json")["candidate"] == dict(kind="git", commit=commit, rule=rule) and
             (folder / "after.v4").read_bytes() == rules and
             all((folder / f).read_bytes() == (FOUR / f).read_bytes() for f in ("before.v4", "requirements.json")),
             "candidate inputs were not isolated")
+    run("input", folder, *source, cwd=repo, verify=True)
     run(DEMO, folder, *options, cwd=repo, verify=True)
-    run("input", tmp / "bad-path", "--candidate-commit", commit, "--rule", "../" + rule, cwd=repo)
+    run("input", tmp / "bad-path", "--baseline", FOUR, "--candidate-commit", commit,
+        "--rule", "../" + rule, cwd=repo)
     print("PASS committed rule only, independent checker, original policy and requirements")
 
 
@@ -223,6 +257,7 @@ def main():
                     for file in first.rglob("*") if file.is_file()), "different reconstruction")
         print("PASS independent paths and offline reproduction with a trusted digest")
         check_inputs(run, tmp)
+        check_baselines(run, tmp)
         check_candidate(run, tmp)
         check_changes(run, tmp, first)
         check_installed_sources(tmp)

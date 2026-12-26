@@ -118,7 +118,7 @@ SARIF 合并保留完整 run，外部对照不能覆盖原件。固定样例有�
 
 ### P10 可信输入与复验
 
-在可信检出中运行 [review.py](scripts/review.py)。评审者提供检查程序、工具、旧规则和要求，候选只提供一个文件或本地完整提交 ID 下指定的规则。复验传入同一组来源参数。默认样例用 `python scripts/review.py --offline --verify _build/review`，在 VS Code 打开同目录的 `regressions.json`。完整目录含规则和地址，对外只展示脱敏统计。
+在可信检出中运行 [review.py](scripts/review.py)。评审者提供检查程序、工具、旧规则和要求，候选只提供一个文件或本地完整提交 ID 下指定的规则。使用 `--candidate` 或 `--candidate-commit` 时，生成和复验都须显式提供相同的 `--baseline` 和候选来源。遗漏或传入空基线应返回 `2/input`，不得自动套用演示要求。默认样例用 `python scripts/review.py --offline --verify _build/review`，在 VS Code 打开同目录的 `regressions.json`。完整目录含规则和地址，对外只展示脱敏统计。
 
 升级 SDK、core、依赖或 CLI 时复核[固定工具链](.github/actions/review-tools/action.yml)和[模块及依赖摘要](scripts/review_environment.py)。变更检查程序或构建输入时同步核对 `checker_hash()` 的覆盖范围。旧记录需用原版本复验，保留原目录。新版验收可用 `python scripts/check_review.py --demo _build/review-new-demo`。离线准备要保留注册表索引，详见[跨机复验](docs/review.md#交给另一台机器)。
 

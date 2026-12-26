@@ -142,3 +142,11 @@ sarif copy -o merged.sarif compare.sarif single.sarif
 | Actions 下载 | [P9 运行](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/51963992917)的状态和四份摘要可匿名读取。下载四份 ZIP 的匿名请求均返回 401。本机 Edge 登录后下载仍遇到 `ERR_BLOCKED_BY_CLIENT`。使用本地打包的 VSIX 在临时目录复核三份演示和四地址评审均通过 |
 
 接收作业从同一次运行下载原有四份产物，校验归档与 VSIX 摘要，并用内置 worker 打开报告。它验证的是 Actions 运行机的访问权限和报告兼容性。个人浏览器仍受本地设置和 GitHub 登录状态影响。详见[评审交接](review.md#连接性与自动验收)。
+
+### P10 基线选择与旧记录
+
+[首版 P10](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/commit/ceb3396f03a721fd9ebb6af332123567feed2758) 的文件和 Git 候选省略基线时都沿用四地址要求。用同一份 [SSH 新规则](../bridges/policy/fixtures/after.v4)测试，默认只检查四个地址，返回 `0`。显式使用管理网基线时返回 `4`。两份报告均可按各自输入离线复验。
+
+稳定化后，两个候选入口在生成和复验时都拒绝缺失的基线。固定管理网的两版规则和一项 SSH 要求，仅将源范围从 `192.0.2.0/30` 改成 `192.0.2.0/24`，前者符合，后者确认新增回归 `192.0.2.128/25`。用四地址基线复验管理网记录会返回 `2/verification`。
+
+Windows 上重建内置演示、文件候选和 Git 候选三份报告，每份的 21 个输入和证据文件均与首版逐字节一致。`review.json` 仅 `checkerSha256` 改变。[复验旧记录](review.md#复验旧记录)仍需使用生成时的检查程序。

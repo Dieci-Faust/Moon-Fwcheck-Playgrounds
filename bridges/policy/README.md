@@ -36,11 +36,11 @@ python scripts/policy.py --offline --verify _build/policy
 将以下三个文件换为自己的两份策略和经独立确认的要求文件，指定尚不存在的输出目录。
 
 ```sh
-python scripts/policy.py --before old.v4 --after new.v4 --requirements requirements.json --out _build/review
-python scripts/policy.py --offline --verify _build/review
+python scripts/policy.py --before old.v4 --after new.v4 --requirements requirements.json --out _build/custom-policy
+python scripts/policy.py --offline --verify _build/custom-policy
 ```
 
-要同时回放新增回归，将两条命令中的 `policy.py` 换成 `regressions.py`，为新包另选输出目录。两种入口的要求格式与退出码一致。
+要同时回放新增回归，将两条命令中的 `policy.py` 换成 `regressions.py`，为新包另选输出目录。要按可信基线[评审候选规则](../../docs/review.md#可信输入与候选提交)，用 `review.py`，生成和复验都要传入 `--baseline` 和候选参数。
 
 要求文件为 UTF-8 JSON 数组，1 至 16 项，最多 256 KiB。每项恰好六个字段，按原序保留重复要求。
 

@@ -4,7 +4,7 @@
 
 目标是让别人能用已发布的 MoonBit 社区包，独立复现一次规则变更、找到受影响的地址，并回到两版规则核对原因。主仓继续负责规则语义，Playgrounds 负责验证包之间的协作。
 
-**P0–P10 已实现。P11 等待第二个独立调用方。** 后续计划不代表已发布功能或交付日期。
+**P0–P10 已实现。** [体验维护 #2](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/issues/2) 跟踪首次使用和离线复验反馈。[P11 公共拓展包 #1](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/issues/1) 等待第二个独立调用方。
 
 ## 已有能力
 
@@ -17,7 +17,7 @@
 | P7 策略验证 | 四个样本都没变化时，仍能从独立要求找出失去 SSH 权限的半个网段 | [范围与反例](bridges/policy/) |
 | P8 双栈离线输入 | 从 PCAP 或 PCAPNG 提取查询，分批后按原记录号找回两版路径 | [66 条演示](docs/replay.md#p8-双栈演示) · [P8 验收](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/51960804372) |
 | P9 新增回归回放 | 保留新版首个反例，另选每项要求中原本符合、新版违反的最小源地址，复算两侧路径 | [四地址演示](bridges/policy/README.md#首个反例和新增回归) · [P9 验收](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/51963992917) |
-| P10 可复现的变更评审 | 从可信输入独立重建，核对程序、工具和证据摘要。接收端用同次下载的 VSIX 打开演示 | [跨机评审](docs/review.md) · [验收脚本](scripts/check_review.py) |
+| P10 可复现的变更评审 | 从可信输入独立重建，核对程序、工具和证据摘要。接收端用同次下载的 VSIX 打开演示 | [跨机评审](docs/review.md) · [首版验收](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/51966609435) |
 
 ## P9 回放新增回归
 
@@ -61,6 +61,7 @@ P9.2 可用 `python scripts/check_regressions.py` 独立验收。沿用 [P7 输�
 | P10.1 固定环境 | [评审记录](scripts/review.py)绑定工具版本、CLI 摘要、依赖内容、检查程序、两版规则和要求。四地址逐项对照，只把要求的 TCP 22 改成 23 时保留已有违反，新增回归消失 |
 | P10.2 独立基线 | 候选提交只提供指定文件。即使同时改掉旧版规则、要求和检查脚本，仍用可信输入识别原有问题。复验拒绝改变的工具、证据和外部摘要 |
 | P10.3 跨机复核 | [两台固定版本的 Ubuntu 运行器](.github/actions/review-tools/action.yml)独立生成同一记录，接收端复验并[重新打开四份产物](scripts/check_artifacts.py)。只读摘要区分既有违反、新增回归、旧版未知、缺表、推定放行与证据不完整 |
+| P10 稳定化 | 文件和 Git 候选均须显式指定可信基线。保留无参数演示。[验收脚本](scripts/check_review.py)固定两版规则，只将 SSH 要求从 `/30` 扩至 `/24`，确认结果从符合变为违反，回归范围为 `192.0.2.128/25` |
 
 **边界**　主分支使用合成输入，不上传 P10 完整报告，不自动决定 PR 能否合并。仅凭回归集合为空会漏掉旧版未知、新版违反的情况。若只需要检查候选规则能否满足预期，可参考[主仓 M9 门禁](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/v0.3.0/docs/m9.md)。
 

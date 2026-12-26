@@ -1,6 +1,7 @@
 """Reproduce a policy change using a trusted checker, original rules and requirements.
 
-Run from the trusted checkout. The candidate contributes only one rule file.
+Run from the trusted checkout. With no inputs, review the four-address demo.
+For a file or Git candidate, supply --baseline on both generation and verification.
 Print aggregate JSON only. Exit 0/3/4 as in P9, or 2 for incomplete evidence.
 """
 
@@ -95,7 +96,7 @@ def candidate_blob(commit, rule):
 
 
 def stage_inputs(work, args):
-    baseline = args.baseline or FOUR
+    baseline = Path(args.baseline) if args.baseline is not None else FOUR
 
     def local(path):
         if path.lstat().st_size > LIMIT:
@@ -150,7 +151,8 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--out", type=Path, help="new directory (default: _build/review)")
     mode.add_argument("--verify", type=Path, help="compare a review against the same independent inputs")
-    parser.add_argument("--baseline", type=Path, help="trusted directory with before.v4 and requirements.json")
+    parser.add_argument("--baseline", metavar="DIR",
+                        help="trusted before.v4 and requirements.json, required with either candidate option")
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--candidate", type=Path, help="one updated rules file")
     source.add_argument("--candidate-commit", help="full candidate commit ID in the local repository")
@@ -162,9 +164,12 @@ def main():
     target = args.verify or args.out or policy.ROOT / "_build/review"
     phase = "input"
     try:
+        # Never pair an external rule with the demo's requirements by default.
+        has_candidate = args.candidate is not None or args.candidate_commit is not None
+        if args.baseline == "" or (args.baseline is not None) != has_candidate:
+            raise ValueError("Provide a trusted baseline and candidate together")
         if ((args.candidate_commit is None) != (args.rule is None) or
                 args.candidate_commit == "" or args.rule == "" or
-                (args.baseline and not (args.candidate or args.candidate_commit)) or
                 (args.expect_sha256 is not None and not re.fullmatch("[0-9a-f]{64}", args.expect_sha256))):
             raise ValueError("Incomplete inputs")
         if target.is_symlink() or (args.verify and not target.is_dir()) or (args.out and target.exists()):

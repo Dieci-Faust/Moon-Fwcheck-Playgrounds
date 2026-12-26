@@ -37,7 +37,7 @@ python scripts/regressions.py --offline --verify _build/regressions
 
 两条命令都**预期退出 4**。点「新版首个反例」看 `192.0.2.0`，两版都在第 2 行丢弃。点「新增回归」看 `192.0.2.2`，旧版第 3 行放行，新版第 2 行丢弃。它是回归范围 `192.0.2.2/31` 中数值最小的源地址。这份演示在本地生成。
 
-**交给另一台机器复核**　[变更评审](docs/review.md)让评审者提供可信的检查程序、要求和旧规则，候选只提供指定的新规则文件。以下命令评审同一个四地址样例，均**预期退出 4**。
+**交给另一台机器复核**　[变更评审](docs/review.md)使用评审者提供的检查程序、旧规则和要求。以下命令运行内置四地址演示，均**预期退出 4**。若目录中已有旧版记录，请先看[如何复验旧记录](docs/review.md#复验旧记录)。
 
 ```sh
 python scripts/review.py
@@ -73,6 +73,26 @@ python scripts/replay.py --offline --verify _build/replay
 
 ## 换成自己的输入
 
+### 评审候选规则
+
+使用 `--candidate` 或 `--candidate-commit` 时，**生成和复验都必须传入 `--baseline`**。基线目录由评审者提供，包含旧规则 `before.v4` 和独立要求 `requirements.json`。漏传基线或传入空值会返回 `2` 和 `error="input"`，保留已有报告。
+
+先确认要求覆盖了目标网段。下例使用仓库内的管理网基线和 SSH 新规则，两条命令都应返回 `4`。若 `_build/ssh-change` 已存在，重建时请为两条命令换用同一个新目录。
+
+```sh
+python scripts/review.py --baseline bridges/policy/fixtures --candidate bridges/policy/fixtures/after.v4 --out _build/ssh-change
+python scripts/review.py --baseline bridges/policy/fixtures --candidate bridges/policy/fixtures/after.v4 --offline --verify _build/ssh-change
+```
+
+| 同一份新规则使用的基线 | 实际核对的要求 | 结果 |
+| --- | --- | --- |
+| [管理网](bridges/policy/fixtures/) | 共 3 项，含整个 `192.0.2.0/24` 的 SSH 放行要求 | `4`，其中 `192.0.2.128/25` 失去 SSH 权限 |
+| [四地址](bridges/policy/fixtures/four/) | 仅要求 `192.0.2.0/30` 能访问 TCP 22 | `0`，这 4 个地址全部符合 |
+
+退出 `0` 只表示所选要求全部符合。复验时使用相同的基线和候选来源。也可[从指定 Git 提交读取一份规则](docs/review.md#从-git-提交读取)。
+
+### 其他输入
+
 - **[两版规则和离线抓包](docs/replay.md#使用自己的输入)**　经典 PCAP 或单节 PCAPNG，1–256 条、最多 1 MiB。支持 RAW 或 Ethernet II 下未分片的 IPv4/IPv6 TCP、UDP。遇到损坏或不支持的记录会整份拒绝。复验默认使用保存的快照与查询，加 `--pcap FILE` 可逐条核对五元组，无法据此证明两个文件字节相同。
 - **[两版规则和独立要求](bridges/policy/README.md#自定义要求)**　每次 1–16 项，限 IPv4 TCP、`filter/INPUT`，每项固定目的地址、源端口和目的端口，源地址可用 CIDR。已有 `policy.json` 时可[从原包生成新增回归回放](bridges/policy/README.md#从已有报告生成新增回归回放)。扩展复算地址集合和所选包的路径，完整范围复验请对相应生成器使用 `--verify 报告目录`。
 - **分享前**　仅使用获授权、已脱敏的输入。报告保留规则和地址。回放只解释给定查询，范围验证只覆盖声明的条件，两者都不能证明真实服务可达。
@@ -93,5 +113,10 @@ python scripts/replay.py --offline --verify _build/replay
 只想运行 MoonBit 示例，可执行 `moon -C bridges/minimal-consumer run . --target wasm` 或替换为上表其他模块的目录。另有可读标准输入的 [地址归并](bridges/ipset/README.md#用自己的清单)、[查询转换](bridges/mooncap/README.md#复用离线转换器)和 [SARIF 合并与核对](bridges/sarif/README.md#合并与核对)命令。
 
 [三平台 CI](.github/workflows/minimal-consumer.yml) 检查六个模块的 Wasm 和 JS 输出，并运行 P6–P9 端到端验收。主分支另用两台固定工具版本的 Ubuntu 机器重建 P10 评审，并实际下载四份产物，用下载的扩展复核演示。测试通过表示示例结果与预期一致，包含上面刻意保留的策略违反。完整命令见[接手说明](agent.md)。
+
+## 后续工作与反馈
+
+- [体验维护 #2](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/issues/2) 收集安装扩展、选择基线和离线复验时遇到的问题。反馈请附脱敏步骤、工具版本和预期结果。
+- [P11 公共拓展包 #1](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/issues/1) 等待第二个独立维护的调用方，届时再评估提取 MoonBit 公共包的收益。
 
 [主仓发布说明](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0) · [Mooncakes 接口](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck) · [在线工作台](https://dieci-faust.github.io/Moon-Fwcheck/) · [本仓许可证](LICENSE)

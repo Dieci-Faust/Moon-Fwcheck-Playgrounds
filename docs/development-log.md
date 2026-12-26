@@ -1,5 +1,11 @@
 # 开发日志
 
+## 2026-12-26 · P10 稳定化
+
+- [评审命令](review.md#可信输入与候选提交)要求文件和 Git 候选显式指定可信基线。无参数保留四地址演示。P7 自定义样例使用 `_build/custom-policy`，与 P10 默认输出分开。
+- [验收](../scripts/check_review.py)覆盖缺失或空基线、错用另一份基线复验、同一候选分别检查四地址与管理网，以及仅改变要求源网段的对照。Windows 本地六模块双后端、五项端到端验收、23 项 Node 测试和 VS Code 1.151.1 宿主通过。旧记录与新版差异见[兼容性记录](compatibility.md#p10-基线选择与旧记录)。
+- [P11 公共拓展包评估](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/issues/1)与[体验维护](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/issues/2)分别跟踪。
+
 ## 2026-12-26 · P10 可复现的变更评审
 
 - P10.1 [MoonBit 统计](../bridges/policy/engine/review.mbt)按要求区分既有违反、新增回归和旧版未知，另计新版未裁决、缺表和推定放行。策略模块两后端各 20 项测试。四地址样例只改要求端口后，新增回归消失，既有违反保留。
