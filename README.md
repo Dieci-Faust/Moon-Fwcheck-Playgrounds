@@ -126,6 +126,7 @@ python scripts/review.py --baseline bridges/policy/fixtures --candidate bridges/
 
 ## 后续工作与反馈
 
+- [下一步计划 · P12](ROADMAP.md#p12-在-vs-code-直接比较两版规则) 让使用者在 VS Code 直接选择两份规则和查询文件，查看裁决变化和两侧停止位置。当前 0.6.0 可追踪单份规则，双版比较请先[生成或下载回放报告](docs/replay.md)。
 - [体验维护 #2](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/issues/2) 收集安装扩展、选择基线和离线复验时遇到的问题。反馈请附脱敏步骤、工具版本和预期结果。
 - [P11 公共拓展包 #1](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/issues/1) 等待第二个独立维护的调用方，届时再评估提取 MoonBit 公共包的收益。
 

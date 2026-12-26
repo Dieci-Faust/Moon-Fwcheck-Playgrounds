@@ -11,7 +11,9 @@
 | 依赖取舍和既有实测 | [兼容性记录](docs/compatibility.md) · [开发日志](docs/development-log.md) |
 | 检查和交付方式 | [模块验收](scripts/check_consumer.py) · [Actions 工作流](.github/workflows/minimal-consumer.yml) |
 
-接手先复现[四地址评审](docs/review.md#先看一次结果)，读 [MoonBit 选包逻辑](bridges/policy/engine/project.mbt)、[路径复核](scripts/policy-review.mjs)和[违反来源统计](bridges/policy/engine/review.mbt)。P7 首个反例是 `.0`，P9 新增回归从 `.2` 开始。P10 对同一项要求同时记录既有违反和新增回归。等第二个独立维护的调用方实际复用同一段逻辑，再启动 [P11](ROADMAP.md#p11-是否提取公共包) 评估。
+下一项规划是 [P12 双版预览](ROADMAP.md#p12-在-vs-code-直接比较两版规则)。先用 [P6 四包](docs/replay.md)与 [P7 缩小 SSH 来源的反例](bridges/policy/)跑通[验收样例](ROADMAP.md#用哪些例子验收)，读 [MoonBit 双版复算](bridges/vscode/engine/replay.mbt)和[扩展回放入口](vscode-extension/src/replay.ts)。区分临时预览与已有报告复验。体验维护 #2 并行开展。等第二个独立维护的调用方实际复用同一段逻辑，再启动 [P11](ROADMAP.md#p11-是否提取公共包) 评估。
+
+涉及范围归因时，先复现[四地址评审](docs/review.md#先看一次结果)，读 [MoonBit 选包逻辑](bridges/policy/engine/project.mbt)、[路径复核](scripts/policy-review.mjs)和[违反来源统计](bridges/policy/engine/review.mbt)。P7 首个反例是 `.0`，P9 新增回归从 `.2` 开始。P10 对同一项要求同时记录既有违反和新增回归。
 
 ## 本地检查顺序
 
