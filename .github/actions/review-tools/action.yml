@@ -1,0 +1,33 @@
+name: Fixed review tools
+description: Install the same MoonBit SDK, core, Node and Python on both Ubuntu x86-64 runners.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      with:
+        node-version: 24.14.0
+    - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+      with:
+        python-version: '3.12.10'
+    - name: Check and install the pinned Linux toolchain and core
+      shell: bash
+      run: |
+        set -euo pipefail
+        sdk="$(mktemp -d "$RUNNER_TEMP/moon.XXXXXXXX")"
+        cd "$sdk"
+        version=1.0.0-rc1%2B3c0520448
+        curl -fsSL --retry 3 "https://cli.moonbitlang.com/binaries/$version/moonbit-linux-x86_64.tar.gz" -o moon.tar.gz
+        curl -fsSL --retry 3 "https://cli.moonbitlang.com/cores/core-$version.tar.gz" -o core.tar.gz
+        echo '113527a9037fe12e463e6ac1e7698116bf703730243096328e4ac7e2774307c0  moon.tar.gz' | sha256sum -c -
+        echo 'a3f7d82f1195e28ad9aad7b9b8b4cbca490cbf8146b306a376ea3beba4173751  core.tar.gz' | sha256sum -c -
+        tar xzf moon.tar.gz
+        tar xzf core.tar.gz -C lib
+        chmod +x bin/* bin/internal/tcc
+        export MOON_HOME="$sdk"
+        export PATH="$sdk/bin:$PATH"
+        moon -C lib/core bundle --warn-list -a --all
+        moon -C lib/core bundle --warn-list -a --target wasm-gc --quiet
+        moon version --all
+        moon -C "$GITHUB_WORKSPACE/bridges/policy" update
+        echo "MOON_HOME=$sdk" >> "$GITHUB_ENV"
+        echo "$sdk/bin" >> "$GITHUB_PATH"

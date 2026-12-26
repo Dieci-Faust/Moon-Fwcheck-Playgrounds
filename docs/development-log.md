@@ -1,5 +1,11 @@
 # 开发日志
 
+## 2026-12-26 · P10 可复现的变更评审
+
+- P10.1 [MoonBit 统计](../bridges/policy/engine/review.mbt)按要求区分既有违反、新增回归和旧版未知，另计新版未裁决、缺表和推定放行。策略模块两后端各 20 项测试。四地址样例只改要求端口后，新增回归消失，既有违反保留。
+- P10.2 [评审命令](review.md)从可信输入重建 P9 包，绑定工具、检查程序、依赖、CLI 和原始输入。候选只提供一份规则。[独立验收](../scripts/check_review.py)覆盖候选提交隔离、工具变动、证据替换、失败分类和外部摘要。Windows 与 WSL 对照中，21 份证据逐字节一致，精确工具版本差异记入[兼容性记录](compatibility.md#p10-跨环境复验和产物下载)。
+- P10.3 [P9 的 18 个作业](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/51963992917)通过后，本机能查询四份产物但下载受限。主分支新增两个固定版本的 Ubuntu 作业，交接合成评审摘要，由接收端独立重建，并用[下载的 VSIX 复核演示](../scripts/check_artifacts.py)。本地六模块、五项端到端验收、23 项 Node 测试、VS Code 1.151.1 真实宿主及临时目录中的四份产物复核通过。扩展保留 0.5.0。
+
 ## 2026-12-26 · P9 新增回归回放
 
 - P9.1 固定[四地址输入](../bridges/policy/fixtures/four/)和[两版逐地址预期](../scripts/check_policy.py)。保留 P7 的首个反例 `.0`，确认回归仅有 `192.0.2.2/31`。

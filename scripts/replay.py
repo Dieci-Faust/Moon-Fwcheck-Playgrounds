@@ -27,13 +27,17 @@ REPORTS = (*ORIGINALS, "merged.sarif")
 MIB = 1024 * 1024
 
 
+class LimitExceeded(ValueError):
+    """Evidence cannot be delivered within the supported input or report budgets."""
+
+
 def read(path, limit, *, binary=False):
     if path.is_symlink() or not path.is_file():
         raise ValueError(f"Expected a regular file: {path.name}")
     with path.open("rb") as stream:
         data = stream.read(limit + 1)
     if len(data) > limit:
-        raise ValueError(f"{path.name} exceeds {limit} bytes")
+        raise LimitExceeded(f"{path.name} exceeds {limit} bytes")
     if not binary:
         data.decode("utf-8")
     return data
@@ -104,7 +108,7 @@ def build_replay(work, cli, *, review=None, family=None):
     merge = SARIF / "_build/wasm/release/build/cmd/merge/merge.wasm"
     merged = wasm(merge, work, *ORIGINALS)
     if len(merged) > 16 * MIB:
-        raise ValueError("Merged report exceeds the editor's 16 MiB limit")
+        raise LimitExceeded("Merged report exceeds the editor's 16 MiB limit")
     (work / "merged.sarif").write_bytes(merged)
     if wasm(merge, work, "--verify", "merged.sarif", *ORIGINALS).strip() != b"OK":
         raise ValueError("SARIF evidence verification failed")

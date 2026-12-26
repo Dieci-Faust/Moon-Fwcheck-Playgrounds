@@ -12,6 +12,8 @@ permissions:
 jobs:
   consumer:
     name: ${{ matrix.experiment }} (${{ matrix.os }})
+    outputs:
+      vsix_sha: ${{ steps.package_hash.outputs.sha }}
     strategy:
       fail-fast: false
       matrix:
@@ -67,6 +69,10 @@ jobs:
         run: xvfb-run -a npm run test:host
       - name: Check for changes to tracked files
         run: git diff --exit-code
+      - name: Bind the tested extension to the receiving job
+        id: package_hash
+        if: matrix.experiment == 'vscode' && runner.os == 'Linux'
+        run: echo "sha=$(sha256sum vscode-extension/_build/moon-fwcheck.vsix | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
       - name: Save the tested VSIX
         if: matrix.experiment == 'vscode' && runner.os == 'Linux'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -95,3 +101,62 @@ jobs:
           name: moon-fwcheck-capture
           path: _build/capture-demo/
           if-no-files-found: error
+
+  # Exercise the synthetic handoff on the trusted branch only. No candidate
+  # checkout supplies code to the reviewer and no review bundle is uploaded.
+  review:
+    name: Record the four-address review
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    outputs:
+      record_sha: ${{ steps.record.outputs.sha }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/review-tools
+      - name: Check trusted inputs, changes, uncertainty and incomplete reviews
+        id: record
+        run: |
+          python scripts/check_review.py
+          echo "sha=$(sha256sum _build/review-demo/review.json | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
+          git diff --exit-code
+
+  reproduce:
+    name: Rebuild review and open downloaded artifacts
+    needs: [consumer, review]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/review-tools
+      - name: Reproduce the independent review digest and verify offline
+        env:
+          RECORD_SHA: ${{ needs.review.outputs.record_sha }}
+        run: |
+          status=0
+          python scripts/review.py --expect-sha256 "$RECORD_SHA" || status=$?
+          test "$status" = 4
+          status=0
+          python scripts/review.py --offline --verify _build/review --expect-sha256 "$RECORD_SHA" > "$RUNNER_TEMP/counts.json" || status=$?
+          cat "$RUNNER_TEMP/counts.json"
+          test "$status" = 4
+          echo '### Synthetic four-address review' >> "$GITHUB_STEP_SUMMARY"
+          echo 'The example has an existing violation and a confirmed regression. Evidence reproduced on a second runner.' >> "$GITHUB_STEP_SUMMARY"
+          echo ' ' >> "$GITHUB_STEP_SUMMARY"
+          sed 's/^/    /' "$RUNNER_TEMP/counts.json" >> "$GITHUB_STEP_SUMMARY"
+      - name: Download the four artifacts from this run and check archive digests
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: moon-fwcheck-*
+          path: _build/artifacts
+          digest-mismatch: error
+      - name: Open all three downloaded demos and the rebuilt review with the tested VSIX
+        env:
+          VSIX_SHA: ${{ needs.consumer.outputs.vsix_sha }}
+        run: |
+          python scripts/check_artifacts.py _build/artifacts --vsix-sha256 "$VSIX_SHA" --regressions _build/review
+          git diff --exit-code

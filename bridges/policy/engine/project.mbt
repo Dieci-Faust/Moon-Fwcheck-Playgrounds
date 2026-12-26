@@ -195,12 +195,11 @@ fn Coverage::containing(
 }
 
 ///|
-fn checked(
+fn checked_reports(
   requirements : String,
   before : String,
   after : String,
-  regressions_only~ : Bool,
-) -> Json raise PolicyError {
+) -> (Array[Requirement], Array[Coverage], Array[Coverage], Json) raise PolicyError {
   let limit = 256 * 1024
   guard requirements.length() <= limit &&
     @utf8.encode(requirements).length() <= limit else {
@@ -214,6 +213,19 @@ fn checked(
   let requests = items.map(requirement)
   let (old, _) = report(before, "before.v4", requests)
   let (current, summary) = report(after, "after.v4", requests)
+  (requests, old, current, summary)
+}
+
+///|
+fn checked(
+  requirements : String,
+  before : String,
+  after : String,
+  regressions_only~ : Bool,
+) -> Json raise PolicyError {
+  let (requests, old, current, summary) = checked_reports(
+    requirements, before, after,
+  )
   let checks : Array[Json] = []
   let packets : Array[Json] = []
   for i, req in requests {

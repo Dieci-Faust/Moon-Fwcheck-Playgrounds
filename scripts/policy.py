@@ -35,9 +35,12 @@ def verify_ranges(cli, work, side):
         raise ValueError(f"Cannot verify {side}.v4 (exit {result.returncode}). Check the rules "
                          "and the 1-16 IPv4/TCP requirements, including the expected verdicts.")
     name = f"{side}.verify.json"
-    if not 0 < len(result.stdout) <= LIMITS[name]:
-        raise ValueError(f"Missing or oversized {name}")
-    (work / name).write_bytes(result.stdout.rstrip(b"\r\n") + b"\n")
+    if not result.stdout:
+        raise ValueError(f"Missing {name}")
+    data = result.stdout.rstrip(b"\r\n") + b"\n"
+    if len(data) > LIMITS[name]:
+        raise replay.LimitExceeded(f"Oversized {name}")
+    (work / name).write_bytes(data)
     return result.returncode
 
 
@@ -58,6 +61,11 @@ def project(work, *, regressions=False):
 def generate(work, cli, sources):
     for name, path in zip(INPUTS, sources, strict=True):
         (work / name).write_bytes(replay.read(path, 256 * 1024))
+    return prove(work, cli)
+
+
+def prove(work, cli):
+    """Verify the three immutable snapshots already staged in a fresh directory."""
     verify_ranges(cli, work, "before")
     status = verify_ranges(cli, work, "after")
     projection = project(work)

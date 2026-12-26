@@ -1,6 +1,6 @@
 # P7 / P9 · 从策略要求定位反例和新增回归
 
-想直接核对一次改动收回了谁的权限，可以从[四地址演示](#首个反例和新增回归)开始。已有 P7 报告可以[复验并生成新包](#从已有报告生成新增回归回放)。
+想直接核对一次改动收回了谁的权限，可以从[四地址演示](#首个反例和新增回归)开始。已有 P7 报告可以[复验并生成新包](#从已有报告生成新增回归回放)。要独立提供可信基线、从提交读取候选或跨机器重建，见 [P10 评审](../../docs/review.md)。
 
 管理网的 SSH 放行来源从 [第 8 行的 `/24`](fixtures/before.v4#L8) 变成了 [`/25`](fixtures/after.v4#L8)。[原来的四个包](../mooncap/fixtures/packets.json)仍走相同路径，唯一的管理网样本 `192.0.2.10` 落在保留的一半。为了检查另一半，单独写下[三条要求](fixtures/requirements.json)。
 
@@ -127,8 +127,9 @@ python scripts/regressions.py --offline --verify _build/ssh-review
 python scripts/check_consumer.py policy
 python scripts/check_policy.py
 python scripts/check_regressions.py
+python scripts/check_review.py
 ```
 
-三条验收命令成功时都返回 0。第一条在 Wasm 和 JS 核对集合运算、选包和错误输入。第二条对照三组各 256 个地址和四地址逐项预期，第三条复核两组路径、重复要求、空集、预算不足和更新摘要后的改写。真实宿主步骤见[扩展构建](../vscode/README.md#在仓库根目录构建)。
+四条验收命令成功时都返回 0。第一条在 Wasm 和 JS 核对集合运算、选包、脱敏统计和错误输入。第二条对照三组各 256 个地址和四地址逐项预期，第三条复核两组路径、重复要求、空集、预算不足和更新摘要后的改写。第四条检查候选隔离、输入变动与独立重建。真实宿主步骤见[扩展构建](../vscode/README.md#在仓库根目录构建)。
 
 [旧版规则](fixtures/before.v4)来自主仓 [v0.3.0 的 after.v4](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/v0.3.0/examples/compare/after.v4)，新版在此基础上缩小 SSH 来源并标明改动，适用 [Apache-2.0](fixtures/LICENSE)。

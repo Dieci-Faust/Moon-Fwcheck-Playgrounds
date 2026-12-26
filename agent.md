@@ -2,16 +2,16 @@
 
 ## 从哪里开始
 
-当前已实现 **P0–P9**，扩展版本为 [0.5.0](vscode-extension/package.json)。维护目标是用已发布的 MoonBit 社区包组成可复现的应用。优先保证裁决、未裁决原因、报告和源码坐标准确，再评估精简主仓的可能性。开发在本仓完成，主仓独立、零第三方依赖。
+当前已实现 **P0–P10**，扩展版本为 [0.5.0](vscode-extension/package.json)。维护目标是用已发布的 MoonBit 社区包组成可复现的应用。优先保证裁决、未裁决原因、报告和源码坐标准确，再评估精简主仓的可能性。开发在本仓完成，主仓独立、零第三方依赖。
 
 | 想了解什么 | 从这里看 |
 | --- | --- |
-| 用户如何复现、看到什么 | [README](README.md) · [P6/P8 回放指南](docs/replay.md) · [P7/P9 策略验证](bridges/policy/) |
+| 用户如何复现、看到什么 | [README](README.md) · [P6/P8 回放指南](docs/replay.md) · [P7/P9 策略验证](bridges/policy/) · [P10 跨机评审](docs/review.md) |
 | 计划、范围和完成条件 | [路线图](ROADMAP.md) |
 | 依赖取舍和既有实测 | [兼容性记录](docs/compatibility.md) · [开发日志](docs/development-log.md) |
 | 检查和交付方式 | [模块验收](scripts/check_consumer.py) · [Actions 工作流](.github/workflows/minimal-consumer.yml) |
 
-接手先复现[四地址样例](bridges/policy/README.md#首个反例和新增回归)，读 [MoonBit 选包逻辑](bridges/policy/engine/project.mbt)和[路径复核](scripts/policy-review.mjs)。P7 首个反例是 `.0`，P9 新增回归从 `.2` 开始。下一阶段 [P10](ROADMAP.md#p10-可复现的变更评审)需先确认有真实跨机器评审需求，明确谁提供可信要求、旧规则和检查程序。
+接手先复现[四地址评审](docs/review.md#先看一次结果)，读 [MoonBit 选包逻辑](bridges/policy/engine/project.mbt)、[路径复核](scripts/policy-review.mjs)和[违反来源统计](bridges/policy/engine/review.mbt)。P7 首个反例是 `.0`，P9 新增回归从 `.2` 开始。P10 对同一项要求同时记录既有违反和新增回归。等第二个独立维护的调用方实际复用同一段逻辑，再启动 [P11](ROADMAP.md#p11-是否提取公共包) 评估。
 
 ## 本地检查顺序
 
@@ -26,7 +26,7 @@ npm --version
 python --version
 ```
 
-首次准备需要 Mooncakes 索引，可运行 `moon -C bridges/mooncap update`。每个实验有独立的 `moon.mod`，从注册表解析固定版本。若检查失败，核对是否存在上层 `moon.work`、本地路径替换或过期索引。CI 在各模块内执行 `moon update`，使用最新版 MoonBit，复现实测时另记具体工具链版本。
+首次准备需要 Mooncakes 索引，可运行 `moon -C bridges/mooncap update`。每个实验有独立的 `moon.mod`，从注册表解析固定版本。若检查失败，核对是否存在上层 `moon.work`、本地路径替换或过期索引。CI 的六模块矩阵使用最新版 MoonBit，P10 使用[固定版本](.github/actions/review-tools/action.yml)。
 
 ### 1. 按模块验收
 
@@ -41,7 +41,7 @@ python scripts/check_consumer.py vscode
 python scripts/check_consumer.py policy
 ```
 
-每项检查包来源、导入边界、格式、Wasm 和 JS 测试，逐字节比较两个后端的发布构建输出。三个标准输入命令单独用 Wasm 验收。下表为 P9 时的测试基线。
+每项检查包来源、导入边界、格式、Wasm 和 JS 测试，逐字节比较两个后端的发布构建输出。三个标准输入命令单独用 Wasm 验收。下表为 P10 时的测试基线。
 
 | 模块 | 每后端测试数 | 重点复核 |
 | --- | ---: | --- |
@@ -50,7 +50,7 @@ python scripts/check_consumer.py policy
 | [P3/P8 MoonCap](bridges/mooncap/) | 21 | 四包比较有 2 个裁决变化、1 个路径变化和 1 个相同。第 4 项从第 6 行分歧，新版第 8 行放行 |
 | [P4 SARIF](bridges/sarif/) | 11 | 3 个 run 各含 7、4、3 条结果，保留 8 条追踪和 4 处关联位置。删掉 `codeFlows` 仍符合 Schema，但合并工具 `--verify` 必须退出 1 |
 | [P5 编辑器](bridges/vscode/) | 19 | `unicode.v6` 选中 `BAD🌙`。另有 23 项 Node 测试和 VSIX 打包检查 |
-| [P7/P9 策略集合](bridges/policy/) | 14 | 模块示例排除旧版已违反和未知的地址，结果为 `192.0.2.2/31`。核对数值最小地址、两侧原始区间索引和追踪坐标 |
+| [P7/P9/P10 策略集合](bridges/policy/) | 20 | 确认回归为 `192.0.2.2/31`。核对最小地址、区域索引和追踪坐标。分开统计旧版已违反、符合或未知的部分 |
 
 P3–P5 和端到端检查需要[固定 SHA-256 的主仓 CLI](scripts/fwcheck_cli.py)。首次会下载 v0.3.0 的 `main.wasm`，也可用 `--cli PATH` 指定本地附件。P4 的报告和规则位于 `bridges/sarif/_build/reports/`。P5 以 `npm ci --ignore-scripts` 重建锁定依赖，输出 `vscode-extension/_build/moon-fwcheck.vsix`。
 
@@ -66,16 +66,17 @@ npm --prefix vscode-extension run test:host
 
 最后一条需要上节 `check_consumer.py vscode` 生成的 VSIX 和前四条生成的**全部四个** `*-demo/` 目录。默认用 VS Code 1.151.1，也可指定 `VSCODE_EXECUTABLE_PATH`。无桌面 Linux 使用 `xvfb-run -a npm --prefix vscode-extension run test:host`。测试在临时配置和独立扩展目录安装 VSIX，检查[实际选中的文本](vscode-extension/test/host.cjs)。
 
-| 用户命令 | 默认入口 | 宿主测试用目录 | 用户命令和复验的预期 |
+| 用户命令 | 默认入口 | 验收用目录 | 用户命令和复验的预期 |
 | --- | --- | --- | --- |
 | `python scripts/replay.py` | `_build/replay/replay.json` | `_build/replay-demo/` | `0`，第 4 个包两版均放行，停止在第 6、8 行 |
 | `python scripts/policy.py` | `_build/policy/policy.json` | `_build/policy-demo/` | `4`，三个要求中有一个违反，回归为 `192.0.2.128/25` |
 | `python scripts/replay.py --demo-capture` | `_build/capture/capture.json` | `_build/capture-demo/` | `0`，66 条记录有 33 个裁决变化、17 个路径变化、16 个相同 |
 | `python scripts/regressions.py` | `_build/regressions/regressions.json` | `_build/regressions-demo/` | `4`，首个反例 `.0` 两侧第 2 行，新回归 `.2` 停在第 3、2 行 |
+| `python scripts/review.py` | `_build/review/review.json` | `_build/review-demo/` | `4`，证据完整，既有违反和新增回归各涉及同一项要求 |
 
-- 四条 `check_*.py` 验收成功时都返回 `0`。其中 [check_policy.py](scripts/check_policy.py) 和 [check_regressions.py](scripts/check_regressions.py) 明确检查演示返回 `4`。CI 通过说明示例符合预期，不能据此放行某份业务策略。
+- 单独执行 `python scripts/check_review.py` 验收 P10。它生成的第五个演示目录独立于宿主测试。五条 `check_*.py` 验收成功时都返回 `0`，其中 P7、P9、P10 明确检查演示返回 `4`。CI 通过说明示例符合预期，不能据此放行某份业务策略。
 - 离线复验向对应生成器传 `--offline --verify 目录`，不用 `--demo-capture`。依赖和 CLI 需提前准备。保留已有报告，新输入用新的 `--out` 目录。
-- `replay.py` 返回 `0` 表示证据生成或复验成功。底层 `compare` 的 `3` 表示存在未裁决，保留路径和原因。`policy.py` 和 `regressions.py` 按新版要求给出[策略退出码](bridges/policy/README.md#退出码)。完整报告中确定违反 `4` 优先于未知 `3`，全部符合为 `0`。输入或复验错误为 `2`，CLI 摘要不符会提前退出 `1`。
+- `replay.py` 返回 `0` 表示证据生成或复验成功。底层 `compare` 的 `3` 表示存在未裁决，保留路径和原因。P7、P9、P10 的[策略退出码](bridges/policy/README.md#退出码)按新版要求计算。完整报告中确定违反 `4` 优先于未知 `3`，全部符合为 `0`。输入或复验错误为 `2`。CLI 摘要不符在 P6–P9 提前退出 `1`，P10 返回 `2` 和 `environment`。
 
 ## 改动时要守住的边界
 
@@ -115,9 +116,15 @@ SARIF 合并保留完整 run，外部对照不能覆盖原件。固定样例有�
 
 复测空集、首个反例与新增回归地址相同或不同、重复要求第 1 与第 4 项、旧未知、新版违反和未知并存、伪造路径、漏项重排、不同快照和预算不足。宿主对照 `.0` 的两侧 `:INPUT` 以及 `.2` 的 `-A` 和 `:INPUT`，跳转使用根目录的规则快照。演示仅用于本地和 CI 验收，不单独上传。
 
+### P10 可信输入与复验
+
+在可信检出中运行 [review.py](scripts/review.py)。评审者提供检查程序、工具、旧规则和要求，候选只提供一个文件或本地完整提交 ID 下指定的规则。复验传入同一组来源参数。默认样例用 `python scripts/review.py --offline --verify _build/review`，在 VS Code 打开同目录的 `regressions.json`。完整目录含规则和地址，对外只展示脱敏统计。
+
+升级 SDK、core、依赖或 CLI 时复核[固定工具链](.github/actions/review-tools/action.yml)和[模块及依赖摘要](scripts/review_environment.py)。变更检查程序或构建输入时同步核对 `checker_hash()` 的覆盖范围。旧记录需用原版本复验，保留原目录。新版验收可用 `python scripts/check_review.py --demo _build/review-new-demo`。离线准备要保留注册表索引，详见[跨机复验](docs/review.md#交给另一台机器)。
+
 ## 提交与交接
 
 1. 功能或命令变化更新 README 和对应专题。规划与验收条件集中维护在 [ROADMAP.md](ROADMAP.md)，交接流程变化更新本文件。把已实测的差异写入兼容性记录，阶段交付记入开发日志。
 2. 检查 `git status --short --branch`、`git diff --check` 和暂存区差异。文档变更检查相对链接、锚点、命令与预期退出码。按既有约定，本地验收后推送本仓 `main`。
-3. 以 `git rev-parse HEAD` 的完整 SHA 核对 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/workflows/minimal-consumer.yml) 的 push 运行。当前为六个模块 × Ubuntu、Windows、macOS 共 18 个作业。三个 `vscode` 作业均执行 P6–P9 验收。
-4. Ubuntu 的 `sarif` 另跑 Microsoft `sarif-tools==3.0.5`。Ubuntu 的 `vscode` 另跑 `dpkt==1.9.8` 对照和 VSIX 真实宿主。确认同一运行的四份产物非空且可用，分别是 `moon-fwcheck-vsix`、`moon-fwcheck-replay`、`moon-fwcheck-policy`、`moon-fwcheck-capture`。扩展目前通过 Actions 分发。
+3. 以 `git rev-parse HEAD` 的完整 SHA 核对 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/workflows/minimal-consumer.yml) 的 push 运行。主分支共 20 个作业，含六个模块 × Ubuntu、Windows、macOS 和两个 Ubuntu 评审作业。三个 `vscode` 作业均执行 P6–P9。Ubuntu 的 `sarif` 另跑 Microsoft `sarif-tools==3.0.5`，`vscode` 另跑 `dpkt==1.9.8` 对照和 VSIX 真实宿主。
+4. 核对 `review` 和 `reproduce` 在两台机器上生成相同记录，接收端成功离线复验。确认同次运行的 `moon-fwcheck-vsix`、`moon-fwcheck-replay`、`moon-fwcheck-policy`、`moon-fwcheck-capture` 均非空、未过期且有 SHA-256。检查接收作业成功下载四份产物并用其中的扩展[重新打开报告](scripts/check_artifacts.py)。扩展目前通过 Actions 分发。

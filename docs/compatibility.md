@@ -128,3 +128,17 @@ sarif copy -o merged.sarif compare.sarif single.sarif
 | 真实宿主 | 安装扩展 0.5.0 后，`.0` 两侧选中第 2 行 `:INPUT`，`.2` 选中旧版第 3 行 `-A` 和新版第 2 行 `:INPUT`。子包未保存编辑和选包被替换均阻止跳转。单独打开 P7 v1 仍可定位 `.0` |
 
 顶层 `moon-fwcheck-regressions/v1` 不改变 `moon-fwcheck-policy/v1` 或 `moon-fwcheck-replay/v1`。扩展复算集合、选包和所选路径。完整复验需执行 [P9 命令](../bridges/policy/README.md#首个反例和新增回归)，输入来源仍需独立确认。
+
+## P10 跨环境复验和产物下载
+
+本机 Windows 与 WSL Ubuntu 24.04 使用相同构建的 `moon 0.1.20261126+ccd306a`、`moonc 1.0.0-rc1+3c0520448` 和主仓 v0.3.0 CLI。WSL 使用独立的 SDK、用户目录和项目副本。以下是两套本地环境的对照。独立机器的复验由[两个 Ubuntu 作业](../.github/workflows/minimal-consumer.yml)完成。
+
+| 对照 | 实测结果 |
+| --- | --- |
+| 网络与缓存 | Windows 可访问 Git 远程、Mooncakes 索引、npm 注册表和主仓 CLI 附件。CLI 为 661025 字节，SHA-256 与[固定值](../scripts/fwcheck_cli.py)一致。WSL 未镜像 Windows 的 localhost 代理，使用本地准备的发布包和索引 |
+| 离线构建 | 仅复制模块下的 `.mooncakes/` 后，`moon build --frozen` 仍提示找不到模块。补齐四个包的注册表索引后通过。另用干净目录、四份索引与发布 ZIP、固定 CLI 运行 [P10 验收](../scripts/check_review.py)通过 |
+| 四地址证据 | 两个环境生成的 21 份输入和证据逐字节一致。`review.json` 仅 Node、Python 版本不同，Windows 为 26.13.0、3.12.6，WSL 为 24.14.0、3.12.3。完整记录的 SHA-256 因而不同，跨机核对须固定精确版本 |
+| 要求与来源 | 只把要求端口从 22 改到 23，既有违反仍为 1，新增回归从 1 变为 0。候选提交同时改变旧规则、要求和检查脚本时，仍按独立基线识别既有违反和新增回归 |
+| Actions 下载 | [P9 运行](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/51963992917)的状态和四份摘要可匿名读取。下载四份 ZIP 的匿名请求均返回 401。本机 Edge 登录后下载仍遇到 `ERR_BLOCKED_BY_CLIENT`。使用本地打包的 VSIX 在临时目录复核三份演示和四地址评审均通过 |
+
+接收作业从同一次运行下载原有四份产物，校验归档与 VSIX 摘要，并用内置 worker 打开报告。它验证的是 Actions 运行机的访问权限和报告兼容性。个人浏览器仍受本地设置和 GitHub 登录状态影响。详见[评审交接](review.md#连接性与自动验收)。
