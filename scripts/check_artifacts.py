@@ -10,6 +10,8 @@ import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
+from package_playgrounds import DEMOS, check_files, kit_files
+
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -119,8 +121,16 @@ def main():
     args = parser.parse_args()
     directory = args.directory.resolve(strict=True)
     with tempfile.TemporaryDirectory(prefix="fwcheck-artifacts-") as temp:
-        unpack(directory / "moon-fwcheck-vsix/moon-fwcheck.vsix", args.vsix_sha256, Path(temp))
-        command = ["node", "--input-type=module", "-", str(directory)]
+        kit = directory / "moon-fwcheck-vsix"
+        vsix = kit / "moon-fwcheck.vsix"
+        unpack(vsix, args.vsix_sha256, Path(temp))
+        expected = kit_files(vsix, {name: directory / ("moon-fwcheck-" + name) for name in DEMOS})
+        check_files(kit, expected)
+        for name, data in expected.items():
+            if (kit / name).read_bytes() != data:
+                raise ValueError(f"Playgrounds kit differs from standalone artifacts or checkout: {name}")
+        print("PASS Playgrounds kit, licenses, checksums and standalone demos", flush=True)
+        command = ["node", "--input-type=module", "-", str(kit)]
         if args.regressions:
             command.append(str(args.regressions.resolve(strict=True)))
         subprocess.run(command, input=CHECK.encode(), cwd=temp, check=True, timeout=180)

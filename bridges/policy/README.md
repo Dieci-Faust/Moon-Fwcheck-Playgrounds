@@ -23,7 +23,7 @@ python scripts/policy.py --offline --verify _build/policy
 
 **这两条命令都会返回 4。** 演示刻意保留第一个反例 `192.0.2.128`。首次生成在 `_build/policy/`，再次运行默认命令会核对已有样例。复验只读取报告包中的快照和要求，重新运行两侧范围验证与代表包回放，并逐字节核对报告。原有文件不会被覆盖。
 
-也可以从[同一次 GitHub Actions](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/workflows/minimal-consumer.yml) 下载并解压 `moon-fwcheck-policy` 与 `moon-fwcheck-vsix`。在 VS Code 桌面版[安装扩展](../vscode/README.md#安装和试用) 0.3.0 或更高版本，执行 `Moon-Fwcheck: Open Replay Report`，选择 **`policy.json`**。
+也可以[下载整包并安装扩展](../vscode/README.md#安装和试用)。点盾牌侧栏「打开回放报告」，选择 **`moon-fwcheck-policy/policy.json`**。
 
 1. 在「Moon-Fwcheck · 策略核对」展开第 1 项，查看旧版符合、新版违反的地址集合。
 2. 点「首次分歧」，两侧都应选中第 8 行的 `-A`。旧版匹配，新版跳过。

@@ -6,10 +6,10 @@
 
 ## 在 VS Code 中复核
 
-从 [GitHub Actions](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/workflows/minimal-consumer.yml) 选择同一次成功运行，分别下载并解压 `moon-fwcheck-vsix` 和 `moon-fwcheck-replay`。本地已经生成这两项时，可直接使用本地文件。
+从 [GitHub Actions](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/workflows/minimal-consumer.yml) 选择主分支最新一次成功运行，下载并完整解压 `moon-fwcheck-vsix`。0.6.1 起整包已含三套演示。本地已有扩展和报告时，可直接使用本地文件。
 
 1. 通过 VS Code 桌面版「扩展」视图右上角的 `…` →「从 VSIX 安装」安装 `moon-fwcheck.vsix`（0.2.0 起支持回放）。
-2. 在命令面板执行 `Moon-Fwcheck: Open Replay Report`，选择解压目录中的 `replay.json`。也可以在资源管理器中右键该文件执行命令。
+2. 点盾牌侧栏「打开回放报告」，选择 `moon-fwcheck-replay/replay.json`。也可以在资源管理器中右键该文件执行命令。
 3. 在「Moon-Fwcheck · 双版回放」展开第 4 条记录。点「首次分歧」会分别选中两版第 6 行的 `-A`，再点「停止位置」对照第 6 行和第 8 行。步骤按实际执行顺序排列，可以单独点击。
 
 | 包序号 | 样例查询 | [旧版](../bridges/mooncap/fixtures/before.v4) | [新版](../bridges/mooncap/fixtures/after.v4) | 分类 |
@@ -47,7 +47,7 @@ python scripts/replay.py --demo-capture
 python scripts/replay.py --offline --verify _build/capture
 ```
 
-也可下载同一次 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/workflows/minimal-consumer.yml) 的 `moon-fwcheck-capture` 和 `moon-fwcheck-vsix`。用扩展 **0.4.0** 或更高版本执行 `Moon-Fwcheck: Open Replay Report`，选择顶层 `capture.json`。预期 33 个裁决变化、17 个路径变化、16 个相同、0 个未裁决。
+也可直接使用[整包](../README.md#选一个演示)内的 `moon-fwcheck-capture`。点「打开回放报告」，选择该目录顶层的 `capture.json`。预期 33 个裁决变化、17 个路径变化、16 个相同、0 个未裁决。
 
 | 原记录号 | 查询 | 子目录 | SARIF 的 `packetIndex` | 首次分歧和停止位置 |
 | --- | --- | --- | ---: | --- |

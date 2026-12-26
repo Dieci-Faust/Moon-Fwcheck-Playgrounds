@@ -12,8 +12,8 @@
 
 只需要桌面版 VS Code 1.96 或更新版本。**不用打开终端，也不用安装 Python、Node.js 或 MoonBit。** 分析在本机完成。
 
-1. 登录 GitHub，打开 [Actions 主分支运行列表](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/workflows/minimal-consumer.yml?query=branch%3Amain)。点最新一条绿色成功记录的标题，向下滚动到 **Artifacts**，下载 **moon-fwcheck-vsix**。解压 ZIP，里面的 `moon-fwcheck.vsix` 就是安装包。扩展还未上架 Marketplace。
-2. 打开 VS Code，点左侧「扩展」→ 右上角「…」→「从 VSIX 安装」，选择解压出来的文件。如果出现「重新加载窗口」，点它。确认扩展版本至少为 **0.6.0**。
+1. 登录 GitHub，打开 [Actions 主分支运行列表](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/workflows/minimal-consumer.yml?query=branch%3Amain)。点最新一条绿色成功记录的标题，向下滚动到 **Artifacts**，只需下载 **moon-fwcheck-vsix**。完整解压 ZIP，里面有 `moon-fwcheck.vsix` 安装包、[先读我.txt](docs/quickstart.txt) 和三套演示。扩展还未上架 Marketplace。
+2. 打开 VS Code，点左侧「扩展」→ 右上角「…」→「从 VSIX 安装」，选择解压出来的文件。如果出现「重新加载窗口」，点它。已安装 0.6.0 的用户也可以这样升级到 **0.6.1**。
 3. 点左侧的 **Moon-Fwcheck 盾牌** →「打开示例」。第 4 行先放行，因此第 5 行的丢弃不会生效。悬停在其中一行可以同时看到两条规则，点侧栏行号即可来回定位。
 4. 在侧栏搜索 `192.0.2.10 443`。第 4 行写的是 `192.0.2.0/24`，也会被找到。点「试用数据」看三条查询的结果，第一条由第 4 行放行。想看原因再展开「执行路径」。
 
@@ -21,7 +21,7 @@
 
 ## 选一个演示
 
-| 你想核对什么 | 下载的演示包 | 打开的文件 | 先看这里 |
+| 你想核对什么 | 解压后的文件夹 | 打开的文件 | 先看这里 |
 | --- | --- | --- | --- |
 | [改动后哪些地址不再符合要求？](bridges/policy/) | `moon-fwcheck-policy` | `policy.json` | 第 1 项，管理网 SSH 的首个反例 `192.0.2.128` |
 | [IPv4 和 IPv6 混在一起，记录顺序还对吗？](docs/replay.md#p8-双栈演示) | `moon-fwcheck-capture` | `capture.json` | 第 2 和第 66 条，分别查看 IPv6 UDP 和 IPv4 TCP |
@@ -29,8 +29,8 @@
 
 ### 直接用 VS Code 查看
 
-1. 从下载扩展的**同一次成功运行**中选择上表一个演示包，完整解压。
-2. 在盾牌侧栏点「打开回放报告」，选择演示包**顶层**的对应文件。展开记录，依次点击「首次分歧」和「停止位置」，对照两侧源码。
+1. 打开解压后的 `moon-fwcheck-vsix` 文件夹，任选上表一套演示。若只想更新演示，也可从同一次成功运行单独下载同名 ZIP 并完整解压。
+2. 在盾牌侧栏点「打开回放报告」，选择该演示文件夹**顶层**的对应文件。展开记录，依次点击「首次分歧」和「停止位置」，对照两侧源码。
 
 只查看下载的演示无需安装编译工具。也可以[自行构建 VSIX](bridges/vscode/README.md#在仓库根目录构建)。
 
@@ -38,7 +38,7 @@
 
 安装 [MoonBit](https://www.moonbitlang.com/download/)、Python 3.10+ 和 Node.js 24.5+。在本仓根目录执行，无需克隆主仓。首次运行要能访问 Mooncakes 和 [v0.3.0 CLI 发布附件](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0)。先用 `moon -C bridges/mooncap update` 刷新索引，再任选一组命令。每组第二条都使用本地依赖和缓存的 CLI。
 
-**回放新增回归**　两版都违反同一条 SSH 要求，改动又影响了谁？运行[四地址演示](bridges/policy/README.md#首个反例和新增回归)，用扩展 0.6.0 打开 `_build/regressions/regressions.json`，展开第 1 项。
+**回放新增回归**　两版都违反同一条 SSH 要求，改动又影响了谁？运行[四地址演示](bridges/policy/README.md#首个反例和新增回归)，用扩展打开 `_build/regressions/regressions.json`，展开第 1 项。
 
 ```sh
 python scripts/regressions.py
@@ -126,8 +126,14 @@ python scripts/review.py --baseline bridges/policy/fixtures --candidate bridges/
 
 ## 后续工作与反馈
 
-- [下一步计划 · P12](ROADMAP.md#p12-在-vs-code-直接比较两版规则) 让使用者在 VS Code 直接选择两份规则和查询文件，查看裁决变化和两侧停止位置。当前 0.6.0 可追踪单份规则，双版比较请先[生成或下载回放报告](docs/replay.md)。
+- [下一步计划 · P12](ROADMAP.md#p12-在-vs-code-直接比较两版规则) 让使用者在 VS Code 直接选择两份规则和查询文件，查看裁决变化和两侧停止位置。当前扩展可追踪单份规则，双版比较请先[生成或下载回放报告](docs/replay.md)。
 - [体验维护 #2](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/issues/2) 收集安装扩展、选择基线和离线复验时遇到的问题。反馈请附脱敏步骤、工具版本和预期结果。
 - [P11 公共拓展包 #1](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/issues/1) 等待第二个独立维护的调用方，届时再评估提取 MoonBit 公共包的收益。
 
-[主仓发布说明](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0) · [Mooncakes 接口](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck) · [在线工作台](https://dieci-faust.github.io/Moon-Fwcheck/) · [本仓许可证](LICENSE)
+[主仓发布说明](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0) · [Mooncakes 接口](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck) · [在线工作台](https://dieci-faust.github.io/Moon-Fwcheck/)
+
+## 许可证
+
+Playgrounds 和 VS Code 扩展采用 [MIT 许可证](LICENSE)。上游组件及另附许可的样例和规范文件保留各自的许可证。
+
+> 如果哪天我们碰面，你觉得这个项目帮上了忙，可以请我喝杯奶茶。

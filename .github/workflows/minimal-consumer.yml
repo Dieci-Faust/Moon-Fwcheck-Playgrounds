@@ -73,12 +73,15 @@ jobs:
         id: package_hash
         if: matrix.experiment == 'vscode' && runner.os == 'Linux'
         run: echo "sha=$(sha256sum vscode-extension/_build/moon-fwcheck.vsix | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
-      - name: Save the tested VSIX
+      - name: Bundle the tested VSIX, quick start and three public demos
+        if: matrix.experiment == 'vscode' && runner.os == 'Linux'
+        run: python scripts/package_playgrounds.py --directory _build/moon-fwcheck-vsix
+      - name: Save the Playgrounds kit
         if: matrix.experiment == 'vscode' && runner.os == 'Linux'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: moon-fwcheck-vsix
-          path: vscode-extension/_build/moon-fwcheck.vsix
+          path: _build/moon-fwcheck-vsix/
           if-no-files-found: error
       - name: Save the synthetic replay demo
         if: matrix.experiment == 'vscode' && runner.os == 'Linux'

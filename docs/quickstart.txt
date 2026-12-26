@@ -1,0 +1,27 @@
+Moon-Fwcheck Playgrounds · 先试一次规则检查
+
+先把整个 ZIP 解压到一个文件夹。只需要桌面版 VS Code 1.96 或更新版本。
+扩展在本机分析，不发送数据包，也不修改防火墙。
+
+1. 在 VS Code 左侧点「扩展」→ 右上角「…」→「从 VSIX 安装」。
+   选择同目录的 moon-fwcheck.vsix。若提示重新加载窗口，点它。
+2. 点左侧 Moon-Fwcheck 盾牌 →「打开示例」。第 4 行已经放行了整个网段，
+   所以第 5 行的丢弃规则不会生效。点击侧栏的两个行号来回对照。
+3. 搜索 192.0.2.10 443，看看哪些规则提到了这个地址和端口。
+   点「试用数据」查看三条查询的实际结果。第一条由第 4 行放行。
+
+再试一次双版回放
+
+在盾牌侧栏点「打开回放报告」，任选下面一个文件。请保留同目录的配套文件。
+
+  moon-fwcheck-replay/replay.json
+    展开第 4 个包，点「停止位置」。两版都放行，依据从第 6 行变为第 8 行。
+  moon-fwcheck-policy/policy.json
+    展开第 1 项。新版缩小了 SSH 放行范围，192.0.2.128/25 失去访问权限。
+  moon-fwcheck-capture/capture.json
+    66 条合成记录中，第 2 条从放行变为丢弃，第 66 条放行依据改变。
+
+Playgrounds 与扩展采用 MIT 许可证。各演示有独立的 LICENSE。
+使用说明见 https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds
+
+> 如果哪天我们碰面，你觉得这个项目帮上了忙，可以请我喝杯奶茶。

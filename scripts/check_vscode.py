@@ -5,6 +5,7 @@ import json
 import os
 import shutil
 import subprocess
+import xml.etree.ElementTree as ET
 import zipfile
 
 from fwcheck_cli import verified_cli
@@ -74,10 +75,17 @@ def check_extension(module, demo, path):
     vsix = extension / "_build/moon-fwcheck.vsix"
     with zipfile.ZipFile(vsix) as archive:
         files = {"[Content_Types].xml", "extension.vsixmanifest", "extension/package.json",
-                 "extension/readme.md"}
+                 "extension/readme.md", "extension/LICENSE.txt"}
+        license_text = (extension.parent / "LICENSE").read_text(encoding="utf-8")
+        manifest = ET.fromstring(archive.read("extension.vsixmanifest"))
+        if (json.loads(archive.read("extension/package.json")).get("license") != "MIT"
+                or not license_text.startswith("MIT License\n")
+                or archive.read("extension/LICENSE.txt") != license_text.encode()
+                or manifest.findtext("{*}Metadata/{*}License") != "extension/LICENSE.txt"):
+            raise SystemExit("VSIX must reference and include the repository's MIT license")
         for name in ("engine.mjs", "worker.mjs", "extension.js", "bundle.js", "replay.js",
                      "inspector.js", "panel.js", "shield.svg", "https.v4",
-                     "policy.mjs", "policy-review.mjs", "LICENSE.txt", "NOTICE.txt"):
+                     "policy.mjs", "policy-review.mjs", "NOTICE.txt"):
             files.add("extension/dist/" + name)
             if archive.read("extension/dist/" + name) != (extension / "dist" / name).read_bytes():
                 raise SystemExit(f"VSIX did not include the tested {name}")

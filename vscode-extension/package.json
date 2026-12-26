@@ -3,8 +3,8 @@
   "displayName": "Moon-Fwcheck",
   "description": "离线检查 iptables-save 规则。按地址、端口搜索，对照冲突规则，批量追踪 JSON 中的查询。",
   "publisher": "dieci-faust",
-  "version": "0.6.0",
-  "license": "SEE LICENSE IN dist/LICENSE.txt",
+  "version": "0.6.1",
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds.git",
@@ -14,7 +14,7 @@
   "categories": ["Linters"],
   "main": "./dist/extension.js",
   "activationEvents": ["onLanguage:moon-fwcheck-v4", "onLanguage:moon-fwcheck-v6"],
-  "files": ["dist/extension.js", "dist/inspector.js", "dist/panel.js", "dist/shield.svg", "dist/https.v4", "dist/bundle.js", "dist/replay.js", "dist/worker.mjs", "dist/engine.mjs", "dist/policy.mjs", "dist/policy-review.mjs", "dist/LICENSE.txt", "dist/NOTICE.txt"],
+  "files": ["dist/extension.js", "dist/inspector.js", "dist/panel.js", "dist/shield.svg", "dist/https.v4", "dist/bundle.js", "dist/replay.js", "dist/worker.mjs", "dist/engine.mjs", "dist/policy.mjs", "dist/policy-review.mjs", "LICENSE.txt", "dist/NOTICE.txt"],
   "capabilities": {
     "untrustedWorkspaces": { "supported": true },
     "virtualWorkspaces": { "supported": false }

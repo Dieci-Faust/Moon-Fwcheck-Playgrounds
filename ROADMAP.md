@@ -4,7 +4,7 @@
 
 **下一步，在 VS Code 里选两份规则，直接看哪些查询的裁决变了、为什么变、这次比较覆盖了什么。**
 
-主仓负责规则语义，Playgrounds 用已发布的 MoonBit 社区包把规则检查、变更评审和证据复验串起来。P0–P10 已实现。[扩展 0.6.0](vscode-extension/README.md) 已支持在当前文件中搜索、对照关联规则和批量追踪 JSON，也能打开预先生成的双版报告。[三平台验收](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/51976805240)已通过。下面的 P12、P13 均未交付。
+主仓负责规则语义，Playgrounds 用已发布的 MoonBit 社区包把规则检查、变更评审和证据复验串起来。P0–P10 已实现。[扩展 0.6.0](vscode-extension/README.md) 已支持在当前文件中搜索、对照关联规则和批量追踪 JSON，也能打开预先生成的双版报告。[三平台验收](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/51976805240)已通过。0.6.1 将扩展和三套演示合为[首个试用包](README.md#第一次用先装-vs-code-扩展)。下面的 P12、P13 均未交付。
 
 ## 接下来做什么
 

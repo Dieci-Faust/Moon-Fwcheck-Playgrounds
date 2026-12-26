@@ -6,6 +6,8 @@
 
 点左侧活动栏的 **Moon-Fwcheck 盾牌**，再点「打开示例」。也可以从 `.v4`、`.v6` 编辑器右上角的盾牌或底部的 **Moon-Fwcheck** 状态进入。检查状态会显示正在检查、提示数、未发现问题或失败原因。文件有改动时会自动重查。
 
+0.6.1 起，[Playgrounds 整包](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds#选一个演示)附带三套演示。点「打开回放报告」，在 `moon-fwcheck-replay`、`moon-fwcheck-policy` 或 `moon-fwcheck-capture` 文件夹中选择下文对应的清单即可。
+
 | 想看什么 | 直接点这里 |
 | --- | --- |
 | 为什么第 5 行的 DROP 没有生效 | 悬停在第 4 或第 5 行。第 4 行先放行了整个 `192.0.2.0/24` 的 TCP 443，包含第 5 行的 `192.0.2.10`。侧栏「问题」里的两条规则都能点击定位 |
@@ -64,7 +66,7 @@
 
 旧版允许整个 `192.0.2.0/24` 的示例 SSH 查询。新版把来源缩小到 `192.0.2.0/25`。原有四个测试包的结论都没变，但后半个网段的 SSH 查询被默认丢弃。用[策略报告](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/tree/main/bridges/policy)可以找到受影响的地址，并沿一条反例定位规则。
 
-1. 从 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/workflows/minimal-consumer.yml) 下载并解压 `moon-fwcheck-policy`。执行 `Moon-Fwcheck: Open Replay Report`，选择 `policy.json`。也可以在资源管理器中右键打开该清单。
+1. 点「打开回放报告」，选择 `moon-fwcheck-policy/policy.json`。也可以在资源管理器中右键打开该清单。
 2. 在「Moon-Fwcheck · 策略核对」里展开第一项。旧版符合、新版违反的来源是 `192.0.2.128/25`。旧版结果未知的地址不计入这项变化。每项要求分别列出两版的违反和未知网段。悬停可查看完整列表。
 3. 查看代表包 `192.0.2.128`。点击「首次分歧」会同时选中两版的第 8 行。点击「停止位置」会选中旧版第 8 行的放行规则和新版第 3 行的 `:INPUT` 默认丢弃策略。
 
@@ -74,7 +76,7 @@
 
 ## 对照修改前后的规则
 
-在 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/workflows/minimal-consumer.yml) 下载并解压 `moon-fwcheck-replay`，或按[回放指南](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/blob/main/docs/replay.md)生成自己的报告包。
+使用整包中的 `moon-fwcheck-replay`，或按[回放指南](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/blob/main/docs/replay.md)生成自己的报告包。
 
 1. 执行 `Moon-Fwcheck: Open Replay Report`，选择包内的 `replay.json`。也可以在资源管理器右键点击这个文件。
 2. 在「Moon-Fwcheck · 双版回放」中展开第 4 个包。两版都放行了 SSH。点击「首次分歧」，左右两栏会分别选中旧版和新版的第 6 行。
@@ -109,3 +111,9 @@
 - 策略核对接受 `moon-fwcheck-policy/v1` 和 `moon-fwcheck-regressions/v1` 报告包，包含 1 至 16 项 IPv4/TCP 来源范围要求，每项指定一个目的地址及固定端口。报告和规则可能包含地址、接口及链名，分享前请脱敏。
 - 主仓入口限制为 256 KiB、2,000 行、每行 10,238 个 UTF-8 字节。支持 LF 与 CRLF。点击失败状态查看原因，点「检查」重试。解析错误可能导致分析不完整，留意 `FW008`。
 - [构建与验收](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/tree/main/bridges/vscode) · [主仓与支持范围](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/v0.3.0)
+
+## 许可证
+
+扩展采用 [MIT 许可证](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/blob/main/LICENSE)。安装包中的 `LICENSE.txt` 为许可全文，`dist/NOTICE.txt` 收录上游组件的许可和声明。
+
+> 如果哪天我们碰面，你觉得这个项目帮上了忙，可以请我喝杯奶茶。

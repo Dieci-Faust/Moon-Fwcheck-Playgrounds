@@ -10,7 +10,7 @@
 
 安装包内含分析器，运行时无需额外工具。安装包仅用于实验，未发布到 Marketplace。
 
-扩展 0.2.0 起可以[打开双版回放](../../docs/replay.md)。下载同一次运行的 `moon-fwcheck-replay` 并解压，在 `Moon-Fwcheck: Open Replay Report` 中选择 `replay.json`，可以按数据包查看两版规则的首次分歧和停止位置。0.3.0 起也可以下载 `moon-fwcheck-policy`，选择 `policy.json` 核对[范围要求与反例](../policy/)。0.4.0 起支持 `moon-fwcheck-capture`，打开 `capture.json` 按[原始记录号](../../docs/replay.md#p8-双栈演示)查看 IPv4、IPv6 与 TCP、UDP 混合回放。
+0.6.1 起，`moon-fwcheck-vsix` 整包附带[三套演示](../../README.md#选一个演示)。点盾牌侧栏「打开回放报告」，选择 `moon-fwcheck-replay/replay.json` 对照两版规则的首次分歧和停止位置，选择 `moon-fwcheck-policy/policy.json` 核对[范围要求与反例](../policy/)，或选择 `moon-fwcheck-capture/capture.json` 按[原始记录号](../../docs/replay.md#p8-双栈演示)查看 IPv4、IPv6 与 TCP、UDP 混合回放。
 
 扩展 0.5.0 起支持[新增回归回放](../policy/README.md#首个反例和新增回归)。本地执行 `python scripts/regressions.py` 后打开 `_build/regressions/regressions.json`，可分别定位原来就被丢弃的 `.0` 和因本次改动被丢弃的 `.2`。同目录的 `policy.json` 保留原有读取方式。
 
@@ -38,6 +38,8 @@ python scripts/check_capture.py
 python scripts/check_regressions.py
 npm --prefix vscode-extension run test:host
 ```
+
+上述检查通过后，在仓库根目录运行 `python scripts/package_playgrounds.py`。生成的 `_build/Moon-Fwcheck-Playgrounds-0.6.1.zip` 内含安装包、[上手说明](../../docs/quickstart.txt)、许可证、三套合成演示及 `SHA256SUMS`。打包时只收录指定文件，保留已有同名 ZIP。新增回归和完整评审目录留在本地。
 
 Linux 无桌面环境时在 npm 命令前加 `xvfb-run -a`。默认下载固定版 VS Code 1.151.1，也可将 `VSCODE_EXECUTABLE_PATH` 设为已有的 VS Code 可执行文件（Windows 为 `Code.exe`）。[测试程序](../../vscode-extension/test/run.cjs)用全新临时配置和扩展目录安装 VSIX，检查加载位置，再在[实际编辑器](../../vscode-extension/test/host.cjs)核对诊断、双栏选区、跨批第 2 与第 66 条、两类策略证据和过期报告拒绝行为。不会安装到个人配置。
 

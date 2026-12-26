@@ -18,7 +18,7 @@ fs.copyFileSync("../scripts/policy-review.mjs", "dist/policy-review.mjs");
 fs.copyFileSync("src/worker.mjs", "dist/worker.mjs");
 fs.copyFileSync("src/shield.svg", "dist/shield.svg");
 fs.copyFileSync(bridge + "/fixtures/https.v4", "dist/https.v4");
-fs.writeFileSync("dist/LICENSE.txt", read("../LICENSE"));
+fs.writeFileSync("LICENSE.txt", read("../LICENSE"));
 fs.writeFileSync("dist/NOTICE.txt", [
   "Moon-Fwcheck 0.3.0 (Apache-2.0) https://github.com/Dieci-Faust/Moon-Fwcheck",
   read(path.join(fw, "LICENSE")),
