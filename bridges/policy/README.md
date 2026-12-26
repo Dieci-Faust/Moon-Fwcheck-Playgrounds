@@ -62,6 +62,8 @@ python scripts/policy.py --offline --verify _build/review
 
 退出码依据新版全部要求。即便旧版也违反同一要求，仍返回 4。复验成功表示证据可重复生成，策略结论保持原样。旧版未知、新版违反时可以确认新版有问题，但不能断定由本次修改引入。
 
+上表描述策略脚本的常规结果。[CLI 摘要检查](../../scripts/fwcheck_cli.py)失败时工具会提前退出 `1`，此时没有可用的策略结论。
+
 ## 报告如何复核
 
 | 文件 | 来源与用途 |
@@ -77,6 +79,47 @@ python scripts/policy.py --offline --verify _build/review
 扩展复算地址集合和每项代表包的双侧完整路径，用原文转换 UTF-16 坐标。旧版区域的起点可能与新版代表包不同，[路径核对](../../scripts/policy-review.mjs)仅允许这一处源地址差异。未保存的证据或文件摘要变化会阻止跳转。**完整范围复验需运行 `policy.py --verify`**。摘要不能证明发布者身份或要求本身正确。报告含地址和策略，分享前请检查敏感内容。
 
 两版规则分别受 [P6 的编辑器限制](../../docs/replay.md#使用自己的输入)约束。每个验证报告最多 16 MiB，地址集合与代表包汇总最多 1 MiB。每项最多 256 个已追踪区域。超出分区或步数预算导致部分区域缺少路径时，整批拒绝生成回放包，需拆分要求或缩小范围。模型只证明指定条件下的规则裁决，不能证明实际服务可达。
+
+## 首个反例和新增回归
+
+即使一项要求在两版中都显示 `VIOLATED`，受影响的地址也可能变多。下面用四个合成地址复现这个情况。在仓库根目录的 `_build/` 下准备三个 UTF-8 文件，保留示例中的行序。
+
+**`_build/old.v4`** 只允许后两个地址访问 TCP 22。
+
+```text
+*filter
+:INPUT DROP [0:0]
+-A INPUT -s 192.0.2.2/31 -p tcp --dport 22 -j ACCEPT
+COMMIT
+```
+
+**`_build/new.v4`** 删掉这条允许规则。
+
+```text
+*filter
+:INPUT DROP [0:0]
+COMMIT
+```
+
+**`_build/req.json`** 要求整个源地址范围都能通过。
+
+```json
+[{"src":"192.0.2.0/30","dst":"198.51.100.20","proto":"tcp","sport":42000,"dport":22,"expect":"ACCEPT"}]
+```
+
+首次运行时输出目录 `_build/four-addresses` 应不存在。生成和复验都应返回 `4`。
+
+```sh
+python scripts/policy.py --before _build/old.v4 --after _build/new.v4 --requirements _build/req.json --out _build/four-addresses
+python scripts/policy.py --offline --verify _build/four-addresses
+```
+
+| 源地址 | 旧版 | 新版 | 对这条要求的含义 |
+| --- | --- | --- | --- |
+| `192.0.2.0`、`.1` | 第 2 行默认 DROP | 第 2 行默认 DROP | 两版都违反 |
+| `192.0.2.2`、`.3` | 第 3 行 ACCEPT | 第 2 行默认 DROP | 这次新增的违反 |
+
+查看输出目录的 `projection.json`。当前 `packets[0].src` 是 `192.0.2.0`，它能证明新版违反要求。要知道哪些地址刚失去访问权限，请看 `checks[0].regressed`，其值为 `["192.0.2.2/31"]`。直接从这个集合选出 `.2` 并单独回放是 [P9 提案](../../ROADMAP.md#p9-回放新增回归)。
 
 ## 开发验收
 
