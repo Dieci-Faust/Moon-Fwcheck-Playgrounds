@@ -2,6 +2,10 @@
 
 2026-12-26 · 基线为 [`Dieci-Faust/moon_fwcheck@0.3.0`](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0)。P1 的[模块清单](../bridges/minimal-consumer/moon.mod)只有这一项依赖。下面列出的其他包用于独立试验。
 
+## Moon-Netpol 联合示例初筛
+
+2026-12-27 · 在 Windows 用固定的 M10 脚本运行 `python scripts/test_screen_holdout.py --fwcheck ../Moon-Fwcheck`，18 项通过。另从 [Moon-Netpol `5c3ea66`](https://github.com/Dieci-Faust/Moon-Netpol/tree/5c3ea66a9b2b76036e780f4f5cb64b3497c07e6d/examples/playgrounds) 复核 6 份实际输入，分别改名后均按 `seenContent` 排除。已见记录仅用于[避免评测样本重复](holdout.md)，未测量集群可达性。
+
 ## Mooncakes 下游导入
 
 2026-12-27 · 本地 `moon check` 可以使用 `dev_build` 生成的示例，`moon publish --dry-run` 解压检查时发现 P1 和 P5 分别缺少 `sample_rules` 和 `example`。两个程序改用模块内的文本常量，并在[模块验收](../scripts/check_consumer.py)中与规则文件逐行核对，保留缩进、制表符和末尾换行。旧检出的两个生成文件不再参与编译。

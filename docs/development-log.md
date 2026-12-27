@@ -1,5 +1,10 @@
 # 开发日志
 
+## 2026-12-27 · 补齐 Moon-Netpol 联合示例的已见规则
+
+- [初筛](holdout.md#维护排除记录)登记 `moon-netpol` 家族和 6 份内联规则。按固定提交逐字节核对，1 份与本仓策略样例重复。现有 12 个家族、35 个不同摘要。
+- [回归测试](../scripts/test_screen_holdout.py)核对同源变体、改名副本、先出现的同组变体和无关对照。9 项合成元数据在修复前只排除 1 项，修复后排除 8 项，独立对照仍待复核。没有引入跨仓构建依赖。
+
 ## 2026-12-27 · 发布 v0.9.0 和三个 Mooncakes 模块
 
 - [附注标签 `v0.9.0`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.9.0)指向[提交 `7200d2b`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/commit/7200d2b92b3b1226608f5d58fc05ab33ace003b9)。[三平台验收](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52069795186)全部 20 个作业通过，包括在第二台机器上重建评审、离线复验并打开下载的报告。

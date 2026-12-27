@@ -23,6 +23,18 @@ CASES = Path("minimal-consumer/cases/fixtures")
 # its old family, including on removal or rename. Keep all prior entries.
 # Review changed paths and re-pin both hashes after extending the exclusions.
 HISTORY: dict[str, set[str]] = {
+    # Moon-Netpol 5c3ea66, examples/playgrounds. Keep the six original
+    # parser inputs, including the default DROP also used in playgrounds-policy.
+    "moon-netpol": {
+        # main.mbt: multiline rule literal without trailing LF
+        "e9dee1b8b1540efea2d26168a1a0aea35748ebc369f43aa087288d70fcfa1373",
+        # main_wbtest.mbt: fragment, missing COMMIT, FORWARD, REJECT, preview
+        "ace8f5dfe6855636bef8775df134687459678d5cbf62cff7bb7f2b99c3399338",
+        "295d9f9b1823f6add59d516bbe43257e6e18c8b365fcf7f22f6a024cbe3de1f4",
+        "c908728a59af53ec624e175a160e0b750030f5268632ecdcbf0fda6ce09ba6a7",
+        "5b755cccadfc20e86e5044df8c4c2495f2a15237c5d88bf47e7f0fa746b758d8",
+        "b90239d6f3b85e9b70c0c1719403c4fee6bf9e16f26c1a8f0b646f8f73080bb2",
+    },
     # P2 (2d38942) only builds its policies in memory. Keep these LF hashes
     # even if the generator later changes or moves to checked-in fixtures.
     "playgrounds-ipset": {
@@ -41,7 +53,7 @@ HISTORY: dict[str, set[str]] = {
 }
 FILES_SHA256 = "9950c91979fc9ea4b04062aa9c8846a45d6711502058d36646b97dda48ff3a83"
 IPSET_SOURCES_SHA256 = "4cfae05488dfc365c6462af80a95813cec4576da3a497cd37e64d71943fa4e25"
-INVENTORY_SHA256 = "faabd3ce5439146887199987794be0d9c928281a229fbe761b189feaaec515cc"
+INVENTORY_SHA256 = "782d6d002d44b04ce97352dcbb12c6e1c29310bb5460d9130f9d99f12c9c1a99"
 
 
 class ScreenError(Exception):

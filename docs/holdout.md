@@ -42,10 +42,11 @@ python scripts/screen_holdout.py --fwcheck ../Moon-Fwcheck ../candidates.json
 
 ## 维护排除记录
 
-本仓共排除 **11 个家族、30 个不同的 LF 摘要**。五个公开项目按 [catalog.json](../bridges/minimal-consumer/cases/catalog.json) 的顶层名称归组，六个模块各用 `playgrounds-模块名` 归组。
+本仓共排除 **12 个家族、35 个不同的 LF 摘要**。五个公开项目按 [catalog.json](../bridges/minimal-consumer/cases/catalog.json) 的顶层名称归组，六个模块各用 `playgrounds-模块名` 归组。另用 `moon-netpol` 登记联合示例。
 
 - `bridges/` 下 26 条公开规则路径对应 22 个不同的摘要，含[放行变化的两版规则](../bridges/policy/fixtures/access/)。
 - [IPSet 示例](../bridges/ipset/example/report.mbt)和[接口条件测试](../bridges/ipset/example/report_wbtest.mbt)在内存生成规则，没有独立的规则文件。另登记双栈归并前后 4 份、跨过丢弃规则的反例 2 份和接口条件测试 2 份。申报为 `playgrounds-ipset` 的变体和这些规则的改名副本都排除。其他内联和生成样例仍需人工复核。
+- [Moon-Netpol 联合示例 `5c3ea66`](https://github.com/Dieci-Faust/Moon-Netpol/tree/5c3ea66a9b2b76036e780f4f5cb64b3497c07e6d/examples/playgrounds)使用了 6 份内联 iptables 输入。主示例的多行字符串末尾没有换行，测试中的 5 份均保留末尾换行，包括规则片段和缺少 COMMIT 的反例。默认 DROP 与[已有规则](../bridges/policy/fixtures/access/before.v4)相同，因此新增 5 个不同摘要。后续增加或更改规则时，将实际输入的 LF 摘要追加到 `HISTORY["moon-netpol"]`，同步更新测试中的 `netpol_policies()`，保留原记录。初筛无需检出 Moon-Netpol。
 
 报告的 `screenCommit` 固定 M10 工具来源，`baseCommit` 对应主仓清单起点，`inventorySha256` 绑定所用的 M10 文件和本仓家族及摘要集合。
 

@@ -209,7 +209,7 @@ python scripts/review.py --baseline bridges/policy/fixtures --candidate bridges/
 
 ## 后续工作与反馈
 
-- [独立评测初筛](docs/holdout.md)合并主仓 M10 和本仓公开样例的排除范围。公开案例的查询和预期由本仓编写，只作回归测试。外部候选需另行复核与封存。
+- [独立评测初筛](docs/holdout.md)合并主仓 M10、本仓公开样例和 [Moon-Netpol 联合示例](https://github.com/Dieci-Faust/Moon-Netpol/tree/5c3ea66a9b2b76036e780f4f5cb64b3497c07e6d/examples/playgrounds)的已见规则。公开案例的查询和预期由本仓编写，只作回归测试。外部候选需另行复核与封存。
 - [体验维护 #2](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/issues/2) 关注首次试用。欢迎记录安装、定位、[切换评审基线](#评审候选规则)和离线复验时第一次卡住的步骤、耗时和需要的提示。请只分享脱敏记录，勿上传真实规则、抓包、完整报告或本机路径。
 - [P11 公共拓展包 #1](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/issues/1) 等待第二个独立维护的调用方，届时再评估提取 MoonBit 公共包的收益。
 

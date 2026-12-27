@@ -16,7 +16,7 @@
 **独立外评和内核对照 50%，判断逻辑和误判修复 30%，业务说明和放行变化 15%，性能及其他 5%。** [v0.9.0 发布提交 `7200d2b`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52069795186)的 20 个作业全部通过。36 项查询中 32 项确定、4 项未裁决。查看[判定依据与限制](README.md#怎样复核判定依据)。几个后端共用同一核心，结果一致不能证明独立正确性。
 
 1. **推进[外部留出集](docs/holdout.md)。** 优先寻找给出入口、报文条件和逐包裁决的独立参考。只有规则生成或恢复断言的材料可用于输入兼容性检查。候选、筛选结果和参考计划留在两个仓库外。待复核不代表已入选。[内核对照](docs/kernel/)的 28 项原查询与 5 项额外对照均属已见回归。只在获授权的隔离环境重采，日常运行离线复核。
-2. **维护[公开案例](bridges/minimal-consumer/cases/)。** 优先选能区分两种解释的对照，先写预期、停止行和依据，再复算结果。同步核对上游出处、许可、改编说明、配对文件、清单和[已见排除记录](docs/holdout.md)。开发中看过的变体随原家族排除。
+2. **维护[公开案例](bridges/minimal-consumer/cases/)。** 优先选能区分两种解释的对照，先写预期、停止行和依据，再复算结果。同步核对上游出处、许可、改编说明、配对文件、清单和[已见排除记录](docs/holdout.md)。开发中看过的变体随原家族排除。Moon-Netpol 联合示例的内联规则归入 `moon-netpol`，按照[排除记录维护说明](docs/holdout.md#维护排除记录)复核实际传入引擎的字节及末尾换行。
 3. **跟进[体验维护 #2](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/issues/2)。** 记录两位独立使用者从下载、定位到[对照基线](README.md#评审候选规则)和离线复验的经历。分开记录 Actions 下载、本地生成、索引或工具版本问题。开发者操作和自动化不计入试用人数。
 4. **维护 [P14 放行变化](ROADMAP.md#p14-按网段解释放行变化)。** 先看 [P12 的放行判定](bridges/vscode/engine/preview.mbt)和[范围报告中的实际裁决](bridges/policy/engine/evidence.mbt)。用 `DROP → REJECT` 对照 `DROP` 与 `NO_ACCEPT`，检查能否区分要求回归和放行变化。核对[集合运算](bridges/policy/engine/access.mbt)和两侧规则快照，推定默认放行不能计入确认变化。[P11](ROADMAP.md#p11-是否提取公共包)等第二个独立维护的调用方实际复用后再评估。
 

@@ -52,12 +52,25 @@ def ipset_policies():
     yield policy("-A INPUT -j DROP")
 
 
+def netpol_policies():
+    """Moon-Netpol 5c3ea66, examples/playgrounds. The main literal has no final LF."""
+    yield (b"*filter\n:INPUT DROP [0:0]\n"
+           b"-A INPUT -d 198.51.100.20/32 -p tcp --dport 443 -j ACCEPT\n"
+           b"-A INPUT -d 192.0.2.11/32 -p tcp --dport 443 -i demo0 -j ACCEPT\nCOMMIT")
+    # main_wbtest.mbt also exercises a fragment and a missing COMMIT.
+    yield b"-A INPUT -p tcp --dport 80 -j DROP\n"
+    yield b"*filter\n:INPUT DROP [0:0]\n"
+    yield b"*filter\n:FORWARD DROP [0:0]\n-A FORWARD -i demo0 -o demo1 -j ACCEPT\nCOMMIT\n"
+    yield b"*filter\n:INPUT ACCEPT [0:0]\n-A INPUT -p tcp --dport 80 -j REJECT\nCOMMIT\n"
+    yield b"*filter\n:INPUT DROP [0:0]\nCOMMIT\n"
+
+
 class InventoryTests(unittest.TestCase):
     def test_public_inventory_and_catalog(self):
         families, digests = holdout.inventory(BRIDGES)
         files = holdout.public_files(BRIDGES)
         self.assertEqual((len(files), len(set(files.values()))), (26, 22))
-        self.assertEqual((len(families), len(digests)), (11, 30))
+        self.assertEqual((len(families), len(digests)), (12, 35))
         self.assertTrue(PUBLIC <= families)
         catalog = json.loads((BRIDGES / holdout.CASES.parent / "catalog.json").read_bytes())
         self.assertEqual(set(catalog), PUBLIC)
@@ -67,6 +80,14 @@ class InventoryTests(unittest.TestCase):
                 rule = BRIDGES / holdout.CASES / family / name
                 self.assertEqual(holdout.sha256(holdout.normalized(rule)), info["rulesSha256LF"])
                 self.assertIn(info["rulesSha256LF"], digests)
+
+    def test_netpol_inputs_are_permanently_excluded(self):
+        families, digests = holdout.inventory(BRIDGES)
+        expected = {holdout.sha256(data) for data in netpol_policies()}
+        self.assertEqual(len(expected), 6)
+        self.assertIn("moon-netpol", families)
+        self.assertTrue(expected <= holdout.HISTORY["moon-netpol"])
+        self.assertTrue(expected <= digests)
 
     def test_generated_policies_and_source_drift(self):
         families, digests = holdout.inventory(BRIDGES)
@@ -233,6 +254,21 @@ class IntegrationTests(unittest.TestCase):
         self.assertEqual(groups[1]["ids"], ["related", "copy-0"])
         self.assertEqual([g["reason"] for g in groups],
                          ["seenFamily", "seenContent", "needsReview"] + ["seenContent"] * 9)
+
+    def test_netpol_family_aliases_and_unrelated_control(self):
+        rows = [candidate("edit", "moon-netpol", "a" * 64),
+                candidate("related", "alias-0", "b" * 64),
+                candidate("other", "independent-netpol", "c" * 64)]
+        rows.extend(candidate(f"copy-{i}", f"alias-{i}", holdout.sha256(data))
+                    for i, data in enumerate(netpol_policies()))
+        self.metadata.write_text(json.dumps(rows), encoding="utf-8")
+        report = holdout.screen(FWCHECK, self.metadata)
+        self.assertEqual((report["excluded"], report["pending"]), (8, 1))
+        self.assertEqual([(g["ids"], g["reason"]) for g in report["groups"]], [
+            (["edit"], "seenFamily"), (["related", "copy-0"], "seenContent"),
+            (["other"], "needsReview"),
+            *[([f"copy-{i}"], "seenContent") for i in range(1, 6)],
+        ])
 
     def test_public_families_and_renamed_copies(self):
         rows, expected = [], []
