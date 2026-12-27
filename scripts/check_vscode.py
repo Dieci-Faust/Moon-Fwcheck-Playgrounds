@@ -5,10 +5,36 @@ import json
 import os
 import shutil
 import subprocess
+import tempfile
 import xml.etree.ElementTree as ET
 import zipfile
+from pathlib import Path
 
 from fwcheck_cli import verified_cli
+
+
+def attach(lines, item, source="span", key="range"):
+    span = item.get(source)
+    if span is None:
+        return
+    row = span["line"] - 1
+    start = span["column"] - 1
+    if row == 0 and lines and lines[0].startswith("\ufeff") and start >= 0:
+        start += 1  # The CLI consumes one BOM, but the buffer still has it.
+    end = start + span["length"]
+    if not (0 <= row < len(lines) and 0 <= start <= end <= len(lines[row])):
+        raise SystemExit("CLI returned an invalid position")
+    item[key] = {
+        "line": row,
+        "start": len(lines[row][:start].encode("utf-16-le")) // 2,
+        "end": len(lines[row][:end].encode("utf-16-le")) // 2,
+    }
+
+
+def attach_trace(lines, trace):
+    attach(lines, trace, "stopSpan", "stopRange")
+    for step in trace["steps"]:
+        attach(lines, step)
 
 
 def reference(module, cli, name, args, expected_exit):
@@ -22,31 +48,94 @@ def reference(module, cli, name, args, expected_exit):
     report = json.loads(proc.stdout)
     lines = (module / path).read_text(encoding="utf-8").splitlines()
 
-    def attach(item, source, key):
-        span = item.get(source)
-        if span is None:
-            return
-        row = span["line"] - 1
-        start = span["column"] - 1
-        end = start + span["length"]
-        if not (0 <= row < len(lines) and 0 <= start <= end <= len(lines[row])):
-            raise SystemExit(f"CLI returned an invalid position in {name}")
-        item[key] = {
-            "line": row,
-            "start": len(lines[row][:start].encode("utf-16-le")) // 2,
-            "end": len(lines[row][:end].encode("utf-16-le")) // 2,
-        }
-
     for item in report["parseDiagnostics"] + report["diagnostics"]:
-        attach(item, "span", "range")
-        attach(item, "relatedSpan", "relatedRange")
+        attach(lines, item)
+        attach(lines, item, "relatedSpan", "relatedRange")
     for trace in report["traces"]:
-        attach(trace, "stopSpan", "stopRange")
-        for step in trace["steps"]:
-            attach(step, "span", "range")
+        attach_trace(lines, trace)
     # The JS bridge sees a buffer. Only VS Code knows its real URI.
     report["sourceUri"] = "rules.iptables"
     return report
+
+
+def preview_cases(bridges):
+    def pair(module, ext):
+        folder = bridges / module / "fixtures"
+        return tuple((folder / f"{side}.{ext}").read_bytes().decode() for side in ("before", "after"))
+
+    four = json.loads((bridges / "mooncap/fixtures/packets.json").read_bytes())
+    five = [*four, dict(four[3], src="192.0.2.128")]
+    ssh = pair("policy", "v4")
+    yield "P6", "ipv4", pair("mooncap", "v4"), four, ["lost", None, "lost", None], 0
+    yield "P7 samples", "ipv4", ssh, four, [None] * 4, 0
+    yield "P7 witness", "ipv4", ssh, five, [None] * 4 + ["lost"], 0
+    yield "P7 reversed", "ipv4", ssh[::-1], five, [None] * 4 + ["gained"], 0
+    dns = dict(src="2001:db8::1", dst="2001:db8::2", proto="udp", sport=42000, dport=53)
+    yield "IPv6 UDP", "ipv6", pair("mooncap", "v6"), [dns], ["lost"], 0
+    # DROP to REJECT changes a verdict. Neither that nor unknown to ACCEPT
+    # proves a change in access. Retain the first packet again at index 2.
+    rules = ("\ufeff-A INPUT -p tcp --dport 443 -j DROP\r\n\t-A INPUT -i lan0 -j ACCEPT\r\n",
+             "  -A INPUT -p tcp --dport 443 -j REJECT\n-A INPUT -j ACCEPT\n")
+    yield "interface", "ipv4", rules, [four[1], four[2], four[1]], [None] * 3, 3
+    missing = ("*nat\n:PREROUTING ACCEPT [0:0]\nCOMMIT", "*filter\n:INPUT DROP [0:0]\nCOMMIT")
+    yield "no stop span", "ipv4", missing, [four[3]], [None], 3
+    drop = missing[1]
+    fragment = "-A INPUT -p tcp --dport 22 -j ACCEPT"
+    yield "implicit allow", "ipv4", (drop, fragment), four, ["implicitRight"] * 2 + ["gained"] * 2, 0
+    yield "implicit reversed", "ipv4", (fragment, drop), four, ["implicitLeft"] * 2 + ["lost"] * 2, 0
+    explicit = drop.replace("DROP", "ACCEPT")
+    yield "declared default", "ipv4", (drop, explicit), four, ["gained"] * 4, 0
+    broken = drop + "\n*nat\n:PREROUTING ACCEPT\n-A PREROUTING -p tcp --dport BAD🌙 -j DROP\nCOMMIT"
+    yield "other table error", "ipv4", (drop, broken), four, [None] * 4, 2
+    yield "missing COMMIT", "ipv4", (drop.removesuffix("COMMIT"), explicit), four, [None] * 4, 2
+
+
+def check_previews(module, cli, extension):
+    script = """
+        import { preview } from './dist/engine.mjs';
+        import { readFileSync } from 'node:fs';
+        console.log(preview(...JSON.parse(readFileSync(0, 'utf8'))));
+    """
+    with tempfile.TemporaryDirectory(prefix="fwcheck-preview-") as directory:
+        for name, family, rules, queries, access, status in preview_cases(module.parent):
+            ext = "v6" if family == "ipv6" else "v4"
+            files = [f"{side}.{ext}" for side in ("before", "after")]
+            for filename, text in zip(files, rules, strict=True):
+                Path(directory, filename).write_bytes(text.encode())
+            packets = json.dumps(queries)
+            proc = subprocess.run(
+                ["moonrun", str(cli), "--", "compare", *files, "-", "--family", family, "--format", "json"],
+                cwd=directory, input=packets.encode(), stdout=subprocess.PIPE, timeout=60,
+            )
+            if proc.returncode != status:
+                raise SystemExit(f"{name}: unexpected CLI exit {proc.returncode}")
+            report = json.loads(proc.stdout)
+            pairs = report["packets"]
+            sources = {"left": rules[0].splitlines(), "right": rules[1].splitlines()}
+            expected = {"summary": report["summary"], "packets": pairs}
+            diagnostics = {side: report[side]["parseDiagnostics"] for side in sources}
+            if any(diagnostics.values()):
+                expected["diagnostics"] = diagnostics
+                for side, issues in diagnostics.items():
+                    for issue in issues:
+                        attach(sources[side], issue)
+            for pair, change in zip(pairs, access, strict=True):
+                if change in ("implicitLeft", "implicitRight"):
+                    side = "left" if change == "implicitLeft" else "right"
+                    pair[side]["implicitDefaultAccept"] = True
+                elif change:
+                    pair["access"] = change
+                for side, lines in sources.items():
+                    attach_trace(lines, pair[side])
+                    if pair["firstDifference"]:
+                        attach(lines, pair["firstDifference"][side])
+            raw = subprocess.check_output(
+                ["node", "--input-type=module", "-e", script], cwd=extension,
+                input=json.dumps([*rules, packets, family]).encode(), timeout=30,
+            )
+            if json.loads(raw) != expected:
+                raise SystemExit(f"{name}: preview differs from CLI, expected access or UTF-16 positions")
+    print("PASS preview matches CLI traces and differences, expected access changes and UTF-16 ranges")
 
 
 def check_extension(module, demo, path):
@@ -84,7 +173,7 @@ def check_extension(module, demo, path):
                 or manifest.findtext("{*}Metadata/{*}License") != "extension/LICENSE.txt"):
             raise SystemExit("VSIX must reference and include the repository's MIT license")
         for name in ("engine.mjs", "worker.mjs", "extension.js", "bundle.js", "replay.js",
-                     "inspector.js", "panel.js", "shield.svg", "https.v4",
+                     "inspector.js", "input.js", "panel.js", "preview.js", "shield.svg", "https.v4",
                      "policy.mjs", "policy-review.mjs", "NOTICE.txt"):
             files.add("extension/dist/" + name)
             if archive.read("extension/dist/" + name) != (extension / "dist" / name).read_bytes():
@@ -106,4 +195,5 @@ def check_extension(module, demo, path):
     )
     if [json.loads(line) for line in raw.splitlines()] != [v4, v6]:
         raise SystemExit("Packaged editor differs from CLI reports with reference UTF-16 positions")
+    check_previews(module, cli, extension)
     print("PASS VSIX, v4 trace, v6 parse error and UTF-16 ranges", hashlib.sha256(vsix.read_bytes()).hexdigest())

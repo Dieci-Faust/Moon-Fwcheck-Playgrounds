@@ -1,12 +1,13 @@
 import * as vs from "vscode";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { readFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
+import { limitedText, readInput, sameFile, unchanged, type Input } from "./input";
 import { panelHtml } from "./panel";
 import type { Position, Snapshot, Trace } from "./extension";
 
 type Document = vs.TextDocument;
-type Run = <T>(data: Record<string, unknown>, signal?: AbortSignal) => Promise<T>;
+export type Run = <T>(data: Record<string, unknown>, signal?: AbortSignal) => Promise<T>;
 type Traced = Trace & {
   packet: {
     sourceIp: string; destinationIp: string; protocol: string;
@@ -29,7 +30,6 @@ type Jump = {
   query?: string;
 };
 type Message = { type: string; revision?: number; query?: string; packet?: unknown } & Partial<Jump>;
-const limit = 256 * 1024;
 
 export function family(doc: Document) {
   if (doc.uri.scheme !== "file" && doc.uri.scheme !== "untitled") return;
@@ -37,17 +37,11 @@ export function family(doc: Document) {
   if (doc.languageId === "moon-fwcheck-v6") return "ipv6";
 }
 
-function limitedText(doc: Document) {
-  if (doc.offsetAt(doc.lineAt(doc.lineCount - 1).range.end) > limit) {
-    throw new Error("文件不能超过 256 KiB");
-  }
-  const text = doc.getText();
-  if (Buffer.byteLength(text) > limit) throw new Error("文件不能超过 256 KiB");
-  return text;
-}
-
-export function rules(doc: Document) {
-  return { text: limitedText(doc), family: family(doc) };
+export async function rules(doc: Document) {
+  const text = limitedText(doc);
+  // VS Code may already have consumed a BOM before the first visible one.
+  if (text.startsWith("\uFEFF") && doc.uri.scheme === "file") await readInput(doc.uri);
+  return { text, family: family(doc) };
 }
 
 export function preset(doc: Document) {
@@ -77,7 +71,8 @@ const unknown: Record<string, string> = {
   missingInputInterface: "缺少入站接口", missingOutputInterface: "缺少出站接口", unmodeledMatch: "存在不支持的条件",
 };
 
-export function summary({ outcome, steps }: Trace) {
+export function summary({ outcome, steps, implicitDefaultAccept }: Trace) {
+  if (implicitDefaultAccept) return "片段缺少链声明，推定默认放行。参考行不是放行规则。";
   const { kind, verdict, reason, target } = outcome;
   if (verdict) {
     const label = kind === "defaultPolicy" ? "按链的默认策略" : "按匹配的规则";
@@ -89,25 +84,6 @@ export function summary({ outcome, steps }: Trace) {
     detail = steps.at(-1)?.event.reasons?.map(r => unknown[r.kind] ?? r.kind).join("、") || "规则是否匹配尚不确定";
   }
   return "未裁决 · " + detail + (target ? " " + target : "");
-}
-
-// Use unsaved JSON if open. Only an explicit file picker or JSON command
-// supplies a URI. Webview messages cannot name a file or supply a position.
-async function packetText(uri: vs.Uri) {
-  if (uri.scheme !== "file" || !uri.fsPath.toLowerCase().endsWith(".json")) {
-    throw new Error("请选择本地查询 JSON 文件");
-  }
-  const doc = vs.workspace.textDocuments.find(d => d.uri.toString() === uri.toString());
-  if (doc) return limitedText(doc);
-  const stat = await vs.workspace.fs.stat(uri);
-  if (!(stat.type & vs.FileType.File) || stat.size > limit) throw new Error("请选择不超过 256 KiB 的 JSON 文件");
-  const raw = await vs.workspace.fs.readFile(uri);
-  if (raw.length > limit) throw new Error("请将查询拆分为不超过 256 KiB 的文件");
-  try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(raw);
-  } catch {
-    throw new Error("请将 JSON 文件保存为 UTF-8 编码");
-  }
 }
 
 function message(error: unknown) {
@@ -124,7 +100,8 @@ export class Inspector implements vs.WebviewViewProvider {
   private batchJob?: AbortController;
   private batchId = 0;
   private batch?: Batch;
-  private input?: { uri: vs.Uri; text?: string };
+  private input?: Input;
+  private watcher?: vs.FileSystemWatcher;
   private hits?: { query: string; positions: Position[]; error?: string };
 
   constructor(
@@ -144,10 +121,10 @@ export class Inspector implements vs.WebviewViewProvider {
           .catch(error => { this.warn(error); return false; });
       }),
       vs.workspace.onDidChangeTextDocument(e => {
-        if (e.contentChanges.length && this.input?.uri.toString() === e.document.uri.toString()) this.invalidateInput();
+        if (e.contentChanges.length && this.input && sameFile(this.input.uri, e.document.uri)) this.invalidateInput();
       }),
       vs.workspace.onDidCloseTextDocument(doc => {
-        if (this.input?.uri.toString() === doc.uri.toString()) void this.inputCurrent();
+        if (this.input && sameFile(this.input.uri, doc.uri)) void this.inputCurrent();
       }),
       { dispose: () => this.reset() },
     );
@@ -177,7 +154,8 @@ export class Inspector implements vs.WebviewViewProvider {
   private reset() {
     this.searchJob?.abort();
     this.batchJob?.abort();
-    this.hits = this.batch = this.input = undefined;
+    this.setInput();
+    this.hits = this.batch = undefined;
     this.revision++;
   }
 
@@ -231,7 +209,7 @@ export class Inspector implements vs.WebviewViewProvider {
     const job = this.searchJob = new AbortController();
     this.hits = undefined;
     try {
-      const { hits } = await this.run<{ hits: { range: Position }[] }>({ ...rules(doc), query }, job.signal);
+      const { hits } = await this.run<{ hits: { range: Position }[] }>({ ...await rules(doc), query }, job.signal);
       if (job.signal.aborted) return;
       this.hits = { query, positions: hits.map(hit => hit.range) };
     } catch (error) {
@@ -251,9 +229,24 @@ export class Inspector implements vs.WebviewViewProvider {
     this.post("batch", { ...this.batch, traces });
   }
 
+  private setInput(input?: Input) {
+    this.watcher?.dispose();
+    this.watcher = undefined;
+    this.input = input;
+    if (!input) return;
+    const directory = vs.Uri.file(dirname(input.uri.fsPath));
+    const watcher = this.watcher = vs.workspace.createFileSystemWatcher(new vs.RelativePattern(directory, "*"));
+    const check = (uri: vs.Uri) => {
+      if (this.input === input && sameFile(input.uri, uri)) void this.inputCurrent();
+    };
+    watcher.onDidChange(check);
+    watcher.onDidCreate(check);
+    watcher.onDidDelete(check);
+  }
+
   private invalidateInput() {
     this.batchJob?.abort();
-    this.input = undefined;
+    this.setInput();
     this.batch = { id: ++this.batchId, busy: false, name: "", traces: [], error: "查询文件已变化，请重新导入 JSON" };
     this.sendBatch();
   }
@@ -261,11 +254,18 @@ export class Inspector implements vs.WebviewViewProvider {
   private async inputCurrent() {
     const input = this.input;
     if (!input) return true;
-    const current = await packetText(input.uri).catch(() => undefined);
+    const current = await readInput(input.uri).catch(() => undefined);
     if (input !== this.input) return false;
-    if (current !== undefined && current === input.text) return true;
+    if (current && unchanged(input, current)) return true;
     this.invalidateInput();
     return false;
+  }
+
+  // Capture the original JSON before opening the other rule document can
+  // reset the single-file inspector. Never reconstruct it from trace fields.
+  imported() {
+    const input = this.input;
+    if (input && this.batch?.traces.length) return input;
   }
 
   private async trace(doc: Document, name: string, input: string | vs.Uri) {
@@ -273,19 +273,25 @@ export class Inspector implements vs.WebviewViewProvider {
     const job = this.batchJob = new AbortController();
     const batch: Batch = { id: ++this.batchId, name, busy: true, traces: [] };
     this.batch = batch;
-    this.input = typeof input === "string" ? undefined : { uri: input };
+    this.setInput();
     this.sendBatch();
     try {
-      const packets = typeof input === "string" ? input : await packetText(input);
-      if (job.signal.aborted) return;
-      if (this.input) this.input.text = packets;
-      const result = await this.run<{ traces: Traced[] }>({ ...rules(doc), packets }, job.signal);
+      let packets: string;
+      if (typeof input === "string") packets = input;
+      else {
+        if (!input.fsPath.toLowerCase().endsWith(".json")) throw new Error("请选择本地查询 JSON 文件");
+        const source = await readInput(input);
+        if (job.signal.aborted) return;
+        this.setInput(source);
+        packets = source.text;
+      }
+      const result = await this.run<{ traces: Traced[] }>({ ...await rules(doc), packets }, job.signal);
       if (job.signal.aborted) return;
       if (!(await this.inputCurrent()) || job.signal.aborted) return;
       batch.traces = result.traces;
     } catch (error) {
       if (job.signal.aborted) return;
-      this.input = undefined;
+      this.setInput();
       batch.error = message(error);
     }
     batch.busy = false;
@@ -319,7 +325,8 @@ export class Inspector implements vs.WebviewViewProvider {
       if (!(await this.inputCurrent())) return;
     }
     if (!target || revision !== this.revision || doc.isClosed) return;
-    const editor = await vs.window.showTextDocument(doc, { preview: false });
+    const editor = vs.window.activeTextEditor?.document === doc ? vs.window.activeTextEditor :
+      await vs.window.showTextDocument(doc, { preview: false });
     if (revision === this.revision && (data.id === undefined || data.id === this.batch?.id)) reveal(editor, target);
   }
 
@@ -365,6 +372,7 @@ export class Inspector implements vs.WebviewViewProvider {
     if (data.revision !== this.revision) return;
     if (data.type === "open" || data.type === "sample") return this.open(data.type === "sample");
     if (data.type === "replay") return vs.commands.executeCommand("moon-fwcheck.replay");
+    if (data.type === "compare") return vs.commands.executeCommand("moon-fwcheck.compare");
     if (data.type === "import") return this.importPackets();
     const doc = this.doc;
     if (!doc || !this.snapshot || doc.isClosed) return;

@@ -3,12 +3,12 @@ import { basename, dirname, join, relative } from "node:path";
 import { batchName, bundleFiles, sameBuffer, suffix, type Family } from "./bundle";
 import type { Position, Trace } from "./extension";
 
-const names = {
+export const names = {
   verdictChanged: "裁决变化", pathChanged: "路径变化", same: "相同", undecided: "未裁决",
 };
 type Kind = keyof typeof names;
-type Side = "left" | "right";
-type Pair = {
+export type Side = "left" | "right";
+export type Pair = {
   index: number;
   batch?: number;
   localIndex?: number;
@@ -53,8 +53,8 @@ type Replay = {
 };
 type Session = Replay & { manifest: string };
 type Witness = "representative" | "regression";
-type Row = vs.TreeItem & { pair?: Pair; witness?: Witness };
-type Target = "first" | "stop" | Side;
+export type Row = vs.TreeItem & { pair?: Pair; witness?: Witness };
+export type Target = "first" | "stop" | Side;
 const line = (p?: Position) => p ? `L${p.line + 1}` : "无位置";
 
 function row(pair: Pair, label: string, description: string, target?: Target, index?: number): Row {
@@ -66,7 +66,7 @@ function row(pair: Pair, label: string, description: string, target?: Target, in
   return item;
 }
 
-function packetRow(pair: Pair, mode: Replay["mode"]): Row {
+export function packetRow(pair: Pair, mode: Replay["mode"] | "preview"): Row {
   const { left, right, classification } = pair;
   const p = left.packet;
   const ipv6 = p.sourceIp.includes(":");
@@ -79,7 +79,7 @@ function packetRow(pair: Pair, mode: Replay["mode"]): Row {
   const origin = pair.batch !== undefined && pair.localIndex !== undefined
     ? `原始记录 #${pair.index + 1} · ${batchName(pair.batch)} 批内 #${pair.localIndex + 1}\n` : "";
   item.tooltip = origin + `${endpoint(p.sourceIp, p.sourcePort)} → ${endpoint(p.destinationIp, p.destinationPort)}\n` +
-    `旧版 ${left.outcome.message} · ${line(left.stopRange)}\n新版 ${right.outcome.message} · ${line(right.stopRange)}`;
+    `旧版 ${outcomeLabel(left)} · ${stopLabel(left)}\n新版 ${outcomeLabel(right)} · ${stopLabel(right)}`;
   item.collapsibleState = vs.TreeItemCollapsibleState.Collapsed;
   item.iconPath = new vs.ThemeIcon({
     same: "check", pathChanged: "git-compare", verdictChanged: "diff", undecided: "question",
@@ -144,28 +144,60 @@ function policyDetails(pair: Pair, check: Check, regressions?: Regression[]): Ro
   return rows;
 }
 
-function steps(pair: Pair) {
+function outcomeLabel(trace: Trace) {
+  return trace.implicitDefaultAccept ? "推定默认放行" : trace.outcome.message;
+}
+
+function stopLabel(trace: Trace) {
+  return (trace.implicitDefaultAccept ? "参考 " : "") + line(trace.stopRange);
+}
+
+export function steps(pair: Pair) {
   const rows: Row[] = [];
   const diff = pair.firstDifference;
   if (diff) {
     const label = (side: Side) => diff[side].kind === "stop" ? "停止位置" : `第 ${diff.index + 1} 步`;
     const detail = diff.left.kind === diff.right.kind ? label("left") : `${label("left")} → ${label("right")}`;
-    rows.push(row(pair, `首次分歧 · ${detail}`, `${line(diff.left.range)} → ${line(diff.right.range)}`, "first"));
+    const at = (side: Side) => {
+      const trace = pair[side];
+      const end = diff[side].kind === "stop" || trace.steps[diff.index]?.event.kind === "endOfChain";
+      return (end && trace.implicitDefaultAccept ? "参考 " : "") + line(diff[side].range);
+    };
+    rows.push(row(pair, `首次分歧 · ${detail}`, `${at("left")} → ${at("right")}`,
+      diff.left.range || diff.right.range ? "first" : undefined));
   }
-  rows.push(row(pair, "停止位置", `${line(pair.left.stopRange)} → ${line(pair.right.stopRange)}`, "stop"));
+  rows.push(row(pair, "停止位置", `${stopLabel(pair.left)} → ${stopLabel(pair.right)}`,
+    pair.left.stopRange || pair.right.stopRange ? "stop" : undefined));
   for (const side of ["left", "right"] as const) {
     const trace = pair[side];
     const name = side === "left" ? "旧版" : "新版";
-    rows.push(row(pair, `${name} · ${trace.outcome.message}`, trace.outcome.kind));
+    const kind = trace.implicitDefaultAccept ? "片段缺少链声明" :
+      trace.outcome.kind === "defaultPolicy" ? "链默认策略" :
+      trace.outcome.kind === "ruleVerdict" ? "规则匹配" : trace.outcome.kind;
+    rows.push(row(pair, `${name} · ${outcomeLabel(trace)}`, kind));
     trace.steps.forEach(({ chain, range, event }, i) => {
       const action = event.action;
+      const status = event.kind === "matched" ? "匹配" : event.kind === "skipped" ? "跳过" :
+        event.kind === "uncertain" ? "不确定" : event.kind === "endOfChain" ? "链末尾" : event.kind;
       const item = row(pair, `${name} ${i + 1} · ${line(range)} · ${chain}`,
-        [event.kind, action?.kind.toUpperCase(), action?.target].filter(Boolean).join(" "), side, i);
+        [status, action?.kind.toUpperCase(), action?.target].filter(Boolean).join(" "), side, i);
       item.tooltip = event.reasons?.map(r => [r.kind, ...(r.conditions ?? [])].join(" ")).join(", ");
       rows.push(item);
     });
   }
   return rows;
+}
+
+export function selectionsFor(pair: Pair, target: Target, step?: number) {
+  const selections: Partial<Record<Side, Position>> = {};
+  for (const side of ["left", "right"] as const) {
+    if (target === "first") selections[side] = pair.firstDifference?.[side].range;
+    if (target === "stop") selections[side] = pair[side].stopRange;
+    if (target === side && step !== undefined && Number.isInteger(step)) {
+      selections[side] = pair[side].steps[step]?.range;
+    }
+  }
+  return selections;
 }
 
 function checkedRange(doc: vs.TextDocument, raw: string, position: Position) {
@@ -176,9 +208,44 @@ function checkedRange(doc: vs.TextDocument, raw: string, position: Position) {
   const { line, start, end } = position;
   const skip = line === 0 && omitted ? 1 : 0;
   if (line >= doc.lineCount || start < skip || end < start || end - skip > doc.lineAt(line).text.length) {
-    throw new Error("回放坐标超出文档范围");
+    throw new Error("定位坐标超出文档范围");
   }
   return new vs.Selection(line, start - skip, line, end - skip);
+}
+
+// Present both sides only after the caller validates its own evidence
+// or live snapshot again. Opening an editor can itself cause input changes.
+export async function revealPair(
+  selections: ReturnType<typeof selectionsFor>,
+  left: vs.TextDocument, right: vs.TextDocument, before: string, after: string,
+  current: () => boolean, validate: () => void | Promise<void>,
+  showBoth = false,
+) {
+  const editors: [vs.TextEditor, vs.Selection | undefined][] = [];
+  for (const side of ["left", "right"] as const) {
+    const position = selections[side];
+    if ((!position && !showBoth) || !current()) continue;
+    const doc = side === "left" ? left : right;
+    const editor = await vs.window.showTextDocument(doc, {
+      viewColumn: side === "left" ? vs.ViewColumn.One : vs.ViewColumn.Two,
+      preview: false,
+    });
+    editors.push([editor, position && checkedRange(doc, side === "left" ? before : after, position)]);
+  }
+  if (!current()) return false;
+  await validate();
+  if (!current()) return false;
+  for (const [editor, selection] of editors) {
+    if (!selection) {
+      // Show the actual companion file without suggesting a location for it.
+      const cursor = editor.selection.active;
+      if (!editor.selection.isEmpty) editor.selection = new vs.Selection(cursor, cursor);
+      continue;
+    }
+    editor.selection = selection;
+    editor.revealRange(selection, vs.TextEditorRevealType.InCenterIfOutsideViewport);
+  }
+  return true;
 }
 
 function checkBuffer(doc: vs.TextDocument, raw: string) {
@@ -311,14 +378,7 @@ export function registerReplay(
     const dir = pair.batch === undefined ? dirname(manifest) : join(dirname(manifest), batchName(pair.batch));
     const rule = (name: string) => vs.Uri.file(join(dir, name + "." + suffix(family)));
     try {
-      const selections: Partial<Record<Side, Position>> = {};
-      for (const side of ["left", "right"] as const) {
-        if (target === "first") selections[side] = pair.firstDifference?.[side].range;
-        if (target === "stop") selections[side] = pair[side].stopRange;
-        if (target === side && step !== undefined && Number.isInteger(step)) {
-          selections[side] = pair[side].steps[step]?.range;
-        }
-      }
+      const selections = selectionsFor(pair, target, step);
       if (!selections.left && !selections.right) return warn(new Error("该项没有可定位的规则"));
       await run({ manifest, fingerprint });
       if (id !== generation) return false;
@@ -331,24 +391,8 @@ export function registerReplay(
         checkBuffer(right, after);
       }
       validate();
-      const editors: [vs.TextEditor, vs.Selection][] = [];
-      for (const side of ["left", "right"] as const) {
-        const position = selections[side];
-        if (!position || id !== generation) continue;
-        const doc = side === "left" ? left : right;
-        const editor = await vs.window.showTextDocument(doc, {
-          viewColumn: side === "left" ? vs.ViewColumn.One : vs.ViewColumn.Two,
-          preview: false,
-        });
-        editors.push([editor, checkedRange(doc, side === "left" ? before : after, position)]);
-      }
-      if (id !== generation) return false;
-      validate();
-      for (const [editor, selection] of editors) {
-        editor.selection = selection;
-        editor.revealRange(selection, vs.TextEditorRevealType.InCenterIfOutsideViewport);
-      }
-      return true;
+      return await revealPair(selections, left, right, before, after, () => id === generation, validate,
+        target === "first" || target === "stop");
     } catch (error) {
       if (id !== generation) return false;
       await close();

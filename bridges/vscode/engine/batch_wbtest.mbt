@@ -96,6 +96,42 @@ test "IPv6 interface and chain choices agree with single-query review, including
 }
 
 ///|
+test "batch annotates the selected chain's implicit default only on fallthrough" {
+  let fragment = "\u{feff}-A FORWARD -p udp --dport 80 -j ACCEPT\r\n:INPUT ACCEPT\r\n-I FORWARD 1 -p tcp -j DROP"
+  let forward = dns6.replace_all(
+    old="}",
+    new=",\"chain\":\"FORWARD\",\"tableIndex\":0}",
+  )
+  let matched = forward.replace_all(old="53", new="80")
+  let batch = "[\{forward},\{dns6},\{matched}]"
+  assert_true(
+    @json.parse(trace_batch(fragment, "ipv6", batch))
+    is {
+      "traces": [
+        {
+          "implicitDefaultAccept": True,
+          "tableIndex": 0,
+          "outcome": { "kind": "defaultPolicy", "verdict": "ACCEPT", .. },
+          "stopRange": { "line": 0, "start": 1, .. },
+          ..
+        },
+        {
+          "implicitDefaultAccept"? : None,
+          "outcome": { "kind": "defaultPolicy", "verdict": "ACCEPT", .. },
+          ..
+        },
+        {
+          "implicitDefaultAccept"? : None,
+          "outcome": { "kind": "ruleVerdict", "verdict": "ACCEPT", .. },
+          ..
+        },
+      ],
+      ..
+    },
+  )
+}
+
+///|
 test "selecting a duplicate table preserves parse flags and restores source order" {
   let rules = "*filter\n:INPUT DROP\nCOMMIT\n*filter\n:INPUT ACCEPT\nCOMMIT"
   let second = https.replace_all(old="}", new=",\"tableIndex\":1}")

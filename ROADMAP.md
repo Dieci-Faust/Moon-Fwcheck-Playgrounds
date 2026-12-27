@@ -2,18 +2,17 @@
 
 [运行演示](README.md) · [开发交接](agent.md) · [兼容性实测](docs/compatibility.md) · [开发日志](docs/development-log.md)
 
-**下一步，在 VS Code 里选两份规则，直接看哪些查询的裁决变了、为什么变、这次比较覆盖了什么。**
+**P12 双版预览已在开发版实现。下一步关注首次使用者能否独立定位权限变化，并分清样本查询和网段验证的覆盖范围。**
 
-主仓负责规则语义，Playgrounds 用已发布的 MoonBit 社区包把规则检查、变更评审和证据复验串起来。P0–P10 已实现。[扩展 0.6.0](vscode-extension/README.md) 已支持在当前文件中搜索、对照关联规则和批量追踪 JSON，也能打开预先生成的双版报告。[三平台验收](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/51976805240)已通过。0.6.1 将扩展和三套演示合为[首个试用包](README.md#第一次用先装-vs-code-扩展)。下面的 P12、P13 均未交付。
+主仓负责规则语义，Playgrounds 用已发布的 MoonBit 社区包把规则检查、变更评审和证据复验串起来。P0–P10 已实现。发布版 0.6.1 将扩展和三套演示合为[首个试用包](README.md#第一次用先装-vs-code-扩展)。[开发版 0.7.0](bridges/vscode/README.md#在仓库根目录构建)可直接比较本地规则，沿用已有报告格式。
 
 ## 接下来做什么
 
 | 优先级 | 要解决的问题 | 完成或启动条件 |
 | --- | --- | --- |
-| 下一项 · [P12](#p12-在-vs-code-直接比较两版规则) | 排障时只有两份规则和一批查询，还得先生成报告 | 仅安装 VSIX 即可离线比较，能从变化跳回两侧原文，并说清检查覆盖了哪些查询 |
-| 并行 · [体验维护 #2](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/issues/2) | 首次使用者能否独立安装、定位、选基线和复验 | 按原议题请两位未参与开发的使用者独立试用，记录首次卡住的步骤，脱敏后汇总复测。自动化验收和首轮反馈不能替代独立试用 |
+| 跟进 · [体验维护 #2](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/issues/2) | 首次使用者能否独立安装、定位、选基线和复验 | 按原议题请两位未参与开发的使用者独立试用，记录首次卡住的步骤，脱敏后汇总复测。自动化验收和首轮反馈不能替代独立试用 |
 | 候选 · [P13](#p13-按要求解释违反来源) | 评审者能否分清哪些地址原来就违反要求、哪些因本次改动才违反 | 用四地址样例复测。若使用者仍需人工比对网段才能解释归因，优先补这一环 |
-| 条件触发 · [P11](#p11-是否提取公共包) | 哪段 MoonBit 逻辑值得单独维护 | [公共拓展包 #1](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/issues/1) 保留原编号，等第二个独立维护的调用方实际复用后再评估。P12 可独立推进 |
+| 条件触发 · [P11](#p11-是否提取公共包) | 哪段 MoonBit 逻辑值得单独维护 | [公共拓展包 #1](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/issues/1) 保留原编号，等第二个独立维护的调用方实际复用后再评估 |
 
 ## P12 在 VS Code 直接比较两版规则
 
@@ -33,6 +32,8 @@
 | 换成 [P7 两版规则](bridges/policy/fixtures/)，沿用[原四条查询](bridges/mooncap/fixtures/packets.json) | 四条全相同。不能显示「策略通过」。另用 P7 的 SSH 要求验证，仍能发现 `192.0.2.128/25` 失去放行权限 |
 | 复制第 4 条追加到末尾，只把 `src` 改为 `192.0.2.128` | 前四条不变，第 5 条从第 8 行 `ACCEPT` 变为第 3 行默认 `DROP`。互换旧版和新版后，变化方向反转 |
 | `DROP → REJECT` 或缺少必需接口 | 前者属于裁决变化，仍未放行。后者单列未裁决并保留原因。只有明确从拒绝或丢弃变为放行，才标记新增放行，反向同理 |
+| 缺少入口链声明的规则片段 | 实际命中的放行规则仍有效。依赖推定默认放行的查询单列提示，参考行不能当成放行规则，不能据此确认权限变化 |
+| 其他表含无效端口，或某一侧找不到规则表 | 即使所有查询相同也能定位解析错误。无位置的一侧显示原因，不能沿用旧文件的选区 |
 | 追加重复项、筛选、修改输入或加载第 65 项 | 保留原序号和重复项。旧选区失效，超限时提示分批，不能只交付前 64 条 |
 
 ## P13 按要求解释违反来源
@@ -65,6 +66,7 @@
 | P8 双栈离线输入 | 从 PCAP 或 PCAPNG 提取查询，分批后按原记录号找回两版路径 | [66 条演示](docs/replay.md#p8-双栈演示) · [P8 验收](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/51960804372) |
 | P9 新增回归回放 | 保留新版首个反例，另选每项要求中原本符合、新版违反的最小源地址，复算两侧路径 | [四地址演示](bridges/policy/README.md#首个反例和新增回归) · [P9 验收](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/51963992917) |
 | P10 可复现的变更评审 | 从可信输入独立重建，核对程序、工具和证据摘要。接收端用同次下载的 VSIX 打开演示 | [跨机评审](docs/review.md) · [首版验收](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/51966609435) |
+| P12 双版预览 | 从三份本地文件比较查询、筛选变化、交换方向、定位两侧规则。编辑后旧结果失效 | [操作样例](bridges/vscode/README.md#p12-直接比较两版规则) · [兼容性实测](docs/compatibility.md#p12-双版预览和鼠标复测) |
 
 ## P9 回放新增回归
 

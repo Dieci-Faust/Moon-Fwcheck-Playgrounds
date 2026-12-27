@@ -1,9 +1,9 @@
 {
   "name": "moon-fwcheck",
   "displayName": "Moon-Fwcheck",
-  "description": "离线检查 iptables-save 规则。按地址、端口搜索，对照冲突规则，批量追踪 JSON 中的查询。",
+  "description": "离线比较两版 iptables-save 规则，查看裁决变化并定位两侧原文。支持规则搜索、批量追踪和报告复验。",
   "publisher": "dieci-faust",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -14,7 +14,7 @@
   "categories": ["Linters"],
   "main": "./dist/extension.js",
   "activationEvents": ["onLanguage:moon-fwcheck-v4", "onLanguage:moon-fwcheck-v6"],
-  "files": ["dist/extension.js", "dist/inspector.js", "dist/panel.js", "dist/shield.svg", "dist/https.v4", "dist/bundle.js", "dist/replay.js", "dist/worker.mjs", "dist/engine.mjs", "dist/policy.mjs", "dist/policy-review.mjs", "LICENSE.txt", "dist/NOTICE.txt"],
+  "files": ["dist/extension.js", "dist/inspector.js", "dist/input.js", "dist/panel.js", "dist/shield.svg", "dist/https.v4", "dist/bundle.js", "dist/replay.js", "dist/preview.js", "dist/worker.mjs", "dist/engine.mjs", "dist/policy.mjs", "dist/policy-review.mjs", "LICENSE.txt", "dist/NOTICE.txt"],
   "capabilities": {
     "untrustedWorkspaces": { "supported": true },
     "virtualWorkspaces": { "supported": false }
@@ -30,6 +30,11 @@
       { "command": "moon-fwcheck.check", "category": "Moon-Fwcheck", "title": "Check Current Rules" },
       { "command": "moon-fwcheck.related", "category": "Moon-Fwcheck", "title": "Go to Related Rule" },
       { "command": "moon-fwcheck.trace", "category": "Moon-Fwcheck", "title": "Trace Packet" },
+      { "command": "moon-fwcheck.compare", "category": "Moon-Fwcheck", "title": "比较两版规则", "icon": "$(git-compare)" },
+      { "command": "moon-fwcheck.filterPreview", "category": "Moon-Fwcheck", "title": "筛选预览结果", "icon": "$(filter)", "enablement": "moon-fwcheck.previewReady" },
+      { "command": "moon-fwcheck.swapPreview", "category": "Moon-Fwcheck", "title": "交换旧版和新版", "icon": "$(arrow-swap)" },
+      { "command": "moon-fwcheck.refreshPreview", "category": "Moon-Fwcheck", "title": "用当前内容重新比较", "icon": "$(refresh)" },
+      { "command": "moon-fwcheck.closePreview", "category": "Moon-Fwcheck", "title": "关闭双版预览", "icon": "$(close)" },
       { "command": "moon-fwcheck.replay", "category": "Moon-Fwcheck", "title": "Open Replay Report" },
       { "command": "moon-fwcheck.closeReplay", "category": "Moon-Fwcheck", "title": "Close Replay Report", "icon": "$(close)" }
     ],
@@ -40,7 +45,8 @@
     },
     "views": {
       "moon-fwcheck": [
-        { "id": "moon-fwcheck.inspector", "name": "规则检查", "type": "webview" }
+        { "id": "moon-fwcheck.inspector", "name": "规则检查", "type": "webview" },
+        { "id": "moon-fwcheck.preview", "name": "双版预览", "when": "moon-fwcheck.hasPreview" }
       ],
       "explorer": [
         { "id": "moon-fwcheck.packets", "name": "Moon-Fwcheck · 双版回放", "when": "moon-fwcheck.hasReplay" }
@@ -60,9 +66,17 @@
         { "command": "moon-fwcheck.replay", "when": "resourceScheme == file && (resourceFilename == replay.json || resourceFilename == policy.json || resourceFilename == regressions.json || resourceFilename == capture.json)", "group": "navigation" }
       ],
       "view/title": [
+        { "command": "moon-fwcheck.filterPreview", "when": "view == moon-fwcheck.preview", "group": "navigation@1" },
+        { "command": "moon-fwcheck.swapPreview", "when": "view == moon-fwcheck.preview", "group": "navigation@2" },
+        { "command": "moon-fwcheck.refreshPreview", "when": "view == moon-fwcheck.preview", "group": "navigation@3" },
+        { "command": "moon-fwcheck.closePreview", "when": "view == moon-fwcheck.preview", "group": "navigation@4" },
         { "command": "moon-fwcheck.closeReplay", "when": "view == moon-fwcheck.packets", "group": "navigation" }
       ],
       "commandPalette": [
+        { "command": "moon-fwcheck.filterPreview", "when": "moon-fwcheck.hasPreview" },
+        { "command": "moon-fwcheck.swapPreview", "when": "moon-fwcheck.hasPreview" },
+        { "command": "moon-fwcheck.refreshPreview", "when": "moon-fwcheck.hasPreview" },
+        { "command": "moon-fwcheck.closePreview", "when": "moon-fwcheck.hasPreview" },
         { "command": "moon-fwcheck.closeReplay", "when": "moon-fwcheck.hasReplay" }
       ]
     }

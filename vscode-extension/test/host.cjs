@@ -47,25 +47,232 @@ async function replaceAll(editor, text) {
   assert.ok(await editor.edit(edit => edit.replace(range, text)));
 }
 
-// Accept the preset packet. The result should land directly at the decision,
-// even if a different rule was visited first.
-// Trigger acceptance until the command settles, regardless of worker startup time.
-async function tracePreset() {
+// Accept the first item regardless of worker startup time.
+async function acceptFirst(command, ...args) {
   let timer;
   let timeout;
   try {
-    const trace = commands.executeCommand("moon-fwcheck.trace");
+    const result = commands.executeCommand(command, ...args);
     const deadline = new Promise((_, reject) => {
-      timeout = setTimeout(() => reject(new Error("Trace input timed out")), 20000);
+      timeout = setTimeout(() => reject(new Error(command + " input timed out")), 20000);
       timer = setInterval(() => {
         commands.executeCommand("workbench.action.acceptSelectedQuickOpenItem").then(undefined, reject);
       }, 200);
     });
-    await Promise.race([trace, deadline]);
+    return await Promise.race([result, deadline]);
   } finally {
     clearInterval(timer);
     clearTimeout(timeout);
   }
+}
+
+async function tracePreset(doc) {
+  // The command and editor selection events cross the host boundary separately.
+  // Wait for this document's exact range without issuing the trace twice.
+  const expected = new vscode.Range(3, 0, 3, 2);
+  let listener, timer;
+  const selected = new Promise((resolve, reject) => {
+    listener = window.onDidChangeTextEditorSelection(({ textEditor, selections }) => {
+      if (textEditor.document === doc && selections[0]?.isEqual(expected)) resolve();
+    });
+    timer = setTimeout(() => {
+      const editor = window.activeTextEditor;
+      reject(new Error(`Trace selection timed out at ${editor?.document.uri} v${editor?.document.version} ` +
+        JSON.stringify(editor?.selection)));
+    }, 20000);
+  });
+  try {
+    await Promise.all([acceptFirst("moon-fwcheck.trace"), selected]);
+    assert.equal(window.activeTextEditor?.document, doc);
+    checkRange(doc, window.activeTextEditor.selection, 3, 0, 2, "-A");
+  } finally {
+    clearTimeout(timer);
+    listener.dispose();
+  }
+}
+
+async function checkPreviewEdges(dir, opened, column) {
+  async function write(name, text) {
+    const uri = vscode.Uri.file(path.join(dir, name));
+    await fs.writeFile(uri.fsPath, text);
+    return uri;
+  }
+  const drop = "*filter\n:INPUT DROP [0:0]\nCOMMIT\n";
+  const nat = "*nat\n:PREROUTING ACCEPT [0:0]\nCOMMIT\n";
+  const query = '[{"src":"192.0.2.10","dst":"198.51.100.20","proto":"tcp","sport":42000,"dport":443}]';
+  const input = await write("bom.json", "\uFEFF" + query);
+  const denied = await write("bom.v4", "\uFEFF" + drop);
+  const missing = await write("missing.v4", nat);
+  const compare = (a, b, q = input) => commands.executeCommand("moon-fwcheck.compare", a, b, q);
+  const jump = (session, target) => commands.executeCommand("moon-fwcheck.previewJump", 0, target, 0, session.id);
+
+  // A prior session left two selected rules visible. Missing locations must
+  // never leave a different file masquerading as the new baseline.
+  const one = await compare(missing, denied);
+  assert.equal(one.summary.undecided, 1);
+  for (const target of ["first", "stop"]) {
+    assert.equal(await jump(one, target), true);
+    assert.ok(column(1, missing).selection.isEmpty);
+    const right = column(2, denied);
+    checkRange(right.document, right.selection, 1, 0, 6, ":INPUT");
+  }
+  const none = await compare(missing, await write("also-missing.v4", nat));
+  assert.equal(none.summary.undecided, 1);
+  assert.equal(await jump(none, "stop"), false);
+
+  const fragment = await write("fragment.v4", "-A INPUT -s 192.0.2.1 -j DROP");
+  for (const [a, b] of [[fragment, denied], [denied, fragment]]) {
+    assert.equal((await compare(a, b)).summary.verdictChanged, 1);
+    for (const key of ["gained", "lost"]) {
+      assert.deepEqual((await commands.executeCommand("moon-fwcheck.filterPreview", key)).indices, []);
+    }
+  }
+
+  // An unrelated nat error must remain discoverable even for unchanged INPUT.
+  const bad = await write("bad.v4", drop + nat.replace("COMMIT",
+    "-A PREROUTING -p tcp --dport BAD🌙 -j ACCEPT\nCOMMIT"));
+  const parsed = await compare(denied, bad);
+  assert.equal(parsed.summary.same, 1);
+  assert.equal(await jump(parsed, "stop"), true);
+  const diagnostic = () => commands.executeCommand("moon-fwcheck.previewDiagnostic", "right", 0, parsed.id);
+  assert.equal(await diagnostic(), true);
+  const editor = column(2, bad);
+  checkRange(editor.document, editor.selection, 5, 29, 34, "BAD🌙");
+  assert.ok(await commands.executeCommand("moon-fwcheck.swapPreview"));
+  const flipped = column(1, bad);
+  checkRange(flipped.document, flipped.selection, 5, 29, 34, "BAD🌙");
+  assert.ok(column(2, denied).selection.isEmpty, "a diagnostic must not restore the prior packet");
+
+  const doubleRule = await write("double.v4", "\uFEFF\uFEFF" + drop);
+  const doubleQuery = await write("double.json", "\uFEFF\uFEFF" + query);
+  for (const uri of [doubleRule, doubleQuery]) {
+    const attempt = () => uri === doubleRule ? compare(doubleRule, fragment) : compare(denied, fragment, doubleQuery);
+    assert.equal(await attempt(), false, "reject repeated BOM on disk");
+    opened.push(await workspace.openTextDocument(uri));
+    assert.equal(await attempt(), false, "reject repeated BOM with an open buffer");
+  }
+  assert.equal(await diagnostic(), false, "expired diagnostics cannot navigate");
+  console.log("PASS preview: missing spans, implicit ACCEPT, parse locations and repeated BOM");
+}
+
+async function checkPreview(opened, empty) {
+  // Copy only the two rules and queries. No report or companion file is present.
+  const dir = await fs.mkdtemp(path.join(process.env.FWCHECK_TEST_WORKSPACE, "预览 # "));
+  async function copy(source, name) {
+    const uri = vscode.Uri.file(path.join(dir, name));
+    await fs.copyFile(path.join(process.env.FWCHECK_TEST_WORKSPACE, source, name), uri.fsPath);
+    return uri;
+  }
+  const source = empty ? "双版 # 1" : "策略 # 2";
+  const before = await copy(source, "before.v4"), after = await copy(source, "after.v4");
+  const packets = await copy("双版 # 1", "packets.json");
+  const compare = (input = packets) => commands.executeCommand("moon-fwcheck.compare", before, after, input);
+  const filter = kind => commands.executeCommand("moon-fwcheck.filterPreview", kind);
+  const jump = (session, index, target, step) =>
+    commands.executeCommand("moon-fwcheck.previewJump", index, target, step, session.id);
+  function column(number, uri) {
+    const editor = window.visibleTextEditors.find(e => e.viewColumn === number);
+    assert.ok(editor && path.relative(uri.fsPath, editor.document.fileName) === "", uri.fsPath);
+    if (!opened.includes(editor.document)) opened.push(editor.document);
+    return editor;
+  }
+  function selected(number, uri, line, text = "-A") {
+    const editor = column(number, uri);
+    checkRange(editor.document, editor.selection, line - 1, 0, text.length, text);
+    return editor;
+  }
+
+  if (empty) {
+    assert.equal(workspace.workspaceFolders, undefined);
+    const session = await compare();
+    assert.deepEqual(session.summary, { verdictChanged: 2, pathChanged: 1, same: 1, undecided: 0 });
+    const paths = await filter("pathChanged");
+    assert.equal(paths.id, session.id);
+    assert.deepEqual(paths.indices, [3]);
+    assert.equal(await jump(paths, 3, "first"), true);
+    selected(1, before, 6);
+    selected(2, after, 6);
+    assert.equal(await jump(paths, 3, "right", 1), true);
+    selected(2, after, 7);
+    assert.equal(await jump(paths, 3, "stop"), true);
+    selected(1, before, 6);
+    selected(2, after, 8);
+    const all = await acceptFirst("moon-fwcheck.filterPreview", { label: "停止位置" });
+    assert.deepEqual(all.indices, [0, 1, 2, 3], "view title receives a focused row, not a filter key");
+    assert.deepEqual((await filter("lost")).indices, [0, 2]);
+    assert.equal(await jump(all, 0, "right", 1), true);
+    selected(2, after, 7);
+    const swapped = await commands.executeCommand("moon-fwcheck.swapPreview");
+    selected(1, after, 7);
+    assert.ok(column(2, before).selection.isEmpty, "do not revive the hidden #4 after selecting a step of #1");
+    assert.equal(await jump(swapped, 3, "stop"), true);
+    assert.deepEqual((await filter("gained")).indices, [0, 2]);
+    const reset = await commands.executeCommand("moon-fwcheck.swapPreview");
+    assert.ok(column(1, before).selection.isEmpty && column(2, after).selection.isEmpty);
+    await fs.appendFile(packets.fsPath, "\n");
+    assert.equal(await jump(reset, 3, "first"), false, "on-disk JSON changes invalidate both sides");
+    console.log("PASS empty window: preview activation, original index, divergence, step and both stops");
+    return;
+  }
+
+  assert.equal(workspace.workspaceFolders?.length, 1);
+  const rules = await workspace.openTextDocument(before);
+  opened.push(rules);
+  await window.showTextDocument(rules, { preview: false });
+  assert.equal(await commands.executeCommand("moon-fwcheck.importPackets", packets), true);
+  const four = await compare("imported");
+  assert.deepEqual(four.summary, { verdictChanged: 0, pathChanged: 0, same: 4, undecided: 0 });
+  const doc = await workspace.openTextDocument(packets);
+  opened.push(doc);
+  const input = await window.showTextDocument(doc, { preview: false });
+  const queries = JSON.parse(doc.getText());
+  const ssh = { ...queries[3], src: "192.0.2.128" };
+  await replaceAll(input, JSON.stringify([...queries, ssh, ssh]));
+  assert.ok(doc.isDirty);
+  assert.equal(await jump(four, 3, "stop"), false, "editing imported JSON must invalidate the preview");
+  const six = await commands.executeCommand("moon-fwcheck.refreshPreview");
+  assert.notEqual(six.id, four.id);
+  assert.deepEqual(six.summary, { verdictChanged: 2, pathChanged: 0, same: 4, undecided: 0 });
+  assert.deepEqual((await filter("lost")).indices, [4, 5]);
+  assert.equal(await jump(six, 4, "stop"), true);
+  selected(1, before, 8);
+  selected(2, after, 3, ":INPUT");
+
+  const swapped = await commands.executeCommand("moon-fwcheck.swapPreview");
+  assert.notEqual(swapped.id, six.id);
+  selected(1, after, 3, ":INPUT");
+  selected(2, before, 8);
+  assert.equal(await jump(six, 4, "stop"), false, "rows from the previous direction must expire");
+  assert.deepEqual((await filter("gained")).indices, [4, 5]);
+  assert.equal(await jump(swapped, 5, "stop"), true);
+  selected(1, after, 3, ":INPUT");
+  const original = selected(2, before, 8);
+  await replaceAll(original, "# unsaved\n" + original.document.getText());
+  assert.equal(await jump(swapped, 5, "left", 0), false, "editing one side invalidates the other");
+  const edited = await compare();
+  assert.equal(await jump(edited, 4, "stop"), true);
+  selected(1, before, 9);
+  selected(2, after, 3, ":INPUT");
+  await commands.executeCommand("moon-fwcheck.closePreview");
+  assert.equal(await jump(edited, 4, "stop"), false);
+  assert.deepEqual((await fs.readdir(dir)).sort(), ["after.v4", "before.v4", "packets.json"]);
+  assert.deepEqual(JSON.parse(await fs.readFile(packets.fsPath, "utf8")), queries);
+  assert.ok(doc.isDirty && rules.isDirty, "preview must not save any inputs");
+  await checkPreviewEdges(dir, opened, column);
+
+  const valid = await compare();
+  assert.ok(valid);
+  const tooMany = vscode.Uri.file(path.join(dir, "65.json"));
+  await fs.writeFile(tooMany.fsPath, JSON.stringify(Array(65).fill(ssh)));
+  assert.equal(await compare(tooMany), false, "no partial results for an oversized batch");
+  assert.equal(await jump(valid, 4, "stop"), false, "a failed replacement must expire old rows");
+
+  await window.showTextDocument(rules, { preview: false, viewColumn: 1 });
+  const json = await window.showTextDocument(doc, { preview: false });
+  await replaceAll(json, JSON.stringify([{ ...ssh, inIface: "lan0" }]));
+  assert.equal(await commands.executeCommand("moon-fwcheck.importPackets", packets), true);
+  assert.equal(await compare("imported"), false, "never drop an imported interface condition");
+  console.log("PASS workspace: imported JSON, unsaved inputs, duplicate rows, swap and stale jumps");
 }
 
 async function checkReplay(opened) {
@@ -276,6 +483,10 @@ exports.run = async () => {
   }
 
   try {
+    if (process.env.FWCHECK_WINDOW === "empty") {
+      await checkPreview(opened, true);
+      return;
+    }
     const rules = rule => "*filter\r\n:INPUT DROP [0:0]\r\n" + rule + "\r\nCOMMIT\r\n";
     const ipv4 = await open("v4", "\uFEFF" + rules(
       '-A INPUT -m comment --comment "🌙" -p tcp --dport BAD🌙 -j DROP',
@@ -347,8 +558,7 @@ exports.run = async () => {
     assert.deepEqual(diagnostics(ipv4), []);
     editor.selection = new vscode.Selection(0, 0, 0, 0);
     assert.equal(await locate(), false, "a link from another document must not jump");
-    await tracePreset();
-    checkRange(ipv4, window.activeTextEditor.selection, 3, 0, 2, "-A");
+    await tracePreset(ipv4);
 
     // Wait for a fresh edit-driven result, then verify that neither the old
     // positions nor diagnostics from the other file have been restored.
@@ -359,6 +569,7 @@ exports.run = async () => {
     assert.deepEqual(diagnostics(ipv6).map(d => d.code), ["FW001"]);
     checkRange(ipv6, diagnostics(ipv6)[0].range, 3, 1, 3, "-A");
     console.log("PASS Moon-Fwcheck host: automatic checks, ranges, related rule and edits");
+    await checkPreview(opened, false);
     await checkReplay(opened);
     await checkPolicy(opened);
     await checkCapture(opened);

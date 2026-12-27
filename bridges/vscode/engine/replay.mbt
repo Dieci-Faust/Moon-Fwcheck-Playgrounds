@@ -29,6 +29,24 @@ fn compare_report(
     _ => raise InvalidLocation
   }
   guard output is { "report": report, .. } else {
+    if output is { "error": String(message), .. } {
+      if message.contains("total steps") {
+        raise Rejected(
+          "两侧合计超过 30000 个执行步骤，请分批比较",
+        )
+      }
+      if message.contains("report too large") {
+        raise Rejected(
+          "比较结果过大，请分批比较或缩小规则文件",
+        )
+      }
+      if message.strip_prefix("left · ") is Some(reason) {
+        raise Rejected("旧版 · \{reason}")
+      }
+      if message.strip_prefix("right · ") is Some(reason) {
+        raise Rejected("新版 · \{reason}")
+      }
+    }
     raise Rejected(
       "无法完成对比，请检查地址族、两份规则和查询列表",
     )
@@ -84,6 +102,22 @@ fn Document::attach_trace(
 ///|
 /// The original replay and policy formats remain TCP-only. Neither format
 /// permits substituting a different entry chain, interface or step budget.
+fn five_tuple(item : Json, legacy : Bool) -> Bool {
+  item is Object(fields) &&
+  fields.length() == 5 &&
+  item
+  is {
+    "src": String(_),
+    "dst": String(_),
+    "proto": String(proto),
+    "sport": _,
+    "dport": _,
+    ..
+  } &&
+  (proto == "tcp" || (!legacy && proto == "udp"))
+}
+
+///|
 fn check_queries(packets : String, legacy : Bool) -> Unit raise ReviewError {
   let text = packets.strip_prefix("\u{feff}").unwrap_or(packets[:])
   let queries = @json.parse(text, reject_duplicate_keys=true) catch {
@@ -93,18 +127,7 @@ fn check_queries(packets : String, legacy : Bool) -> Unit raise ReviewError {
     raise Rejected("回放需要 1 至 64 条查询")
   }
   for item in items {
-    guard item is Object(fields) &&
-      fields.length() == 5 &&
-      item
-      is {
-        "src": String(_),
-        "dst": String(_),
-        "proto": String(proto),
-        "sport": _,
-        "dport": _,
-        ..
-      } &&
-      (proto == "tcp" || (!legacy && proto == "udp")) else {
+    guard five_tuple(item, legacy) else {
       raise Rejected(
         "回放查询与当前版本支持的五元组格式不符",
       )
@@ -139,6 +162,18 @@ fn checked_replay(
     )
   }
   let comparison = compare_report(before, after, packets, "json", family)
+  annotate_comparison(before, after, comparison)
+}
+
+///|
+/// Only accept a fresh cmd/web report here. The caller is responsible for
+/// checking a saved replay's evidence before requesting any editor ranges.
+fn annotate_comparison(
+  before : String,
+  after : String,
+  comparison : Json,
+  preview~ : Bool = false,
+) -> Json raise ReviewError {
   guard comparison is { "summary": summary, "packets": Array(items), .. } else {
     raise InvalidLocation
   }
@@ -162,7 +197,35 @@ fn checked_replay(
       right.attach(y, "span", "range", optional=true)
     }
   }
-  { "summary": summary, "packets": Json::array(items) }
+  let result : Map[String, Json] = {
+    "summary": summary,
+    "packets": Json::array(items),
+  }
+  // Parse errors in other tables do not invalidate filter/INPUT traces,
+  // but those traces alone cannot certify that both files parsed cleanly.
+  if preview {
+    guard comparison
+      is {
+        "left": { "parseDiagnostics": Array(a), .. },
+        "right": { "parseDiagnostics": Array(b), .. },
+        ..
+      } else {
+      raise InvalidLocation
+    }
+    if !a.is_empty() || !b.is_empty() {
+      for item in a {
+        left.attach(item, "span", "range")
+      }
+      for item in b {
+        right.attach(item, "span", "range")
+      }
+      result["diagnostics"] = {
+        "left": Json::array(a),
+        "right": Json::array(b),
+      }
+    }
+  }
+  Json::object(result)
 }
 
 ///|

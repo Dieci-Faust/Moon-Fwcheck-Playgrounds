@@ -52,7 +52,7 @@ fn failed_item(raw : StringView) -> Int32 {
 fn batch_items(packets : String) -> Array[Json] raise ReviewError {
   let limit = 256 * 1024
   guard packets.length() <= limit && @utf8.encode(packets).length() <= limit else {
-    raise Rejected("查询文件不能超过 256 KiB，请分批追踪")
+    raise Rejected("查询文件不能超过 256 KiB，请分批导入")
   }
   let raw = packets.strip_prefix("\u{feff}").unwrap_or(packets[:])
   let input = @json.parse(
@@ -70,7 +70,7 @@ fn batch_items(packets : String) -> Array[Json] raise ReviewError {
     Array(items) if 1 <= items.length() && items.length() <= 64 => items
     Array(_) =>
       raise Rejected(
-        "每批需要 1 至 64 项查询，请检查数量或分批追踪",
+        "每批需要 1 至 64 项查询，请检查数量或分批导入",
       )
     _ => raise Rejected("第 1 项，查询必须是 JSON 对象")
   }
@@ -103,10 +103,10 @@ fn batch_name_char(c : Char) -> Bool {
 }
 
 ///|
-fn batch_trace(
-  policy : @fw.PolicyFile,
+fn batch_probe(
   item : Json,
-) -> @fw.TraceResult raise ReviewError {
+  ipv6 : Bool,
+) -> (BatchProbe, @fw.Packet) raise ReviewError {
   guard item is Object(fields) else {
     raise Rejected("查询必须是 JSON 对象")
   }
@@ -116,7 +116,7 @@ fn batch_trace(
         // Preserve the number token so fractions cannot round to valid ports.
         guard value is Number(_, repr=Some(raw)) &&
           raw.iter().all(c => c.is_ascii_digit()) else {
-          raise Rejected("端口和表序号必须是非负十进制整数")
+          raise Rejected("\{key} 必须是非负十进制整数")
         }
       }
       "src" | "dst" | "proto" => ()
@@ -136,8 +136,8 @@ fn batch_trace(
   }
   guard @fw.IpAddr::parse(probe.src) is Some(src) &&
     @fw.IpAddr::parse(probe.dst) is Some(dst) &&
-    (src is V6(_)) == policy.is_ipv6 &&
-    (dst is V6(_)) == policy.is_ipv6 else {
+    (src is V6(_)) == ipv6 &&
+    (dst is V6(_)) == ipv6 else {
     raise Rejected("源地址和目的地址必须与所选地址族一致")
   }
   guard @fw.Protocol::parse(probe.proto) is Some(proto) && proto != Any else {
@@ -162,6 +162,15 @@ fn batch_trace(
     is Some(packet) else {
     raise Rejected("请检查协议、地址族和 0 至 65535 的端口范围")
   }
+  (probe, packet)
+}
+
+///|
+fn batch_trace(
+  policy : @fw.PolicyFile,
+  item : Json,
+) -> @fw.TraceResult raise ReviewError {
+  let (probe, packet) = batch_probe(item, policy.is_ipv6)
   let table = probe.table.unwrap_or("filter")
   let chain = probe.chain.unwrap_or("INPUT")
   if probe.tableIndex is Some(i) {
@@ -178,6 +187,26 @@ fn batch_trace(
 }
 
 ///|
+/// Parse a snapshot already validated by cmd/web with its single-BOM rule.
+fn trace_policy(text : String, family : String) -> @fw.PolicyFile {
+  let rules = text.strip_prefix("\u{feff}").unwrap_or(text[:]).to_owned()
+  if family == "ipv6" {
+    @fw.parse_iptables_v6(rules).policy
+  } else {
+    @fw.parse_iptables_v4(rules).policy
+  }
+}
+
+///|
+/// Like the published verifier, distinguish a synthesized chain declaration
+/// from an explicit one by its shared rule span. -I can reorder those rules.
+fn implicit_entry(table : @fw.Table?, name : String) -> Bool {
+  table is Some(t) &&
+  t.find_chain(name) is Some(chain) &&
+  chain.rules.any(rule => rule.span == chain.span)
+}
+
+///|
 fn checked_batch(
   text : String,
   family : String,
@@ -186,16 +215,11 @@ fn checked_batch(
   let items = batch_items(packets)
   // Apply the same document checks as Trace Packet once per snapshot.
   ignore(evaluate(text, family, ""))
-  let rules = text.strip_prefix("\u{feff}").unwrap_or(text[:]).to_owned()
-  let parsed = if family == "ipv6" {
-    @fw.parse_iptables_v6(rules)
-  } else {
-    @fw.parse_iptables_v4(rules)
-  }
+  let policy = trace_policy(text, family)
   let traces = []
   let mut remaining = 30000
   for i, item in items {
-    let trace = batch_trace(parsed.policy, item) catch {
+    let trace = batch_trace(policy, item) catch {
       Rejected(msg) => raise Rejected("第 \{i + 1} 项，\{msg}")
       InvalidLocation => raise InvalidLocation
     }
@@ -215,8 +239,20 @@ fn checked_batch(
     raise InvalidLocation
   }
   for i, item in items {
-    if item is { "tableIndex": index, .. } && result[i] is Object(fields) {
+    guard result[i] is Object(fields) else { raise InvalidLocation }
+    if item is { "tableIndex": index, .. } {
       fields["tableIndex"] = index
+    }
+    let trace = traces[i]
+    if trace.outcome is DefaultPolicy(Accept) {
+      let table = match item {
+        { "tableIndex": Number(index, ..), .. } =>
+          policy.tables.get(index.to_int())
+        _ => policy.find_table(trace.table)
+      }
+      if implicit_entry(table, trace.entry_chain) {
+        fields["implicitDefaultAccept"] = true
+      }
     }
   }
   { "traces": Json::array(result) }

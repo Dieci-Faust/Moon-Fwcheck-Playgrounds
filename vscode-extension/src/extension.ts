@@ -2,6 +2,7 @@ import * as vscode from "vscode";
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
 import { registerReplay } from "./replay";
+import { registerPreview } from "./preview";
 import { Inspector, family, preset, range, rules, reveal } from "./inspector";
 
 type Document = vscode.TextDocument;
@@ -22,6 +23,7 @@ export type Snapshot = {
 export type Trace = {
   table: string;
   entryChain: string;
+  implicitDefaultAccept?: true;
   outcome: { kind: string; message: string; verdict?: string; reason?: string; target?: string };
   stopRange?: Position;
   steps: {
@@ -114,6 +116,7 @@ export function activate(context: vscode.ExtensionContext) {
   status.name = source;
   const inspector = new Inspector(context, runWorker, doc => snapshots.get(doc),
     doc => check(doc, true));
+  registerPreview(context, runWorker, () => inspector.imported());
   let serial = 0;
   let queue = Promise.resolve();
 
@@ -161,7 +164,7 @@ export function activate(context: vscode.ExtensionContext) {
     const job = queue.then(async () => {
       if (!current()) return;
       try {
-        const report = await runWorker<Report>({ ...rules(doc), packet: "" });
+        const report = await runWorker<Report>({ ...await rules(doc), packet: "" });
         if (!current()) return;
         state.issues = [...report.parseDiagnostics, ...report.diagnostics].map(present);
         state.error = undefined;
@@ -292,7 +295,8 @@ export function activate(context: vscode.ExtensionContext) {
         value: JSON.stringify(preset(doc)),
         validateInput: value => value.trim().length ? undefined : "请输入查询",
       });
-      if (!packet || window.activeTextEditor !== editor || doc.isClosed || doc.version !== version) return;
+      if (!packet || doc.isClosed || doc.version !== version ||
+          (window.activeTextEditor && window.activeTextEditor.document !== doc)) return;
       await inspector.advanced(doc, packet);
     }),
     { dispose() {

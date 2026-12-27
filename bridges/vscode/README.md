@@ -4,7 +4,7 @@
 
 ## 安装和试用
 
-1. [下载完整试用包 v0.6.1（ZIP）](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.6.1/Moon-Fwcheck-Playgrounds-0.6.1.zip)并全部解压，或按下节自行生成。
+1. [下载完整试用包 v0.6.1（ZIP）](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.6.1/Moon-Fwcheck-Playgrounds-0.6.1.zip)并全部解压。试用 **P12「比较两版」** 请按[构建步骤](#在仓库根目录构建)生成并安装开发版 0.7.0 的 VSIX，可复用 v0.6.1 的三套演示。
 2. 在 VS Code 桌面版打开「扩展」视图，点右上角 `…`，选择「从 VSIX 安装」，选中 `moon-fwcheck.vsix`。
 3. 点左侧盾牌 →「打开示例」。悬停在第 4 或第 5 行对照两条规则，点击侧栏行号来回定位。搜 `192.0.2.10 443` 可找到两条关联规则，点「试用数据」可直接追踪。更多操作见[扩展使用说明](../../vscode-extension/README.md)。
 
@@ -16,6 +16,23 @@
 
 0.6.0 新增[规则搜索](engine/search.mbt)和[批量追踪](engine/batch.mbt)。前者从已解析规则及词法单元读取明确写出的条件，按原行号返回。后者在同一份规则上追踪单个 JSON 对象或至多 64 项的数组，沿用单包的地址族、入口和坐标约定。单个查询最多 10,000 步，超限时保留未裁决，整批超过 30,000 步请分批提交。
 
+## P12 直接比较两版规则
+
+扩展 0.7.0 在盾牌侧栏提供「比较两版」。在空窗口和已有工程里均可按[操作说明](../../vscode-extension/README.md#直接比较两版规则)依次选择旧版、新版、查询 JSON，也可复用当前已导入的查询。没有整包时，下面的样例可直接使用仓库中的文件。
+
+| 两份规则（依次选 `before.v4`、`after.v4`） | 查询文件与操作 | 预期结果 |
+| --- | --- | --- |
+| [四包规则](../mooncap/fixtures/) | 选择[四条查询](../mooncap/fixtures/packets.json)，筛选「仅路径变化」 | 2 条裁决变化、1 条仅路径变化、1 条相同。#4 在两侧第 6 行首次分歧，分别停在第 6、8 行 |
+| [SSH 来源缩减](../policy/fixtures/) | 沿用上面的四条查询 | 四条全相同。预览仅覆盖本批查询，[范围验证](../policy/)仍发现 `192.0.2.128/25` 违反放行要求 |
+| 同一对 SSH 规则 | 用四条查询的副本，追加第 4 项的副本，只将新项的 `src` 改为 `192.0.2.128` | 筛选「收回放行」看到 #5 从第 8 行放行变为第 3 行默认丢弃。点「交换旧版和新版」，筛选「新增放行」可见反向变化 |
+
+[MoonBit 预览入口](engine/preview.mbt)接收两份同族本地规则（均为 `.v4` 或均为 `.v6`），以及单个五元组对象或 1–64 项数组。仅支持同族 `tcp`、`udp`，固定 `filter/INPUT`。原始 JSON 在转为数组前检查重复键和端口数字。多传接口、链名等字段会按项号报错，不截取部分结果。规则需要接口而查询未提供时，保留未裁决原因。双侧合计最多 30,000 步。
+
+- **放行依据**　[批量追踪](engine/batch.mbt)和预览仅在查询实际用到裸片段的推定默认 `ACCEPT` 时标记 `implicitDefaultAccept`。片段中的参考行用于定位，不能据此认定该行放行了查询。预览保留 CLI 的四类统计，另可筛选「含推定放行」。这类查询不计入「新增放行」或「收回放行」。明确匹配的规则和显式链默认策略照常判断。
+- **文件诊断**　预览分别保留两侧的解析错误。即使 `filter/INPUT` 的查询结果全部相同，其他表的解析错误也会显示在列表上方，筛选后仍可点击定位。所选表本身不完整时，查询保留未裁决原因。
+
+预览和[报告回放](engine/replay.mbt)共用主仓 `cmd/web` 比较和 UTF-16 坐标换算。预览只在内存中计算，[扩展](../../vscode-extension/src/preview.ts)标记未保存的输入，按原序号筛选。编辑任一输入会使原结果和跳转失效，点「用当前内容重新比较」即可刷新。筛选和跳转前也会核对三份文件的磁盘摘要与编辑器内容。原有「打开回放报告」仍要求完整报告包并复算证据。
+
 ## 在仓库根目录构建
 
 需要 MoonBit、Python 3.10+、Node.js 24.5+ 和 npm。首次使用需能访问 Mooncakes、npm 和主仓发布附件。可用 `--cli PATH_TO_MAIN_WASM` 复用已有 v0.3.0 附件。
@@ -25,7 +42,7 @@ moon -C bridges/vscode update
 python scripts/check_consumer.py vscode
 ```
 
-[验收脚本](../../scripts/check_vscode.py)会在 `vscode-extension/` 中运行 `npm ci --ignore-scripts`，根据锁文件重建开发依赖。输出为 `vscode-extension/_build/moon-fwcheck.vsix`。脚本核对 VSIX 文件清单与内容，并用 v0.3.0 CLI 独立生成两个样例的原始报告，再用 Python 的 UTF-16 编码计算期望位置。Node 测试覆盖原文切片、两种地址族、实际执行顺序、未裁决路径和回放文件校验。
+[验收脚本](../../scripts/check_vscode.py)会在 `vscode-extension/` 中运行 `npm ci --ignore-scripts`，根据锁文件重建开发依赖。输出为 `vscode-extension/_build/moon-fwcheck.vsix`。脚本核对 VSIX 文件清单与内容，并用 v0.3.0 CLI 独立生成单版和双版报告，再用 Python 的 UTF-16 编码计算期望位置。预览逐项对照摘要、路径、首次分歧和停止位置，另核对放行方向。Node 测试覆盖原文切片、两种地址族、重复查询、64 与 65 项边界、未裁决路径和回放文件校验。
 
 只看 MoonBit 演示可执行 `moon -C bridges/vscode run . --target wasm` 或将后端换为 `js`。两者均调用相同的[分析入口](engine/review.mbt)。
 
@@ -39,9 +56,9 @@ python scripts/check_regressions.py
 npm --prefix vscode-extension run test:host
 ```
 
-上述检查通过后，在仓库根目录运行 `python scripts/package_playgrounds.py`。生成的 `_build/Moon-Fwcheck-Playgrounds-0.6.1.zip` 内含安装包、[上手说明](../../docs/quickstart.txt)、许可证、三套合成演示及 `SHA256SUMS`。打包时只收录指定文件，保留已有同名 ZIP。新增回归和完整评审目录留在本地。
+上述检查通过后，在仓库根目录运行 `python scripts/package_playgrounds.py`。生成的 `_build/Moon-Fwcheck-Playgrounds-0.7.0.zip` 内含安装包、[上手说明](../../docs/quickstart.txt)、许可证、三套合成演示及 `SHA256SUMS`。打包时只收录指定文件，保留已有同名 ZIP。新增回归和完整评审目录留在本地。
 
-Linux 无桌面环境时在 npm 命令前加 `xvfb-run -a`。默认下载固定版 VS Code 1.151.1，也可将 `VSCODE_EXECUTABLE_PATH` 设为已有的 VS Code 可执行文件（Windows 为 `Code.exe`）。[测试程序](../../vscode-extension/test/run.cjs)用全新临时配置和扩展目录安装 VSIX，检查加载位置，再在[实际编辑器](../../vscode-extension/test/host.cjs)核对诊断、双栏选区、跨批第 2 与第 66 条、两类策略证据和过期报告拒绝行为。不会安装到个人配置。
+Linux 无桌面环境时在 npm 命令前加 `xvfb-run -a`。默认下载固定版 VS Code 1.151.1，也可将 `VSCODE_EXECUTABLE_PATH` 设为已有的 VS Code 可执行文件（Windows 为 `Code.exe`）。[测试程序](../../vscode-extension/test/run.cjs)用临时配置和独立扩展目录安装 VSIX，在空窗口和已有工程里分别启动[真实宿主测试](../../vscode-extension/test/host.cjs)。预览测试只给两份规则和查询，核对筛选、原编号、双侧实际选区、交换方向、未保存修改和过期跳转。另测诊断、跨批第 2 与第 66 条、两类策略证据和过期报告拒绝行为。不会安装到个人配置。
 
 ## 坐标约定
 
@@ -53,7 +70,7 @@ Linux 无桌面环境时在 npm 命令前加 `xvfb-run -a`。默认下载固定�
 [坐标模块](coordinates/coordinates.mbt)按原始缓冲区分行，分别查起点 `column − 1` 与终点 `column − 1 + length`。例如 [unicode.v6](fixtures/unicode.v6) 的原始位置为 `(3, 70, 4)`，编辑器选区为第 `2` 行 `[70, 75)`。前一个 🌙 影响起点，第二个 🌙 还会影响长度。
 
 - CRLF 计一次换行，制表符计一个码元。保留组合字符、零宽连接符和引号，不按视觉宽度或字素簇计算。主仓 `cmd/web` 拒绝单独的 CR。
-- 通常 VS Code 已消费文件开头的 BOM。仅当 `getText()` 仍以 U+FEFF 开始，才补回入口移除的一个码点，而且只在第一行补一次。
+- [读取预览输入](../../vscode-extension/src/input.ts)时保留原始 UTF-8 BOM 供 MoonBit 处理，拒绝重复 BOM。若 VS Code 解码时已移除一个 BOM，跳转时仅在第一行扣除相应偏移。
 - 主位置、关联位置、每个追踪步骤和停止位置分别映射。保留原始 `span` 便于核对。合法的空选区不会扩大，越界会拒绝整份结果。没有停止位置时不创建跳转。
 - [扩展](../../vscode-extension/src/extension.ts)用原文档 URI 和版本绑定结果。打开、编辑后自动检查，旧标记随修改清除。文档关闭或版本变化时丢弃过时结果，切换编辑器后取消旧追踪的跳转。
 

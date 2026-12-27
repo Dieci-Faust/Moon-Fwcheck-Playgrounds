@@ -6,6 +6,8 @@
 
 **第一次试用选 ZIP**，内含安装包、[中文上手说明](docs/quickstart.txt)和[三套演示](#选一个演示)，无需登录 GitHub。只想升级扩展时，选单独的 VSIX 即可。
 
+**想直接比较自己的两份规则？** [开发版 0.7.0](bridges/vscode/README.md#在仓库根目录构建)已支持[双版预览](#直接比较两版规则)。上方发布版 v0.6.1 可打开已有回放报告，其演示文件也可在开发版复用。
+
 ## 第一次用，先装 VS Code 扩展
 
 只需要桌面版 VS Code 1.96 或更新版本。**不用打开终端，也不用安装 Python、Node.js 或 MoonBit。** 分析在本机完成，不发送数据包，也不修改防火墙。
@@ -16,6 +18,14 @@
 4. 在侧栏搜索 `192.0.2.10 443`。第 4 行写的是 `192.0.2.0/24`，也会被找到。点「试用数据」看三条查询的结果，第一条由第 4 行放行。想看原因再展开「执行路径」。
 
 有自己的文件时，点「打开规则」选择 `.v4` 或 `.v6`，再点「导入 JSON 追踪」选择[这样的查询数组](bridges/mooncap/fixtures/packets.json)。每批最多 64 项，可以按 IP、端口或裁决筛选。[详细用法与限制](vscode-extension/README.md)。
+
+## 直接比较两版规则
+
+安装 [0.7.0 开发版 VSIX](bridges/vscode/README.md#在仓库根目录构建)，点盾牌 →「比较两版」。依次选择旧版、新版和查询 JSON。可以用 `moon-fwcheck-replay` 里的 `before.v4`、`after.v4`、`packets.json`。筛选「仅路径变化」，展开 #4，点「首次分歧」和「停止位置」。两侧都在第 6 行出现分歧，分别在第 6、8 行放行。
+
+每批可比较 1–64 条同一地址族的 TCP 或 UDP 五元组，固定从 `filter/INPUT` 开始。预览会标明未保存的文件，编辑后点刷新重算。缺少链声明而推定的默认放行会单独标出，不计入新增或收回放行。[如何筛选和交换两版](vscode-extension/README.md#直接比较两版规则)。
+
+**预览仅覆盖本批查询。** 换成 `moon-fwcheck-policy` 里的 SSH 规则，沿用原四条查询，结果全部相同。下一节的范围报告会指出这四条查询漏掉了哪些地址。
 
 ## 选一个演示
 
@@ -36,7 +46,7 @@
 
 本仓是 [Moon-Fwcheck](https://github.com/Dieci-Faust/Moon-Fwcheck) 的下游实验仓。六个独立模块从 Mooncakes 引入已发布的包，主仓保持零第三方依赖。可以[自行构建 VSIX](bridges/vscode/README.md#在仓库根目录构建)，也可以用下面的命令复验报告。
 
-**P0–P10 已实现** · [跨机评审](docs/review.md) · [路线图与下一步](ROADMAP.md) · [开发交接](agent.md) · [兼容性实测](docs/compatibility.md) · [开发日志](docs/development-log.md)
+**P0–P10、P12 已实现** · [跨机评审](docs/review.md) · [路线图与下一步](ROADMAP.md) · [开发交接](agent.md) · [兼容性实测](docs/compatibility.md) · [开发日志](docs/development-log.md)
 
 ### 在本地生成和复验
 
@@ -123,7 +133,7 @@ python scripts/review.py --baseline bridges/policy/fixtures --candidate bridges/
 | [P2 IPSet](bridges/ipset/) | `tc-adventureking/ipset@0.3.4` 归并地址清单。12 项变 6 项，40 个样例裁决一致，另有跨规则归并改变裁决的反例 | `python scripts/check_consumer.py ipset` |
 | [P3 MoonCap](bridges/mooncap/) | `usagi-star/mooncap@0.1.0` 解码离线记录，保留方向、顺序和重复项 | `python scripts/check_consumer.py mooncap` |
 | [P4 SARIF 汇流](bridges/sarif/) | MoonBit 合并完整 run，`bobzhang/jsonschema@0.1.7` 校验结构，再与原件逐字段对照，检出丢失的路径 | `python scripts/check_consumer.py sarif` |
-| [P5 VS Code](bridges/vscode/) | 将码点位置转成 UTF-16 选区，完整选中 `BAD🌙`，构建扩展需 npm | `python scripts/check_consumer.py vscode` |
+| [P5/P12 VS Code](bridges/vscode/) | 双版预览对照 CLI，定位首次分歧、停止位置及解析错误，完整选中 `BAD🌙`。构建扩展需 npm | `python scripts/check_consumer.py vscode` |
 | [P7/P9/P10 策略验证](bridges/policy/) | 用 IPSet 计算回归并选包，按要求区分已有违反、新增回归和旧版未知 | `python scripts/check_consumer.py policy` |
 
 只想运行 MoonBit 示例，可执行 `moon -C bridges/minimal-consumer run . --target wasm` 或替换为上表其他模块的目录。另有可读标准输入的 [地址归并](bridges/ipset/README.md#用自己的清单)、[查询转换](bridges/mooncap/README.md#复用离线转换器)和 [SARIF 合并与核对](bridges/sarif/README.md#合并与核对)命令。
@@ -132,7 +142,7 @@ python scripts/review.py --baseline bridges/policy/fixtures --candidate bridges/
 
 ## 后续工作与反馈
 
-- [下一步计划 · P12](ROADMAP.md#p12-在-vs-code-直接比较两版规则) 让使用者在 VS Code 直接选择两份规则和查询文件，查看裁决变化和两侧停止位置。当前扩展可追踪单份规则，双版比较请先[生成或下载回放报告](docs/replay.md)。
+- [P13 候选方向](ROADMAP.md#p13-按要求解释违反来源) 在策略视图中区分既有违反、新增回归和因旧版未知而无法归因的网段。
 - [体验维护 #2](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/issues/2) 收集安装扩展、选择基线和离线复验时遇到的问题。反馈请附脱敏步骤、工具版本和预期结果。
 - [P11 公共拓展包 #1](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/issues/1) 等待第二个独立维护的调用方，届时再评估提取 MoonBit 公共包的收益。
 

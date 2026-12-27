@@ -33,7 +33,7 @@ function panel() {
     fields[attrs.id] = new Element(tag, attrs);
   }
   runInNewContext(html.match(/<script nonce="testNonce">([\s\S]+?)<\/script>/)[1], {
-    window, setTimeout: fn => fn(), clearTimeout() {},
+    window, URL, setTimeout: fn => fn(), clearTimeout() {},
     acquireVsCodeApi: () => ({ postMessage: message => sent.push(structuredClone(message)) }),
     document: {
       getElementById: id => fields[id], createElement: tag => new Element(tag),
@@ -47,6 +47,15 @@ function panel() {
   post("state", state);
   return { fields, sent, post, state };
 }
+
+test("empty window offers comparison and verified replay as separate actions", () => {
+  const { fields, sent, post } = panel();
+  post("state", { revision: 2, issues: [] });
+  assert.equal(fields.workspace.hidden, true);
+  fields.compare.click();
+  fields.replay.click();
+  assert.deepEqual(sent, [{ type: "compare", revision: 2 }, { type: "replay", revision: 2 }]);
+});
 
 test("sidebar binds both rule locations and ignores stale searches after an edit", () => {
   const { fields: f, sent, post, state } = panel();
@@ -110,8 +119,93 @@ test("sidebar filters keep batch indices, jump to steps and copy only the five-t
   f.dport.value = "4.43e2";
   f.simulate.fire("submit");
   assert.match(f.batchMessage.textContent, /65535/);
+  assert.equal(f.results.hidden, true, "an invalid form submission must not leave a previous decision visible");
+  assert.equal(f.traceList.childElementCount, 0);
   assert.equal(sent.length, 0);
   post("state", { ...state, family: "ipv6", revision: 2 });
   assert.equal(f.results.hidden, true);
   assert.match(f.src.value, /^2001:db8:/);
+});
+
+test("batch filters operate on actual packet fields and outcomes, never a skipped or uncertain rule", () => {
+  const { fields: f, post } = panel();
+  const packet = { sourceIp: "192.0.2.10", destinationIp: "198.51.100.20", protocol: "tcp",
+    sourcePort: 44300, destinationPort: 80 };
+  const trace = { packet, steps: [], stopRange: { line: 0 }, stopText: "-A INPUT -p tcp --dport 22 -j DROP",
+    outcome: { kind: "defaultPolicy", message: "default policy ACCEPT", verdict: "ACCEPT" } };
+  const uncertain = { ...trace, packet: { ...packet, sourceIp: "192.0.2.1", destinationPort: 443 },
+    stopText: "-A INPUT -i lan0 -j ACCEPT", outcome: { kind: "uncertainMatch", message: "match is uncertain" } };
+  const denied = { ...trace, packet: { ...packet, destinationPort: 22 },
+    outcome: { kind: "ruleVerdict", message: "DROP", verdict: "DROP" } };
+  post("batch", { id: 3, traces: [trace, uncertain, ...Array(8).fill(denied)] });
+  const matches = term => {
+    f.filter.value = term;
+    f.filter.fire("input");
+    return f.traceList.children.map(row => row.children[0].children[0].textContent);
+  };
+  assert.deepEqual(matches("accept"), ["#1 · TCP"]);
+  assert.deepEqual(matches("443"), ["#2 · TCP"]);
+  assert.deepEqual(matches("192.0.2.1"), ["#2 · TCP"]);
+  assert.deepEqual(matches("#1"), ["#1 · TCP"]);
+  assert.deepEqual(matches("未裁决 tcp"), ["#2 · TCP"]);
+  assert.deepEqual(matches("80 drop"), []);
+  assert.deepEqual(matches("22 放行"), []);
+  assert.equal(matches("22 drop").length, 8);
+  post("batch", { id: 4, traces: ["1", "10"].map(id => ({ ...denied,
+    packet: { ...denied.packet, sourceIp: "2001:db8:1:0:0:0:0:" + id, destinationIp: "2001:db8:2:0:0:0:0:10" } })) });
+  assert.deepEqual(matches("2001:DB8:1::1"), ["#1 · TCP"]);
+  assert.deepEqual(matches("2001:db8:1:0:0:0:0:1"), ["#1 · TCP"]);
+  assert.equal(f.traceList.all().find(n => n.tag === "code").textContent, "[2001:db8:1::1]:44300 → [2001:db8:2::10]:22");
+});
+
+test("a pending trace completion cannot steal the search tab, and invalid form input clears old results", () => {
+  const { fields: f, post } = panel();
+  const packet = { sourceIp: "192.0.2.1", destinationIp: "198.51.100.20", protocol: "tcp",
+    sourcePort: 42000, destinationPort: 22 };
+  const trace = { packet, steps: [], outcome: { verdict: "ACCEPT" } };
+  post("batch", { id: 1, busy: true, traces: [] });
+  assert.equal(f.traces.hidden, false);
+  f.searchTab.click();
+  post("batch", { id: 1, busy: false, traces: [trace] });
+  assert.equal(f.hits.hidden, false, "keep the tab selected while the worker was running");
+  f.traceTab.click();
+  assert.equal(f.traceList.childElementCount, 1);
+  f.simulate.fire("invalid");
+  assert.equal(f.results.hidden, true);
+  assert.equal(f.traceList.childElementCount, 0);
+  assert.equal(f.packet.open, true);
+  assert.match(f.batchMessage.textContent, /65535/);
+});
+
+test("a failed check does not present zero issues as a clean result", () => {
+  const { fields: f, post, state } = panel();
+  post("state", { ...state, error: "文件不能超过 256 KiB" });
+  assert.equal(f.issueCount.textContent, "");
+  assert.equal(f.problemStatus.hidden, true);
+  assert.match(f.stateMessage.textContent, /256 KiB/);
+});
+
+test("an implicit ACCEPT never appears in the confirmed verdict filter or counts", () => {
+  const { fields: f, post } = panel();
+  const packet = { sourceIp: "192.0.2.1", destinationIp: "198.51.100.20", protocol: "tcp",
+    sourcePort: 42000, destinationPort: 80 };
+  const allowed = { packet, steps: [], stopRange: { line: 0 },
+    outcome: { kind: "defaultPolicy", message: "default policy ACCEPT", verdict: "ACCEPT" } };
+  const assumed = { ...allowed, implicitDefaultAccept: true, stopText: "-A INPUT -p tcp --dport 22 -j DROP" };
+  post("batch", { id: 1, traces: [assumed, allowed] });
+  assert.equal(f.counts.textContent, "放行 1 · 推定放行 1");
+  const first = f.traceList.children[0].all();
+  assert.equal(first.find(item => item.tag === "strong").textContent, "推定放行");
+  assert.ok(first.some(item => item.textContent?.includes("参考位置")));
+  for (const term of ["accept", "放行"]) {
+    f.filter.value = term;
+    f.filter.fire("input");
+    assert.equal(f.traceList.childElementCount, 1);
+    assert.equal(f.traceList.children[0].children[0].children[0].textContent, "#2 · TCP");
+  }
+  f.filter.value = "";
+  f.verdict.value = "assumed";
+  f.verdict.fire("change");
+  assert.equal(f.traceList.childElementCount, 1);
+  assert.equal(f.traceList.children[0].children[0].children[0].textContent, "#1 · TCP");
 });

@@ -1,6 +1,6 @@
 import { parentPort, workerData } from "node:worker_threads";
 import { basename } from "node:path";
-import { review, replay, replayBatch, searchRules, traceBatch } from "./engine.mjs";
+import { review, replay, replayBatch, preview, searchRules, traceBatch } from "./engine.mjs";
 import { loadBundle, loadCapture, loadRegressions } from "./bundle.js";
 import { isDeepStrictEqual } from "node:util";
 
@@ -64,6 +64,9 @@ async function openReplay({ manifest, fingerprint }) {
 
 if (workerData.manifest) {
   parentPort.postMessage(await openReplay(workerData).catch(e => ({ error: e.message })));
+} else if (workerData.preview === true) {
+  const { before, after, packets, family } = workerData;
+  parentPort.postMessage(JSON.parse(preview(before, after, packets, family)));
 } else {
   const { text, family, packet, query, packets } = workerData;
   const result = query !== undefined ? searchRules(text, family, query)

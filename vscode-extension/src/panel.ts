@@ -69,6 +69,7 @@ h2, h3 { font-size: 1em; font-weight: 600 }
 .bar { display: flex; align-items: center; gap: 5px; flex-wrap: wrap }
 .bar > button { flex: 1 1 auto }
 header { padding-top: 9px }
+#compareTools { margin-top: 6px }
 #current { margin: 10px 0; gap: 7px }
 #filename { font-weight: 600; flex: 1; unicode-bidi: plaintext }
 .badge {
@@ -139,6 +140,10 @@ footer button { padding: 5px 3px }
     <button class="secondary" id="sample">打开示例</button>
     <button class="secondary" id="check" disabled>检查</button>
   </div>
+  <div class="bar" id="compareTools">
+    <button class="secondary" id="compare" title="选旧版、新版和查询 JSON，在本机预览变化"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="3" cy="3" r="2"/><circle cx="13" cy="13" r="2"/><path d="M3 5v5q0 3 3 3h2m-2-2 2 2-2 2M13 11V6q0-3-3-3H8m2-2L8 3l2 2"/></svg>比较两版</button>
+    <button class="link" id="replay">打开回放报告</button>
+  </div>
   <div id="current" class="bar" hidden><span class="badge" id="family"></span><span id="filename"></span></div>
   <p id="stateMessage" role="status" hidden></p>
 </header>
@@ -147,6 +152,7 @@ footer button { padding: 5px 3px }
     <h2>从一份规则开始</h2>
     <p>打开本地 .v4 或 .v6 文件，查看问题和关联行。编辑时自动检查。</p>
     <p>手边没有文件？点「打开示例」，再点「试用数据」，看看哪些规则决定了数据包的去向。</p>
+    <p>已有两份规则和查询 JSON？点「比较两版」，查看裁决和路径变化。</p>
     <p class="note">在本地分析，不修改系统防火墙。</p>
   </section>
   <div id="workspace" hidden>
@@ -194,10 +200,11 @@ footer button { padding: 5px 3px }
       <div id="results" hidden>
         <p class="note" id="counts"></p>
         <div class="filters">
-          <input id="filter" type="search" aria-label="筛选追踪结果" placeholder="筛选地址、端口、结论" autocomplete="off" spellcheck="false">
+          <input id="filter" type="search" aria-label="筛选追踪结果" placeholder="筛选地址、端口、结论" title="按查询字段和裁决筛选。数字匹配端口，#编号定位原查询，多个条件用空格分开。" autocomplete="off" spellcheck="false">
           <select id="verdict" aria-label="按裁决筛选">
             <option value="">全部裁决</option>
-            <option>ACCEPT</option><option>DROP</option><option>REJECT</option><option value="unknown">未裁决</option>
+            <option>ACCEPT</option><option>DROP</option><option>REJECT</option>
+            <option value="assumed">推定放行</option><option value="unknown">未裁决</option>
           </select>
         </div>
         <p class="note" id="filterStatus" role="status"></p>
@@ -206,9 +213,8 @@ footer button { padding: 5px 3px }
     </section>
   </div>
 </main>
-<footer class="bar">
-  <button class="link" id="advanced" hidden>手动输入 JSON</button>
-  <button class="link" id="replay">打开回放报告</button>
+<footer class="bar" id="advancedTools" hidden>
+  <button class="link" id="advanced">手动输入 JSON</button>
 </footer>
 <script nonce="${nonce}">
 "use strict";
@@ -258,7 +264,7 @@ tabs.forEach((tab, index) => {
   });
 });
 
-for (const type of ["open", "sample", "check", "import", "demo", "advanced", "replay"]) {
+for (const type of ["open", "sample", "check", "import", "demo", "advanced", "compare", "replay"]) {
   el(type).addEventListener("click", () => post(type, { revision: state.revision }));
 }
 
@@ -309,7 +315,7 @@ function relation(issue) {
 
 function renderIssues() {
   const rows = state.issues;
-  el("issueCount").textContent = state.busy ? "…" : rows.length;
+  el("issueCount").textContent = state.busy ? "…" : state.error ? "" : rows.length;
   status("problemStatus", state.busy || state.error ? "" :
     rows.length ? "点击行号可定位规则" : "当前规则未发现问题");
   associations = new Map();
@@ -405,6 +411,13 @@ function copyPacket(packet) {
   el("src").focus();
 }
 
+// Native number/required validation can prevent the submit event entirely.
+// Neither error path should leave the last decision under the new query.
+function invalidPacket() {
+  if (!state.file || batch?.busy) return;
+  showBatch({ id: batch?.id ?? 0, traces: [], error: "请填写源和目的 IP，端口须是 0 到 65535 的整数" });
+}
+el("simulate").addEventListener("invalid", invalidPacket, true);
 el("simulate").addEventListener("submit", event => {
   event.preventDefault();
   if (!state.file || batch?.busy) return;
@@ -414,9 +427,7 @@ el("simulate").addEventListener("submit", event => {
   if (!["tcp", "udp"].includes(proto) ||
       !/^\d+$/.test(sourcePort) || !/^\d+$/.test(destinationPort) ||
       Number(sourcePort) > 65535 || Number(destinationPort) > 65535) {
-    status("batchMessage", "端口须是 0 到 65535 的整数", true);
-    selectTab(el("traceTab"));
-    return;
+    return invalidPacket();
   }
   post("simulate", { revision: state.revision, packet: {
     src: el("src").value.trim(), dst: el("dst").value.trim(), proto,
@@ -424,10 +435,21 @@ el("simulate").addEventListener("submit", event => {
   } });
 });
 
-const labels = { ACCEPT: "放行", DROP: "丢弃", REJECT: "拒绝", unknown: "未裁决" };
-const verdict = trace => trace.outcome.verdict ?? "unknown";
+const labels = { ACCEPT: "放行", DROP: "丢弃", REJECT: "拒绝", assumed: "推定放行", unknown: "未裁决" };
+const verdict = trace => trace.implicitDefaultAccept ? "assumed" : trace.outcome.verdict ?? "unknown";
 const hasPorts = packet => ["tcp", "udp"].includes(packet.protocol.toLowerCase());
-const endpoint = (ip, port) => (ip.includes(":") ? "[" + ip + "]" : ip) + ":" + port;
+
+// The engine renders all eight IPv6 groups. The browser's local URL parser
+// gives us one spelling for compressed, expanded and IPv4-mapped addresses.
+function address(value) {
+  if (!value.includes(":") || !/^[0-9a-f:.]+$/i.test(value)) return value;
+  try {
+    return new URL("https://[" + value + "]").hostname.slice(1, -1);
+  } catch {
+    return value; // A search term can also be a partial address.
+  }
+}
+const endpoint = (ip, port) => (ip.includes(":") ? "[" + address(ip) + "]" : ip) + ":" + port;
 
 function pathStep(step, i, index, id) {
   const event = step.event;
@@ -447,11 +469,12 @@ function pathStep(step, i, index, id) {
 
 function traceRow({ trace, index }) {
   const id = batch.id, packet = trace.packet, result = verdict(trace);
-  const tone = result === "ACCEPT" ? "pass" : result === "unknown" ? "warning" : "deny";
+  const provisional = result === "unknown" || result === "assumed";
+  const tone = result === "ACCEPT" ? "pass" : provisional ? "warning" : "deny";
   const row = node("article");
   const heading = node("h3", undefined, "meta");
   heading.append(node("span", "#" + (index + 1) + " · " + packet.protocol.toUpperCase()),
-    node("strong", result === "unknown" ? labels.unknown : result, tone));
+    node("strong", provisional ? labels[result] : result, tone));
   if (hasPorts(packet)) {
     const reuse = node("button", "带入表单", "reuse");
     reuse.addEventListener("click", () => copyPacket(packet));
@@ -459,7 +482,7 @@ function traceRow({ trace, index }) {
   }
   const endpoints = hasPorts(packet)
     ? endpoint(packet.sourceIp, packet.sourcePort) + " → " + endpoint(packet.destinationIp, packet.destinationPort)
-    : packet.sourceIp + " → " + packet.destinationIp;
+    : address(packet.sourceIp) + " → " + address(packet.destinationIp);
   row.append(heading, node("code", endpoints, "endpoint"), node("p", trace.summary || trace.outcome.message));
   const context = [trace.table && ("表 " + trace.table + (trace.tableIndex === undefined ? "" : " [" + trace.tableIndex + "]")),
     trace.entryChain && ("链 " + trace.entryChain),
@@ -467,7 +490,8 @@ function traceRow({ trace, index }) {
     .filter(Boolean).join(" · ");
   if (context) row.append(node("p", context, "meta"));
   if (trace.stopRange) {
-    row.append(jumpButton("停止位置 · 第 " + (trace.stopRange.line + 1) + " 行",
+    const caption = result === "assumed" ? "规则片段参考位置" : "停止位置";
+    row.append(jumpButton(caption + " · 第 " + (trace.stopRange.line + 1) + " 行",
       { kind: "stop", index, id }, trace.stopText));
   } else {
     row.append(node("p", "无可定位的停止位置", "note"));
@@ -488,17 +512,29 @@ function traceRow({ trace, index }) {
 
 function renderTraces() {
   if (!batch?.traces?.length) return;
-  const terms = el("filter").value.trim().toLowerCase().split(/\s+/);
+  const terms = el("filter").value.trim().toLowerCase().split(/\s+/).map(address);
   const kind = el("verdict").value;
   const filtered = [];
   for (const [index, trace] of batch.traces.entries()) {
     const result = verdict(trace);
     if (kind && kind !== result) continue;
     const p = trace.packet;
-    const text = ["#" + (index + 1), p.sourceIp, p.destinationIp,
-      ...(hasPorts(p) ? [p.sourcePort, p.destinationPort] : []), p.inIface, p.outIface, trace.table, trace.entryChain,
-      p.protocol, labels[result], result, trace.summary, trace.outcome.message, trace.stopText].join(" ").toLowerCase();
-    if (terms.every(term => text.includes(term))) filtered.push({ trace, index });
+    // The stop line may be a skipped rule, a comment or an uncertain match.
+    // Its literal action and ports are not the query's outcome or endpoints.
+    const src = address(p.sourceIp), dst = address(p.destinationIp);
+    const text = [src, dst, p.inIface, p.outIface, trace.table, trace.entryChain,
+      p.protocol, labels[result], result, trace.summary].join(" ").toLowerCase();
+    if (terms.every(term => {
+      if (/^#\d+$/.test(term)) return term === "#" + (index + 1);
+      if (/^\d+$/.test(term)) return hasPorts(p)
+        ? Number(term) === p.sourcePort || Number(term) === p.destinationPort : term === p.protocol;
+      if (/^(\d+\.){3}\d+$/.test(term) || term.includes("::") || term.split(":").length === 8)
+        return term === src || term === dst;
+      if (term === "tcp" || term === "udp") return term === p.protocol;
+      if (Object.hasOwn(labels, term.toUpperCase()) || Object.values(labels).includes(term))
+        return term === result.toLowerCase() || term === labels[result];
+      return text.includes(term);
+    })) filtered.push({ trace, index });
   }
   status("filterStatus", filtered.length ? "显示 " + filtered.length + " / " + batch.traces.length + " 项" :
     "没有符合筛选条件的查询");
@@ -509,6 +545,7 @@ el("filter").addEventListener("input", renderTraces);
 el("verdict").addEventListener("change", renderTraces);
 
 function showBatch(message) {
+  const started = message?.id !== batch?.id;
   batch = message;
   const traces = message?.traces ?? [];
   const busy = !!message?.busy;
@@ -524,11 +561,11 @@ function showBatch(message) {
     status("batchMessage", "");
     return;
   }
-  selectTab(el("traceTab"));
+  if (started) selectTab(el("traceTab"));
   status("batchMessage", message.error || (busy ? "正在追踪…" :
     [message.name, "共 " + traces.length + " 个查询"].filter(Boolean).join(" · ")), message.error);
   if (!traces.length) return;
-  const totals = { ACCEPT: 0, DROP: 0, REJECT: 0, unknown: 0 };
+  const totals = { ACCEPT: 0, DROP: 0, REJECT: 0, assumed: 0, unknown: 0 };
   for (const trace of traces) totals[verdict(trace)]++;
   el("counts").textContent = Object.entries(totals).filter(([, n]) => n)
     .map(([key, n]) => labels[key] + " " + n).join(" · ");
@@ -546,7 +583,7 @@ window.addEventListener("message", ({ data }) => {
     el("current").hidden = !data.file;
     el("intro").hidden = !!data.file;
     el("workspace").hidden = !data.file;
-    el("advanced").hidden = !data.file;
+    el("advancedTools").hidden = !data.file;
     el("check").disabled = !data.file || !!data.busy;
     el("filename").textContent = data.file || "";
     el("family").textContent = data.family === "ipv6" ? "IPv6" : "IPv4";

@@ -21,6 +21,8 @@
 
 界面中的 `#4` 对应 SARIF 的 `packetIndex = 3`。若规则依赖未知接口等条件，结果为「未裁决」。悬停在对应步骤可查看原因。没有源码位置的结果不会生成虚构坐标。
 
+**只想临时比较两份规则？** 安装[本地构建的 0.7.0 开发版](../bridges/vscode/README.md#在仓库根目录构建)，点「比较两版」，依次选上面演示中的 `before.v4`、`after.v4` 和 `packets.json`。筛选「仅路径变化」可看到原编号 #4。[双版预览](../vscode-extension/README.md#直接比较两版规则)会使用未保存的编辑，显示两份文件的解析错误和推定默认放行。它不读取报告清单，也不生成证据。需要复核已有结果时，请保留原始报告包并使用「打开回放报告」。
+
 ## 一条命令生成演示
 
 准备 MoonBit、Python 3.10+、Node.js 24.5+。在仓库根目录执行，无需克隆主仓或安装扩展。首次运行需要 Mooncakes 索引和已发布的 [v0.3.0 CLI](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0)。如果本机没有索引，先运行一次 `moon -C bridges/mooncap update`。

@@ -1,5 +1,11 @@
 # 开发日志
 
+## 2026-12-26 · P12 双版预览与交互复测
+
+- 扩展开发版 0.7.0 新增[比较两版](../vscode-extension/README.md#直接比较两版规则)。[MoonBit](../bridges/vscode/engine/preview.mbt)保留查询顺序、重复项、未裁决原因和 UTF-16 位置。双版预览只读本地规则和查询，支持未保存编辑。已保存报告继续复算验证。
+- 复测修复了聚焦结果后筛选打不开、交换后跳到已隐藏记录、无位置时遗留选区等问题。推定默认放行不再被标记为明确权限变化，其他表的解析错误可直接定位。拒绝重复 BOM，单文件追踪按实际端口和裁决筛选。
+- [Windows 复测](compatibility.md#p12-双版预览和鼠标复测)通过六模块双后端、P6–P10 验收、34 项 Node 测试、12 组双版 CLI 对照和隔离宿主。已在本地打包并核对 ZIP 与 VSIX。公开下载仍指向 v0.6.1，体验维护 #2 保留独立使用者试用要求。
+
 ## 2026-12-26 · 发布 v0.6.1
 
 - [首个 GitHub Release](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.6.1) 对应[已通过三平台验收的提交](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/51982494438)。[首页](../README.md)提供完整 ZIP 和单独 VSIX 的直接下载链接，首次试用只需 ZIP。

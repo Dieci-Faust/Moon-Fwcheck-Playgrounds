@@ -34,7 +34,6 @@ async function main() {
     const runner = path.join(temp, "runner");
     const workspace = path.join(temp, "workspace");
     const extensions = path.join(temp, "extensions");
-    const marker = path.join(temp, "passed");
     for (const dir of [runner, workspace, extensions]) fs.mkdirSync(dir);
     const replay = ["before.v4", "after.v4", "packets.json", "compare.sarif", "analysis.sarif",
       "merged.sarif", "replay.json"];
@@ -67,14 +66,13 @@ async function main() {
     fs.copyFileSync(path.join(__dirname, "host.cjs"), path.join(runner, "host.cjs"));
     const env = {
       ...process.env, FWCHECK_EXTENSIONS: extensions, FWCHECK_TEST_WORKSPACE: workspace,
-      FWCHECK_SUCCESS: marker,
     };
     for (const key of ["ELECTRON_RUN_AS_NODE", "VSCODE_IPC_HOOK_CLI", "VSCODE_PORTABLE"]) {
       delete env[key];
     }
-    const profile = [`--user-data-dir=${path.join(temp, "data")}`, `--extensions-dir=${extensions}`];
+    const profile = mode => [`--user-data-dir=${path.join(temp, mode + "-data")}`, `--extensions-dir=${extensions}`];
     const options = { env, stdio: "inherit", windowsHide: true, timeout: 90000, killSignal: "SIGKILL" };
-    const install = [...profile, "--install-extension", vsix, "--force"];
+    const install = [...profile("workspace"), "--install-extension", vsix, "--force"];
     if (process.platform === "win32") {
       // code.cmd needs cmd.exe. Quoted environment variables keep paths with spaces intact.
       const cliEnv = { ...env };
@@ -87,14 +85,19 @@ async function main() {
     } else {
       execFileSync(cli, install, options);
     }
-    execFileSync(executable, [
-      workspace, ...profile, "--disable-updates", "--disable-telemetry", "--disable-workspace-trust",
-      "--skip-welcome", "--skip-release-notes", "--disable-gpu",
-      ...(process.platform === "linux" && process.env.CI ? ["--no-sandbox"] : []),
-      `--extensionDevelopmentPath=${runner}`, `--extensionTestsPath=${path.join(runner, "run.cjs")}`,
-    ], options);
-    assert.ok(fs.existsSync(marker), "VS Code exited without completing host tests");
-    console.log(`PASS installed VSIX in VS Code ${fs.readFileSync(marker, "utf8")}`);
+    // Use separate profiles to keep the empty window free of restored editors.
+    for (const mode of ["empty", "workspace"]) {
+      const marker = path.join(temp, "passed-" + mode);
+      execFileSync(executable, [
+        ...(mode === "empty" ? [] : [workspace]), ...profile(mode),
+        "--disable-updates", "--disable-telemetry", "--disable-workspace-trust",
+        "--skip-welcome", "--skip-release-notes", "--disable-gpu",
+        ...(process.platform === "linux" && process.env.CI ? ["--no-sandbox"] : []),
+        `--extensionDevelopmentPath=${runner}`, `--extensionTestsPath=${path.join(runner, "run.cjs")}`,
+      ], { ...options, env: { ...env, FWCHECK_SUCCESS: marker, FWCHECK_WINDOW: mode } });
+      assert.ok(fs.existsSync(marker), "VS Code exited without completing " + mode + " tests");
+      console.log(`PASS installed VSIX in VS Code ${fs.readFileSync(marker, "utf8")} (${mode})`);
+    }
   } finally {
     assert.equal(path.dirname(fs.realpathSync(temp)), parent);
     fs.rmSync(temp, { recursive: true, force: true, maxRetries: 8, retryDelay: 150 });

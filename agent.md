@@ -2,7 +2,7 @@
 
 ## 从哪里开始
 
-当前已实现 **P0–P10**，扩展版本为 [0.6.1](vscode-extension/package.json)。体验维护 #2 已完成首轮侧栏、搜索、批量追踪和真实宿主复测。维护目标是用已发布的 MoonBit 社区包组成可复现的应用。优先保证裁决、未裁决原因、报告和源码坐标准确，再评估精简主仓的可能性。开发在本仓完成，主仓独立、零第三方依赖。
+当前已实现 **P0–P10、P12**，扩展开发版为 [0.7.0](vscode-extension/package.json)，公开试用包仍为 [v0.6.1](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.6.1)。维护目标是用已发布的 MoonBit 社区包组成可复现的应用。优先保证裁决、未裁决原因、报告和源码坐标准确，再评估精简主仓的可能性。开发在本仓完成，主仓独立、零第三方依赖。
 
 | 想了解什么 | 从这里看 |
 | --- | --- |
@@ -11,7 +11,7 @@
 | 依赖取舍和既有实测 | [兼容性记录](docs/compatibility.md) · [开发日志](docs/development-log.md) |
 | 检查和交付方式 | [模块验收](scripts/check_consumer.py) · [Actions 工作流](.github/workflows/minimal-consumer.yml) |
 
-下一项规划是 [P12 双版预览](ROADMAP.md#p12-在-vs-code-直接比较两版规则)。先用 [P6 四包](docs/replay.md)与 [P7 缩小 SSH 来源的反例](bridges/policy/)跑通[验收样例](ROADMAP.md#用哪些例子验收)，读 [MoonBit 双版复算](bridges/vscode/engine/replay.mbt)和[扩展回放入口](vscode-extension/src/replay.ts)。区分临时预览与已有报告复验。体验维护 #2 并行开展。等第二个独立维护的调用方实际复用同一段逻辑，再启动 [P11](ROADMAP.md#p11-是否提取公共包) 评估。
+[P12 双版预览](ROADMAP.md#p12-在-vs-code-直接比较两版规则)从 [MoonBit 预览](bridges/vscode/engine/preview.mbt)和[编辑器入口](vscode-extension/src/preview.ts)接手。先复测 [P6 四包和 P7 缩小 SSH 来源](ROADMAP.md#用哪些例子验收)。[体验维护 #2](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/issues/2) 仍需两位独立使用者试用，自动化和开发者鼠标复测不计入人数。下一项候选是 [P13 违反来源](ROADMAP.md#p13-按要求解释违反来源)。等第二个独立维护的调用方实际复用同一段逻辑，再启动 [P11](ROADMAP.md#p11-是否提取公共包) 评估。
 
 涉及范围归因时，先复现[四地址评审](docs/review.md#先看一次结果)，读 [MoonBit 选包逻辑](bridges/policy/engine/project.mbt)、[路径复核](scripts/policy-review.mjs)和[违反来源统计](bridges/policy/engine/review.mbt)。P7 首个反例是 `.0`，P9 新增回归从 `.2` 开始。P10 对同一项要求同时记录既有违反和新增回归。
 
@@ -43,7 +43,7 @@ python scripts/check_consumer.py vscode
 python scripts/check_consumer.py policy
 ```
 
-每项检查包来源、导入边界、格式、Wasm 和 JS 测试，逐字节比较两个后端的发布构建输出。三个标准输入命令单独用 Wasm 验收。下表为扩展 0.6.1 时的测试基线。
+每项检查包来源、导入边界、格式、Wasm 和 JS 测试，逐字节比较两个后端的发布构建输出。三个标准输入命令单独用 Wasm 验收。下表为扩展 0.7.0 时的测试基线。
 
 | 模块 | 每后端测试数 | 重点复核 |
 | --- | ---: | --- |
@@ -51,7 +51,7 @@ python scripts/check_consumer.py policy
 | [P2 IPSet](bridges/ipset/) | 6 | 每族 6 项变 3 项、20 次裁决一致、步数 112 → 63。跨过例外规则合并的反例必须改变裁决 |
 | [P3/P8 MoonCap](bridges/mooncap/) | 21 | 四包比较有 2 个裁决变化、1 个路径变化和 1 个相同。第 4 项从第 6 行分歧，新版第 8 行放行 |
 | [P4 SARIF](bridges/sarif/) | 11 | 3 个 run 各含 7、4、3 条结果，保留 8 条追踪和 4 处关联位置。删掉 `codeFlows` 仍符合 Schema，但合并工具 `--verify` 必须退出 1 |
-| [P5 编辑器](bridges/vscode/) | 32 | `unicode.v6` 选中 `BAD🌙`，1800 行样例命中第 137、1671 行。另有 27 项 Node 测试和 VSIX 打包检查 |
+| [P5/P12 编辑器](bridges/vscode/) | 41 | `unicode.v6` 选中 `BAD🌙`，1800 行样例命中第 137、1671 行。另有 34 项 Node 测试、12 组双版 CLI 对照和 VSIX 打包检查 |
 | [P7/P9/P10 策略集合](bridges/policy/) | 20 | 确认回归为 `192.0.2.2/31`。核对最小地址、区域索引和追踪坐标。分开统计旧版已违反、符合或未知的部分 |
 
 P3–P5 和端到端检查需要[固定 SHA-256 的主仓 CLI](scripts/fwcheck_cli.py)。首次会下载 v0.3.0 的 `main.wasm`，也可用 `--cli PATH` 指定本地附件。P4 的报告和规则位于 `bridges/sarif/_build/reports/`。P5 以 `npm ci --ignore-scripts` 重建锁定依赖，输出 `vscode-extension/_build/moon-fwcheck.vsix`。
@@ -103,6 +103,12 @@ SARIF 合并保留完整 run，外部对照不能覆盖原件。固定样例有�
 [主仓位置](bridges/vscode/README.md#坐标约定)的行列从 1 开始，列与长度按 Unicode 码点计。VS Code 从 0 开始，以 UTF-16 码元表示左闭右开选区。用原文分别换算两端，禁止把码点长度直接加到 UTF-16 起点上。仅当缓冲区仍保留开头 BOM，才在第一行补回入口移除的一个 BOM。复测 CRLF、非 BMP、组合字符、空选区和越界。
 
 保留两个显式 `onLanguage` 激活事件。主位置、关联位置和执行步骤共用坐标转换。按文档 URI、版本及原始字节摘要绑定快照，拒绝过期或未保存的编辑。仅使用复算的跳转位置，无位置时不构造选区。改动格式时同步[生成器](scripts/replay.py)、[加载器](vscode-extension/src/bundle.ts)、[MoonBit 复算](bridges/vscode/engine/replay.mbt)和真实宿主测试。
+
+### P12 双版预览
+
+预览只比较本地同族的两份规则和 1–64 条 `filter/INPUT` 五元组。保留原编号、重复查询和 CLI 的四类统计。只有明确的 `ACCEPT` 与 `DROP` 或 `REJECT` 互换才标记放行变化。缺少入口链声明的推定默认放行标为参考位置。完整显示两侧解析错误，即使出错的表不参与查询。已有报告仍须验证 SARIF 和清单。
+
+用隔离安装包在空窗口和已有工程中点「比较两版」。定位 #4 后再点筛选，切换到 #1 的单步并交换，检查两列和选区没有回到 #4。复测错误定位、无位置、未保存规则与查询、磁盘替换、刷新、关闭。允许预览未保存输入，禁止自动保存。三份快照中任何一份变化都要阻止旧跳转。[安装后的宿主验收](vscode-extension/test/host.cjs)检查实际选区。
 
 ### P7 要求与回归
 

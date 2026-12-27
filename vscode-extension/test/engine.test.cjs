@@ -138,3 +138,34 @@ test("worker keeps malformed queries atomic and classifies uncertain matches sep
   assert.equal(traces[0].outcome.kind, "uncertainMatch");
   assert.equal(traces[0].outcome.verdict, undefined);
 });
+
+test("preview worker accepts a single query or 64 ordered queries, never a truncated 65", async t => {
+  const before = "-A INPUT -j REJECT", after = "-A INPUT -j ACCEPT";
+  const compare = packets => send(t, undefined, { preview: true, before, after, packets });
+  const single = await compare(packet);
+  assert.equal(single.error, undefined);
+  assert.equal(single.packets[0].access, "gained");
+  const batch = Array(64).fill(JSON.parse(packet));
+  const full = await compare(JSON.stringify(batch));
+  assert.equal(full.summary.verdictChanged, 64);
+  assert.deepEqual(full.packets, batch.map((_, index) => ({ ...single.packets[0], index })));
+  const overflow = await compare(JSON.stringify([...batch, batch[0]]));
+  assert.match(overflow.error, /64/);
+  assert.equal(overflow.packets, undefined);
+  assert.equal(overflow.summary, undefined);
+});
+
+test("preview never drops single-file conditions or accepts a partial invalid batch", async t => {
+  const before = "-A INPUT -i lan0 -j ACCEPT", after = "-A INPUT -j DROP";
+  const probe = JSON.parse(packet);
+  const extended = JSON.stringify({ ...probe, inIface: "lan0", chain: "INPUT" });
+  const tracked = await send(t, before, { packets: extended });
+  assert.equal(tracked.traces[0].outcome.verdict, "ACCEPT");
+  for (const invalid of [extended, JSON.stringify({ ...probe, src: "2001:db8::1" }),
+    packet.replace('"sport":42000', '"sport":42000,"sport":80')]) {
+    const result = await send(t, undefined, { preview: true, before, after, packets: `[${packet},${invalid}]` });
+    assert.match(result.error, /第 2 项/);
+    assert.equal(result.packets, undefined);
+    assert.equal(result.summary, undefined);
+  }
+});

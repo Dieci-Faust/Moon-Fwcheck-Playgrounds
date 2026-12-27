@@ -46,6 +46,7 @@ def unpack(vsix, expected, work):
 CHECK = r"""
 import assert from "node:assert/strict";
 import { once } from "node:events";
+import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { Worker } from "node:worker_threads";
 
@@ -86,6 +87,29 @@ assert.deepEqual(policy.policy.checks[0].regressed, ["192.0.2.128/25"]);
 assert.equal(policy.packets[0].left.packet.sourceIp, "192.0.2.128");
 assert.deepEqual(stops(policy, policy.packets[0]), [["ACCEPT", 8, "-A"], ["DROP", 3, ":INPUT"]]);
 console.log("PASS downloaded policy: three requirements, #1 ACCEPT L8 -> DROP L3");
+
+// Compare only the three selected files. The preview must also work with
+// rules from one demo and queries from another, without a replay manifest.
+const packets = await readFile(join(dir, "moon-fwcheck-replay", "packets.json"), "utf8");
+async function preview(source, queries = packets) {
+  const workerData = { ...source, preview: true, packets: queries };
+  const worker = new Worker(resolve("worker.mjs"), { workerData, execArgv: [] });
+  const [value] = await once(worker, "message");
+  assert.equal(value.error, undefined);
+  return value;
+}
+const four = await preview(replay.sources[0]);
+assert.deepEqual(four.summary, replay.summary);
+assert.deepEqual(four.packets[3], replay.packets[3]);
+const sample = await preview(policy.sources[0]);
+assert.deepEqual(sample.summary, { verdictChanged: 0, pathChanged: 0, same: 4, undecided: 0 });
+const five = JSON.parse(packets);
+five.push({ ...five[3], src: "192.0.2.128" });
+const witness = await preview(policy.sources[0], JSON.stringify(five));
+assert.deepEqual(witness.packets.slice(0, 4), sample.packets);
+assert.equal(witness.packets[4].access, "lost");
+assert.deepEqual(stops(policy, witness.packets[4]), stops(policy, policy.packets[0]));
+console.log("PASS downloaded preview: four unchanged samples, SSH loss only on #5");
 
 const capture = await open("capture");
 assert.deepEqual(capture.summary, { verdictChanged: 33, pathChanged: 17, same: 16, undecided: 0 });
