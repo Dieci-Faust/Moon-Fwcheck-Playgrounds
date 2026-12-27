@@ -1,0 +1,6 @@
+[
+  {"chain":"FORWARD","src":"2001:db8:1::10","dst":"2001:db8:2::10","proto":"udp","sport":42000,"dport":53},
+  {"chain":"FORWARD","src":"2001:db8:2::10","dst":"2001:db8:1::10","proto":"udp","sport":42000,"dport":53},
+  {"chain":"FORWARD","src":"2001:db8:1::10","dst":"2001:db8:1::11","proto":"udp","sport":42000,"dport":53},
+  {"chain":"FORWARD","src":"2001:db8:2::10","dst":"2001:db8:3::20","proto":"udp","sport":42000,"dport":53}
+]

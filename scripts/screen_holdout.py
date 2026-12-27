@@ -1,0 +1,189 @@
+"""Screen external metadata with the pinned, offline M10 script and public bridge fixtures."""
+
+import argparse
+import hashlib
+import json
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SCREEN_COMMIT = "647faa3f88667149d45aecb4e528a66965894641"
+M10 = Path("benchmarks/m10")
+PINS = {
+    "screen.mbtx": "032688d79ad7fd51239461ec017bc672a5c1c173f02671308a1bc7e2f58761fe",
+    "seen.json": "e31f0d38e8688b894384031a658edb6991cb364b7805fee28beafd2fc0d3ca6e",
+    "pilot.json": "89e967c1822711e414ac2055f12266a9e4e72e5830e40f131ef43529f2c6ed5f",
+}
+CASES = Path("minimal-consumer/cases/fixtures")
+# Before updating a fixture, append its previous SHA-256 LF to HISTORY under
+# its old family, including on removal or rename. Keep all prior entries.
+# Review changed paths and re-pin both hashes after extending the exclusions.
+HISTORY: dict[str, set[str]] = {}
+FILES_SHA256 = "5f3993338ec70a034e9c1b1a68a53cbfbc613de803022567c7165f040a733c67"
+INVENTORY_SHA256 = "d4bd8d53328217919bbfe50fb341d4aaf1311790c6e12a6d7cb58a7f6d9f2eb9"
+
+
+class ScreenError(Exception):
+    """A message safe to show without disclosing paths, metadata or tool output."""
+
+
+def sha256(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def normalized(path):
+    return path.read_bytes().replace(b"\r\n", b"\n")
+
+
+def fingerprint(value):
+    return sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode())
+
+
+def public_files(bridges):
+    """Index public sources only. Build outputs and installed packages are not fixtures."""
+    files = {}
+    pending = [bridges]
+    while pending:
+        for path in pending.pop().iterdir():
+            if path.name in {".mooncakes", "_build", "target", "node_modules", ".git"}:
+                continue
+            if path.is_symlink() or not path.resolve().is_relative_to(bridges):
+                raise ScreenError("Unexpected link in bridge sources.")
+            if path.is_dir():
+                pending.append(path)
+            elif path.suffix in {".v4", ".v6"}:
+                files[path.relative_to(bridges).as_posix()] = sha256(normalized(path))
+    return files
+
+
+def exclusions(files, history):
+    families, digests = set(history), set(files.values())
+    for retired in history.values():
+        digests.update(retired)
+    for name in files:
+        path = Path(name)
+        if path.is_relative_to(CASES):
+            families.add(path.relative_to(CASES).parts[0])
+        else:
+            families.add("playgrounds-" + path.parts[0])
+    return families, digests
+
+
+def inventory(bridges):
+    files = public_files(bridges)
+    # A set of hashes alone cannot detect removal of a duplicate or a path swap.
+    if fingerprint(files) != FILES_SHA256:
+        raise ScreenError("Public fixture paths or LF hashes differ from the pinned inventory.")
+    families, digests = exclusions(files, HISTORY)
+    index = {"m10": PINS, "families": sorted(families), "sha256LF": sorted(digests)}
+    if fingerprint(index) != INVENTORY_SHA256:
+        raise ScreenError("The exclusion inventory differs from the pinned version.")
+    return families, digests
+
+
+def require_external(directory, fwcheck):
+    # Compare existing directories by identity too. Windows can spell the same
+    # directory with either a drive path or an extended-length path prefix.
+    directory = directory.resolve()
+    for repo in (ROOT, fwcheck):
+        if (not repo.is_dir() or directory.is_relative_to(repo)
+                or any(p.samefile(repo) for p in (directory, *directory.parents))):
+            raise ScreenError("Keep candidate metadata and temporary files outside both repositories.")
+
+
+def run_m10(fwcheck, batch):
+    with tempfile.TemporaryDirectory() as work:
+        stage = Path(work)
+        require_external(stage, fwcheck)
+        (stage / M10).mkdir(parents=True)
+        for name, expected in PINS.items():
+            data = normalized(fwcheck / M10 / name)
+            if sha256(data) != expected:
+                raise ScreenError("M10 inventory or script differs from the pinned version.")
+            (stage / M10 / name).write_bytes(data)
+        # Give M10 the original bytes for its whole-batch and provenance checks.
+        (stage / "batch.json").write_bytes(batch)
+        result = subprocess.run(
+            ["moon", "run", "benchmarks/m10/screen.mbtx", "--target", "wasm",
+             "--frozen", "--", "batch.json"],
+            cwd=stage, capture_output=True, timeout=90,
+        )
+        if result.returncode:
+            raise ScreenError("M10 screening failed. Check candidate metadata and the MoonBit toolchain.")
+        return json.loads(result.stdout)
+
+
+def extend_report(report, rows, families, digests):
+    # A duplicate in another bridge or in M10 needs no second registry owner.
+    overlaps = {row["family"] for row in rows if row["sha256LF"] in digests}
+    for group in report["groups"]:
+        if group["family"] in families:
+            group["reason"] = "seenFamily"
+        elif group["family"] in overlaps and group["reason"] == "needsReview":
+            group["reason"] = "seenContent"
+    pending = sum(len(g["ids"]) for g in report["groups"] if g["reason"] == "needsReview")
+    report.update(pending=pending, excluded=report["candidates"] - pending,
+                  screenCommit=SCREEN_COMMIT, inventorySha256=INVENTORY_SHA256)
+    return report
+
+
+def metadata_row(pairs):
+    # Reject accidental report bodies and private extra fields before staging.
+    row = dict(pairs)
+    if (len(pairs) != 3 or set(row) != {"id", "family", "sha256LF"}
+            or not all(isinstance(v, str) for v in row.values())
+            or not all(re.fullmatch("[a-z0-9-]{1,80}", row[k]) for k in ("id", "family"))
+            or not re.fullmatch("[0-9a-f]{64}", row["sha256LF"])):
+        raise ScreenError("Expected only opaque id, family and sha256LF fields.")
+    return row
+
+
+def screen(fwcheck, metadata):
+    fwcheck = fwcheck.resolve()
+    metadata = metadata.resolve()
+    if metadata.suffix != ".json" or not metadata.is_file():
+        raise ScreenError("Supply a JSON metadata file outside both repositories.")
+    require_external(metadata.parent, fwcheck)
+    if metadata.stat().st_nlink > 1:
+        raise ScreenError("Use an external metadata file without other hard links.")
+    batch = metadata.read_bytes()
+    try:
+        rows = json.loads(batch.decode("utf-8"), object_pairs_hook=metadata_row)
+    except ValueError:
+        raise ScreenError("Invalid UTF-8 JSON metadata.") from None
+    if not isinstance(rows, list) or not rows or any(not isinstance(row, dict) for row in rows):
+        raise ScreenError("Expected a non-empty candidate array.")
+    families, digests = inventory(ROOT / "bridges")
+    report = run_m10(fwcheck, batch)
+    return extend_report(report, rows, families, digests)
+
+
+class Parser(argparse.ArgumentParser):
+    def error(self, message):
+        # argparse normally echoes unexpected arguments, which may be private.
+        super().error("expected --fwcheck FW_CHECK and an external JSON metadata file")
+
+
+def main():
+    parser = Parser(description=__doc__)
+    parser.add_argument("--fwcheck", type=Path, required=True)
+    parser.add_argument("metadata", type=Path)
+    args = parser.parse_args()
+    try:
+        report = screen(args.fwcheck, args.metadata)
+    except ScreenError as error:
+        print(error, file=sys.stderr)
+        return 2
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+        print("Cannot read the inventories, process metadata or run MoonBit.", file=sys.stderr)
+        return 2
+    print(json.dumps(report, separators=(",", ":")))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

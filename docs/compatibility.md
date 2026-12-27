@@ -2,6 +2,18 @@
 
 2026-12-26 · 基线为 [`Dieci-Faust/moon_fwcheck@0.3.0`](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0)。P1 的[模块清单](../bridges/minimal-consumer/moon.mod)只有这一项依赖。下面列出的其他包用于独立试验。
 
+## 公开规则与外部初筛
+
+2026-12-27 · Windows、MoonBit 0.1.20261126、Node.js 26.13.0、Python 3.12.6。P1 两个后端各通过 8 项测试。原入口的 SARIF 字节一致。
+
+| 检查 | 本地结果 |
+| --- | --- |
+| [公开案例](../scripts/check_cases.py) | 10 份快照中有 2 份 IPv6。36 项查询均符合手写预期，32 项给出明确裁决，3 项因连接状态未建模、1 项因缺入接口而未裁决 |
+| [编辑器](../scripts/check_case_editor.mjs) | 对照 v0.8.0 发行 VSIX 中的 `engine.mjs`，与本机构建逐字节一致。核对查询顺序、裁决类型、停止链、源码与 UTF-16 范围。Moby 第 5 项先进入隔离链，缺接口停在第 10 行，已修正初版预期。这里只测追踪入口 |
+| [筛选器](../scripts/test_screen_holdout.py) | 14 项测试含 3 项真实 M10 脚本对照。同名变体 5 份、改名副本 10 份全部排除。额外实测 Windows 扩展路径别名，拒绝仓内元数据、硬链接及仓内临时目录 |
+
+上述结果仅用于回归。外部候选的接收、复核及证据要求见[初筛指南](holdout.md)。
+
 ## SARIF 工具选型
 
 [P4](../bridges/sarif/) 使用 MoonBit 原生 `Json` 按序合并完整 run，配合 [bobzhang/jsonschema 0.1.7](https://github.com/bobzhang/jsonkit.mbt/tree/main/jsonschema) 校验结构。选择 [Microsoft sarif-tools 3.0.5](https://pypi.org/project/sarif-tools/3.0.5/) 作为外部合并对照。该项目提供 [CLI 和测试](https://github.com/microsoft/sarif-tools)及[持续验证](https://github.com/microsoft/sarif-tools/actions/runs/40578401392)。主要依据是它能保留本项目实际使用的诊断、路径和自定义属性。

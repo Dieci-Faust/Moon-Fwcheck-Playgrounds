@@ -1,0 +1,6 @@
+[
+  {"chain":"FORWARD","src":"203.0.113.3","dst":"192.0.2.2","proto":"tcp","sport":42000,"dport":80,"inIface":"wan0","outIface":"br-app"},
+  {"chain":"FORWARD","src":"203.0.113.3","dst":"192.0.2.2","proto":"tcp","sport":42000,"dport":81,"inIface":"wan0","outIface":"br-app"},
+  {"chain":"PUBLISH","src":"203.0.113.3","dst":"192.0.2.2","proto":"tcp","sport":42000,"dport":80,"inIface":"wan0","outIface":"br-app"},
+  {"chain":"PUBLISH","src":"203.0.113.3","dst":"192.0.2.2","proto":"tcp","sport":42000,"dport":81,"inIface":"wan0","outIface":"br-app"}
+]

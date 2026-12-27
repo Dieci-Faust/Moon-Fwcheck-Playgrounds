@@ -1,0 +1,6 @@
+[
+  {"chain":"INPUT","src":"2001:db8:a::10","dst":"2001:db8::1","proto":"tcp","sport":42000,"dport":443},
+  {"chain":"INPUT","src":"2001:db8:a::10","dst":"2001:db8::2","proto":"tcp","sport":42000,"dport":443},
+  {"chain":"INPUT","src":"2001:db8:b::10","dst":"2001:db8::2","proto":"tcp","sport":42000,"dport":443},
+  {"chain":"INPUT","src":"2001:db8:b::10","dst":"2001:db8::1","proto":"tcp","sport":42000,"dport":443}
+]

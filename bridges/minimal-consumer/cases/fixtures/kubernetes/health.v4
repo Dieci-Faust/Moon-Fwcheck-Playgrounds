@@ -1,0 +1,6 @@
+*filter
+:INPUT DROP [0:0]
+:HEALTH - [0:0]
+-A INPUT -j HEALTH
+-A HEALTH -p tcp -m tcp --dport 30000 -j ACCEPT
+COMMIT

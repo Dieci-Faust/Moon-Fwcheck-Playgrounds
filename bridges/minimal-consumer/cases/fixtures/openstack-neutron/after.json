@@ -1,0 +1,5 @@
+[
+  {"chain":"INPUT","src":"192.0.2.10","dst":"198.51.100.20","proto":"tcp","sport":42000,"dport":443},
+  {"chain":"FORWARD","src":"192.0.2.10","dst":"198.51.100.20","proto":"udp","sport":42000,"dport":53},
+  {"chain":"INPUT","src":"192.0.2.10","dst":"198.51.100.20","proto":"udp","sport":42000,"dport":53}
+]

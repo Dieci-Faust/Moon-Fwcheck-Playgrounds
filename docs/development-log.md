@@ -1,5 +1,11 @@
 # 开发日志
 
+## 2026-12-27 · 公开案例与外部评测初筛
+
+- [公开案例库](../bridges/minimal-consumer/cases/)收录五个开源项目的 10 份规则和 36 条本地查询。按固定提交复核 6 份原始材料和 5 份许可证。MoonBit 双后端和扩展的单文件追踪逐项核对，详见[实测记录](compatibility.md#公开规则与外部初筛)。
+- [初筛](holdout.md)复用固定版本的主仓 M10，追加本仓公开规则的家族和摘要排除。两个仓外候选均待独立复核，未对其运行模型或内核。正式留出集仍开放征集。
+- [三平台工作流](../.github/workflows/minimal-consumer.yml)在原有模块内加入案例回放、编辑器定位与合成元数据筛选。扩展、公开试用包和 P10 评审格式均未改变。
+
 ## 2026-12-26 · 发布 v0.8.0
 
 - [附注标签 `v0.8.0`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.8.0)指向[提交 `9115f1c`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/commit/9115f1ca8ae85cbc165a2bb5f8e573d6b01f59a8)。扩展支持直接比较两版规则、区分推定默认放行和实际命中、按要求查看违反来源。[三平台验收](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52051007457)的 20 个作业全部通过，接收端独立重建评审并离线复验。

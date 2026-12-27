@@ -1,0 +1,45 @@
+# 外部评测怎样排除已见样本
+
+[公开案例](../bridges/minimal-consumer/cases/)可以调试、复现和演示。**外部留出集尚未封存。** 正式评测前，由独立保管方核实来源，预先确定要问的问题和对照依据。参与开发的人手写的预期、不同后端算出相同结果、模拟使用者的 CI 都不能充当独立裁决证据。
+
+## 离线试跑
+
+使用 Python 3.10+ 和 MoonBit。准备主仓 [`647faa3` 的 M10 目录](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/647faa3f88667149d45aecb4e528a66965894641/benchmarks/m10)，保留路径 `benchmarks/m10/` 下的 `screen.mbtx`、`seen.json` 和 `pilot.json`。仅需这三个文件，脚本会先检查各自的 SHA-256。其他提交若这三份文件相同也能复用。
+
+在 Playgrounds 根目录执行。第一条只用合成元数据，第二条需要自行在两个仓库外准备下方的示例文件。
+
+```sh
+python scripts/test_screen_holdout.py --fwcheck ../Moon-Fwcheck
+python scripts/screen_holdout.py --fwcheck ../Moon-Fwcheck ../candidates.json
+```
+
+将以下内容保存为 `../candidates.json`。第一项是改名后的 [OpenStack 旧版](../bridges/minimal-consumer/cases/fixtures/openstack-neutron/before.v4)，第二项模拟同源变体，第三项仅演示待复核。三项都不用于评测。
+
+```json
+[
+  {"id":"a","family":"renamed","sha256LF":"a8d3e680a0216f8f0da288ee00625baadf28a301f8a632a795b863c09dc9762f"},
+  {"id":"b","family":"renamed","sha256LF":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},
+  {"id":"c","family":"example","sha256LF":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}
+]
+```
+
+结果应为 `excluded=2`、`pending=1`。即使只有 a 的内容已见，也排除整组 a、b。c 仍需人工核对。退出 0 表示完成筛选，输入不合规、清单不符或工具失败返回 2。
+
+| 分组原因 | 处理 |
+| --- | --- |
+| `seenFamily` | 已见家族，改地址、协议、顺序或更换 IPv4/IPv6 仍排除 |
+| `seenContent` | 组中至少一个摘要已见，整组排除 |
+| `needsReview` | 按原顺序保留组内所有编号，未选择代表样本 |
+
+## 交给保管方
+
+1. **按来源归组。** 每项只含 `id`、`family` 和 `sha256LF`。前两项用不含敏感信息的 1–80 位小写英文字母、数字或连字符。编号不得重复，内容相同的文件须同组。只将完整规则的 CRLF 转为 LF 后计算 64 位小写十六进制 SHA-256，保留其他字节与末尾换行。原件、脱敏映射、清单和报告均留在两个仓库外。元数据文件使用独立副本，临时目录也放在仓外。输出含编号和家族名，不要上传。
+2. **核实未见。** [筛选器](../scripts/screen_holdout.py)先调用[主仓 M10](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/647faa3f88667149d45aecb4e528a66965894641/docs/m10.md)排除已登记的开发家族、历史摘要与双栈试评，再合并本仓公开规则。提交者同时改名、改内容时，仍需比对上游出处、许可、历史接触和派生关系。内联样例、生成器和之前看过的变体也要排除。初筛无法核实申报的摘要或证明独立性。
+3. **先写清对照条件。** 在查看模型输出前，记录代表样本、查询顺序、地址族、表和入口链、接口、连接状态及路由假设、参考来源、工具版本、超时与失败口径。将原始输入、计划和参考证据分别计算摘要并独立保管。只验证规则生成或恢复的上游测试不能给出报文裁决。依赖的条件无法复现时记为证据不足，禁止补猜默认值。
+4. **分开报告。** 上游模拟测试与内核实测分列。保留全部尝试、可比数、已判定数和正确数，未裁决、错误与超时各列，零分母留空。调试过的家族转入回归。正式内核对照另需获授权的隔离环境。这里的命令不会加载规则、发包或计分。
+
+## 维护排除记录
+
+当前检查 `bridges/` 下的 24 条公开规则路径，合计 21 个不同的 LF 摘要。五个公开项目按 [catalog.json](../bridges/minimal-consumer/cases/catalog.json) 的顶层名称归组，原有样例按 `playgrounds-模块名` 归组。报告的 `screenCommit` 固定 M10 工具来源，`baseCommit` 对应主仓清单起点，`inventorySha256` 绑定所用的 M10 文件和本仓家族及摘要集合。
+
+更改、移除或改名时，先把旧版 LF 摘要按原家族追加到 [HISTORY](../scripts/screen_holdout.py)，保留既有记录。核实差异后更新路径与摘要映射的 `FILES_SHA256`、排除集合的 `INVENTORY_SHA256` 和[回归检查](../scripts/test_screen_holdout.py)。升级 M10 时一起核对固定文件和 [CI 检出版本](../.github/workflows/minimal-consumer.yml)。CI 只处理公开文件及临时合成元数据。

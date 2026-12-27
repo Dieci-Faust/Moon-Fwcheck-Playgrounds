@@ -1,0 +1,158 @@
+{
+  "openstack-neutron": {
+    "repo": "openstack/neutron",
+    "commit": "8b7193b8b7d88f216b6ab89814750d9e8a2ed779",
+    "license": "Apache-2.0",
+    "licenseSha256": "5df2a0d87d6c562f0ea11c688ac52532aa28d744cabc7994ff0537f64b3b3320",
+    "cases": {
+      "before.v4": {
+        "source": "neutron/tests/unit/agent/linux/test_iptables_manager.py#L518-L543",
+        "sourceSha256": "d039427eab7f5eb9e51725e3518d3a59d0379a3dbda45f834e2861c5e91f8efb",
+        "rulesSha256LF": "a8d3e680a0216f8f0da288ee00625baadf28a301f8a632a795b863c09dc9762f",
+        "queriesSha256LF": "3661db865df1bc30703e3f72f63983a74dd85b87e7c744315b21843152f56752",
+        "expect": [
+          "ACCEPT@4",
+          "DROP@6",
+          "ACCEPT@4"
+        ]
+      },
+      "after.v4": {
+        "source": "neutron/tests/unit/agent/linux/test_iptables_manager.py#L518-L543",
+        "sourceSha256": "d039427eab7f5eb9e51725e3518d3a59d0379a3dbda45f834e2861c5e91f8efb",
+        "rulesSha256LF": "f11b12733817080e0e588bea93c19a457b277cf787945d5f7f3fac92688a3bff",
+        "queriesSha256LF": "3661db865df1bc30703e3f72f63983a74dd85b87e7c744315b21843152f56752",
+        "expect": [
+          "ACCEPT@4",
+          "default:ACCEPT@3",
+          "ACCEPT@4"
+        ]
+      }
+    }
+  },
+  "moby": {
+    "repo": "moby/moby",
+    "commit": "02a6a8329638181e54b7e3d9afbcd70a99bba381",
+    "license": "Apache-2.0",
+    "licenseSha256": "7c87873291f289713ac5df48b1f2010eb6963752bbd6b530416ab99fc37914a8",
+    "cases": {
+      "internal.v4": {
+        "source": "integration/network/bridge/iptablesdoc/generated/usernet-internal.md#L71-L109",
+        "sourceSha256": "a1e0260f2fe709e37451da50c34f66d38a6b5f2a02fc1a058db274f83c31d217",
+        "rulesSha256LF": "c7265343d474b581bea672211e78292dab48386bfdeff746ac92d3f02ef249cc",
+        "queriesSha256LF": "f6914b4f4fe4b11d4f9670f356e545463a91bfbb4d1499aa0d4ca7036c7005c9",
+        "expect": [
+          "ACCEPT@7",
+          "DROP@8",
+          "DROP@11",
+          "DROP@12",
+          "unknown:inIface@10"
+        ]
+      },
+      "published.v4": {
+        "source": "integration/network/bridge/iptablesdoc/generated/usernet-portmap.md#L59-L81",
+        "sourceSha256": "a9ff374fa8d3ad601d43c1fa10538674316b5802b450d8afde549a0c719374b5",
+        "rulesSha256LF": "17d0fcf259f58939ad7db310825920335b4a57befe98036946a4a91517dc7733",
+        "queriesSha256LF": "0a2a05fb8e699c52dbb669db64c765a548fd56c2fc40f04555319e9a5333123b",
+        "expect": [
+          "unknown:conntrack@4",
+          "unknown:conntrack@4",
+          "ACCEPT@6",
+          "DROP@7"
+        ]
+      }
+    }
+  },
+  "kubernetes": {
+    "repo": "kubernetes/kubernetes",
+    "commit": "83ac48fc3a61a6e5a05246f1b1f73147d353c33c",
+    "license": "Apache-2.0",
+    "licenseSha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "cases": {
+      "health.v4": {
+        "source": "pkg/proxy/iptables/proxier_test.go#L1385-L1395",
+        "sourceSha256": "a15938c184a9a58f5b4d4da3d6638abbb8f8cb334e1da47db34d6ddc5dbec8d4",
+        "rulesSha256LF": "bc0df0fd103583c867d90cf0c4c4af799ab6d701c37a81f9ad776bd6304efdc0",
+        "queriesSha256LF": "92f0a83283da45e1eccd95ef754b5a5e77d25ca817db5834c29c16b73730e6e0",
+        "expect": [
+          "ACCEPT@5",
+          "default:DROP@2",
+          "default:DROP@2"
+        ]
+      },
+      "endpoints.v4": {
+        "source": "pkg/proxy/iptables/proxier_test.go#L1385-L1395",
+        "sourceSha256": "a15938c184a9a58f5b4d4da3d6638abbb8f8cb334e1da47db34d6ddc5dbec8d4",
+        "rulesSha256LF": "05a925f0aeadee0f60ac9b9ca185c56dd81f686017aaffee7632107026e46013",
+        "queriesSha256LF": "12dd4252e36fea9d91306eda1a94af9062cdb57326acdad394156a23e7ee6c9e",
+        "expect": [
+          "unknown:conntrack@5",
+          "REJECT@7",
+          "DROP@8"
+        ]
+      }
+    }
+  },
+  "flannel": {
+    "repo": "flannel-io/flannel",
+    "commit": "0fe97c434f5eae781bd13bb8901006ea49878ed5",
+    "license": "Apache-2.0",
+    "licenseSha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "cases": {
+      "forward4.v4": {
+        "source": "pkg/trafficmngr/iptables/iptables.go#L210-L231",
+        "sourceSha256": "a76fac1abe74e4d611dcaae3117d578841cc633c37b06e6e22ea92da35df3977",
+        "rulesSha256LF": "ddb31b8bddd5a79a792d7bf7fdddc5ca9026522d146844e837456f9484f1b395",
+        "queriesSha256LF": "1dfbbfb166624fcc36ef94d3db9369a342fb53d2e6ece328edd267d12c116fa8",
+        "expect": [
+          "ACCEPT@5",
+          "ACCEPT@6",
+          "ACCEPT@5",
+          "default:DROP@2"
+        ]
+      },
+      "forward6.v6": {
+        "source": "pkg/trafficmngr/iptables/iptables.go#L210-L231",
+        "sourceSha256": "a76fac1abe74e4d611dcaae3117d578841cc633c37b06e6e22ea92da35df3977",
+        "rulesSha256LF": "44fbb2464023b0bd7339a3f42cf1832b963a2bd84bf4b8138191de8272d0c0c4",
+        "queriesSha256LF": "bcb7ede2d507546e4086c6e98c63a25f5173be703020db28d44da34a7fea4357",
+        "expect": [
+          "ACCEPT@5",
+          "ACCEPT@6",
+          "ACCEPT@5",
+          "default:DROP@2"
+        ]
+      }
+    }
+  },
+  "go-iptables": {
+    "repo": "coreos/go-iptables",
+    "commit": "04669a0474e3f0ca964cd70547c07b1df02255ad",
+    "license": "Apache-2.0",
+    "licenseSha256": "73ba74dfaa520b49a401b5d21459a8523a146f3b7518a833eea5efa85130bf68",
+    "cases": {
+      "pairs.v6": {
+        "source": "iptables/iptables_test.go#L304-L423",
+        "sourceSha256": "88270c610a13421e62c1f9e3a814b847c3828f4d303284a190d87ebab016f758",
+        "rulesSha256LF": "1f0a246c1e32c076ee227c337405ea70f9c7dd7ad9c88db95a6cd58ab1c84806",
+        "queriesSha256LF": "cd087d0f9bc167ca416bbcad30f0a868a648e100bfd9b9952052ec33f6022f9b",
+        "expect": [
+          "ACCEPT@5",
+          "default:DROP@2",
+          "ACCEPT@6",
+          "ACCEPT@7"
+        ]
+      },
+      "counter.v4": {
+        "source": "iptables/iptables_test.go#L719-L735",
+        "sourceSha256": "88270c610a13421e62c1f9e3a814b847c3828f4d303284a190d87ebab016f758",
+        "rulesSha256LF": "46c2e92d2a58048f2fe6292436aea2707937e1bf1462ee7d0fed8090a463928c",
+        "queriesSha256LF": "86b033ea3ca925fed4db8c35207bbff29ba25c97f3810fbe03846ef00e337cca",
+        "expect": [
+          "ACCEPT@5",
+          "default:DROP@2",
+          "default:DROP@2"
+        ]
+      }
+    }
+  }
+}

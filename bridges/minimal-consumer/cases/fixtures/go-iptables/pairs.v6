@@ -1,0 +1,8 @@
+*filter
+:INPUT DROP [0:0]
+:PAIRS - [0:0]
+-A INPUT -j PAIRS
+-A PAIRS -s 2001:db8:a::/48 -d 2001:db8::1/128 -j ACCEPT
+-A PAIRS -s 2001:db8:b::/48 -d 2001:db8::2/128 -j ACCEPT
+-A PAIRS -s 2001:db8:b::/48 -d 2001:db8::1/128 -j ACCEPT
+COMMIT

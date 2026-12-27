@@ -1,0 +1,13 @@
+*filter
+:FORWARD ACCEPT [0:0]
+:BRIDGE - [0:0]
+:ISOLATE - [0:0]
+-A FORWARD -j BRIDGE
+-A BRIDGE -j ISOLATE
+-A BRIDGE -i br-on -o br-on -j ACCEPT
+-A BRIDGE -i br-off -o br-off -j DROP
+-A ISOLATE ! -s 198.51.100.0/24 -o br-off -j DROP
+-A ISOLATE ! -d 198.51.100.0/24 -i br-off -j DROP
+-A ISOLATE ! -s 192.0.2.0/24 -o br-on -j DROP
+-A ISOLATE ! -d 192.0.2.0/24 -i br-on -j DROP
+COMMIT

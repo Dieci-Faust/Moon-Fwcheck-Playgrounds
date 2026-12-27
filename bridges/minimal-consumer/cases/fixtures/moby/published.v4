@@ -1,0 +1,8 @@
+*filter
+:FORWARD ACCEPT [0:0]
+:PUBLISH - [0:0]
+-A FORWARD -o br-app -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+-A FORWARD -o br-app -j PUBLISH
+-A PUBLISH -d 192.0.2.2/32 ! -i br-app -o br-app -p tcp -m tcp --dport 80 -j ACCEPT
+-A PUBLISH ! -i br-app -o br-app -j DROP
+COMMIT

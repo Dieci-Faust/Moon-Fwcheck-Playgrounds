@@ -1,0 +1,9 @@
+*filter
+:FORWARD DROP [0:0]
+:SERVICE - [0:0]
+:EXTERNAL - [0:0]
+-A FORWARD -m conntrack --ctstate NEW -j SERVICE
+-A FORWARD -m conntrack --ctstate NEW -j EXTERNAL
+-A SERVICE -p tcp -d 198.51.100.20/32 --dport 80 -j REJECT
+-A EXTERNAL -p tcp -d 198.51.100.21/32 --dport 80 -j DROP
+COMMIT

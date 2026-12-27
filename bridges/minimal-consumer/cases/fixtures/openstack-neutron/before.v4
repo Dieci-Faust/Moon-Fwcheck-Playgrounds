@@ -1,0 +1,7 @@
+*filter
+:INPUT ACCEPT [0:0]
+:FORWARD ACCEPT [0:0]
+-A INPUT -j ACCEPT
+-A INPUT -p tcp -j DROP
+-A FORWARD -p udp -j DROP
+COMMIT

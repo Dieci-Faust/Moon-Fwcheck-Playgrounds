@@ -1,0 +1,6 @@
+*filter
+:INPUT DROP [0:0]
+:APP - [0:0]
+-A INPUT -j APP
+[99:42] -A APP -p tcp -m tcp --dport 1337 -j ACCEPT
+COMMIT

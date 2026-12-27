@@ -19,6 +19,12 @@ v0.8.0 支持[直接比较两版规则](#直接比较两版规则)，也能在�
 
 有自己的文件时，点「打开规则」选择 `.v4` 或 `.v6`，再点「导入 JSON 追踪」选择[这样的查询数组](bridges/mooncap/fixtures/packets.json)。每批最多 64 项，可以按 IP、端口或裁决筛选。[扩展使用说明](vscode-extension/README.md)。
 
+## 30 秒看懂一次规则删除
+
+**删掉两条 DROP，为什么只有一条查询变了？** 打开[改编自 OpenStack Neutron 的前后两版](bridges/minimal-consumer/cases/)，用「打开规则」和「导入 JSON 追踪」各查一次。第 2 项 UDP 53 从第 6 行丢弃变成第 3 行默认放行。另一条被删的规则早已被第 4 行遮蔽。
+
+[公开案例库](bridges/minimal-consumer/cases/)收录 5 个项目、10 份规则和 36 条查询。另有 Moby 网桥隔离、Kubernetes 服务端口、Flannel 双栈转发和 go-iptables 地址配对。案例在[仓库源码](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/archive/refs/heads/main.zip)里，v0.8.0 试用包仍含原来的三套演示。
+
 ## 直接比较两版规则
 
 安装 0.8.0 后，点盾牌 →「比较两版」。依次选择旧版、新版和查询 JSON。可以用 `moon-fwcheck-replay` 里的 `before.v4`、`after.v4`、`packets.json`。筛选「仅路径变化」，展开保留原编号 `#4` 的查询，点「首次分歧」和「停止位置」。两侧都在第 6 行出现分歧，分别在第 6、8 行放行。
@@ -157,6 +163,7 @@ python scripts/review.py --baseline bridges/policy/fixtures --candidate bridges/
 | 独立实验 | 负责什么 | 复现命令 |
 | --- | --- | --- |
 | [P1 最小调用方](bridges/minimal-consumer/) | 只导入主仓根包，解释第 5 行为何被第 4 行遮蔽 | `python scripts/check_consumer.py` |
+| [P1 公开案例](bridges/minimal-consumer/cases/) | 在 Wasm 和 JS 逐条比对裁决、声明的默认策略、未裁决原因与停止行 | `python scripts/check_cases.py` |
 | [P2 IPSet](bridges/ipset/) | `tc-adventureking/ipset@0.3.4` 归并地址清单。12 项变 6 项，40 个样例裁决一致，另有跨规则归并改变裁决的反例 | `python scripts/check_consumer.py ipset` |
 | [P3 MoonCap](bridges/mooncap/) | `usagi-star/mooncap@0.1.0` 解码离线记录，保留方向、顺序和重复项 | `python scripts/check_consumer.py mooncap` |
 | [P4 SARIF 汇流](bridges/sarif/) | MoonBit 合并完整 run，`bobzhang/jsonschema@0.1.7` 校验结构，再与原件逐字段对照，检出丢失的路径 | `python scripts/check_consumer.py sarif` |
@@ -169,6 +176,7 @@ python scripts/review.py --baseline bridges/policy/fixtures --candidate bridges/
 
 ## 后续工作与反馈
 
+- [独立评测初筛](docs/holdout.md)合并主仓 M10 和本仓公开样例的排除范围。公开案例的查询和预期由本仓编写，只作回归测试。外部候选需另行复核与封存。
 - [体验维护 #2](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/issues/2) 关注首次试用。欢迎记录安装、定位、[切换评审基线](#评审候选规则)和离线复验时第一次卡住的步骤、耗时和需要的提示。请只分享脱敏记录，勿上传真实规则、抓包、完整报告或本机路径。
 - [P11 公共拓展包 #1](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/issues/1) 等待第二个独立维护的调用方，届时再评估提取 MoonBit 公共包的收益。
 
