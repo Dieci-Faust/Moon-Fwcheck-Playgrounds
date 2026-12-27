@@ -11,6 +11,8 @@
 | 依赖取舍和既有实测 | [兼容性记录](docs/compatibility.md) · [开发日志](docs/development-log.md) |
 | 检查和交付方式 | [模块验收](scripts/check_consumer.py) · [Actions 工作流](.github/workflows/minimal-consumer.yml) |
 
+**源码验收基线**　[Moon-Nftcheck 接入提交 `7aa8bc9`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/commit/7aa8bc95173bd6e963d9383a08d5141113ef16f1)的 [23 个作业全部通过](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52080615057)。七个模块在 Windows、Ubuntu、macOS 上分别验收，另有两个 Ubuntu 作业负责生成评审和跨机复验。[开发日志](docs/development-log.md#2026-12-27--接入-moon-nftcheck-010)记录了接收端核验结果。
+
 ## 当前优先级
 
 **独立外评和内核对照 50%，判断逻辑和误判修复 30%，业务说明和放行变化 15%，性能及其他 5%。** [v0.9.0 发布提交 `7200d2b`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52069795186)的 20 个作业全部通过。36 项查询中 32 项确定、4 项未裁决。查看[判定依据与限制](README.md#怎样复核判定依据)。几个后端共用同一核心，结果一致不能证明独立正确性。
@@ -88,7 +90,11 @@ node scripts/check_case_editor.mjs
 | [P7/P9/P10/P13/P14 策略集合](bridges/policy/) | 32 | 确认回归为 `192.0.2.2/31`。核对最小地址、区域索引和追踪坐标。分开统计旧版已违反、符合或未知的部分 |
 | [Moon-Nftcheck](bridges/nftcheck/) | 9 | 复核 3 份 nft 规则 × 4 条查询的最终动作、路径和行列。第 2 条在多链中先放行再丢弃，同级链按必经和可能分别显示 |
 
-维护 [nft 对照](bridges/nftcheck/replay/replay.mbt)时先核对[手写预期](bridges/nftcheck/fixtures/expected.txt)。原始 JSON 先交给 Moon-Nftcheck 验证，禁止先解码再序列化。复测 `/30` 边界、重复报文、末条缺接口和端口被舍入的反例。`cmd/compare` 出错应退出 2 且标准输出为空。更新 `.nft` 或内存缩网变体时，按[排除记录](docs/holdout.md#维护排除记录)维护 `playgrounds-nftcheck` 和 `moon-nftcheck`。保留共享的 MoonCap 与策略输入路径，构建无需检出其他仓库。
+维护 [Moon-Nftcheck 联合回放](bridges/nftcheck/)时，在仓库根目录运行 `python scripts/check_consumer.py nftcheck`。保留本仓 MoonCap 和策略模块的共享输入路径，无需检出上游仓库。
+
+- **核对路径。** 对照[手写预期](bridges/nftcheck/fixtures/expected.txt)，检查 `multichain.nft` 第 2 条查询先在第 11 行放行、再被第 3 行的默认策略丢弃。`tied.nft` 第 1 条查询的两条链都可能丢弃报文，不能按显示顺序指定唯一停止链。
+- **核对输入与错误。** 将原始 JSON 交给 [Moon-Nftcheck 验证](bridges/nftcheck/replay/replay.mbt)，避免重新序列化掩盖重复字段和端口舍入。复测 `/30` 边界的 `.4 → .3 → .4`，保留顺序和重复项。[文件与管道测试](scripts/check_nftcheck.py)中，末条查询缺接口或误把 `after.v4` 传给 nft 参数时，`cmd/compare` 应退出 2，标准输出为空。
+- **维护已见记录。** 更新 `.nft` 或内存缩网变体时，按[排除记录](docs/holdout.md#维护排除记录)维护 `playgrounds-nftcheck` 和 `moon-nftcheck`。这 12 条结果属于离线回归，单独列在[内核实测](docs/kernel/)统计之外。
 
 P3–P5 和端到端检查需要[固定 SHA-256 的主仓 CLI](scripts/fwcheck_cli.py)。首次会下载 v0.3.0 的 `main.wasm`，也可用 `--cli PATH` 指定本地附件。P4 的报告和规则位于 `bridges/sarif/_build/reports/`。P5 以 `npm ci --ignore-scripts` 重建锁定依赖，输出 `vscode-extension/_build/moon-fwcheck.vsix`。
 

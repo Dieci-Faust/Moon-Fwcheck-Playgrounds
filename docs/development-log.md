@@ -2,9 +2,11 @@
 
 ## 2026-12-27 · 接入 Moon-Nftcheck 0.1.0
 
+- [提交 `7aa8bc9`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/commit/7aa8bc95173bd6e963d9383a08d5141113ef16f1)将 Moon-Nftcheck 作为第七个源码模块接入。[三平台验收的 23 个作业](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52080615057)全部通过。已发布的 v0.9.0 扩展保持不变。
 - [联合回放](../bridges/nftcheck/)按输入序号保留五元组和重复项。HTTPS 在前链放行后仍可能被后链丢弃。同优先级有多个可能的丢弃位置时，报告保留全部可能性。
-- [三平台矩阵](../.github/workflows/minimal-consumer.yml)增加第七个模块。Wasm 与 JS 对照手写的 12 条结果，另从文件和 MoonCap 管道复核。覆盖缩小 SSH 来源、端口原文、接口缺失和命中 REJECT 等情况。
+- Windows、Ubuntu 和 macOS 上，Wasm 与 JS 各通过 9 项测试。三份规则与四条查询组成的 [12 条手写预期](../bridges/nftcheck/fixtures/expected.txt)在演示、文件和 MoonCap 管道中逐字节复现。切换 SSH 来源范围、端口舍入、接口缺失、REJECT 和传错规则文件均有回归覆盖。这些查询仅用于离线回归，未计入内核实测。
 - [M10 初筛](holdout.md#维护排除记录)新增两组已见家族，计入三份 nft 规则、上游单链样例和内存缩网变体。共 14 个家族、40 个不同摘要。20 项离线测试通过，新增批次排除 9 项，独立对照 1 项仍待复核。
+- [P10 跨机复验](review.md#交给另一台机器)在第二台 Ubuntu 机器上重建出相同的评审摘要，离线复验通过。接收端下载并核对 VSIX、回放、策略和抓包四份产物的 SHA-256，再用下载的扩展[打开三套演示和重建的评审报告](../scripts/check_artifacts.py)，全部通过。
 
 ## 2026-12-27 · 补齐 Moon-Netpol 联合示例的已见规则
 
