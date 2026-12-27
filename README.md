@@ -4,24 +4,27 @@
 
 **改完防火墙规则，哪些流量的裁决变了？哪些地址刚刚失去访问权限？** 这里用 MoonBit 社区包把离线抓包、规则比较、策略验证和 VS Code 定位串起来。你可以从合成样例开始，也可以用自己的两版规则和脱敏输入，在本地复验同一份报告。
 
-**第一次试用选 ZIP**，内含安装包、[中文上手说明](docs/quickstart.txt)和[三套演示](#选一个演示)，无需登录 GitHub。只想升级扩展时，选单独的 VSIX 即可。
+| 想做什么 | 选择哪个版本 |
+| --- | --- |
+| 检查单份规则、追踪查询、打开[三套演示](#选一个演示) | **公开版 v0.6.1**。下载上方 ZIP 即可，内含安装包和[该版中文说明](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/blob/v0.6.1/docs/quickstart.txt)，无需登录 GitHub |
+| [直接比较两版规则](#直接比较两版规则)、[区分违反来源](#区分既有违反和新增回归) | **开发版 0.8.0**。登录 GitHub，在[主分支构建记录](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/workflows/minimal-consumer.yml?query=branch%3Amain+event%3Apush)中选最近一次成功的构建，从 Artifacts 下载 `moon-fwcheck-vsix`。也可[从源码构建](bridges/vscode/README.md#在仓库根目录构建) |
 
-**想直接比较自己的两份规则？** [开发版 0.8.0](bridges/vscode/README.md#在仓库根目录构建)已支持[双版预览](#直接比较两版规则)和[按要求查看违反来源](bridges/policy/README.md#同一项要求的三类来源)。上方发布版 v0.6.1 可打开已有回放报告，其演示文件也可在开发版复用。
+已装 v0.6.1 时看不到「比较两版」。安装后在扩展详情中核对版本。0.8.0 可以继续使用原来的三个演示文件夹。Actions 产物有保留期限。
 
 ## 第一次用，先装 VS Code 扩展
 
 只需要桌面版 VS Code 1.96 或更新版本。**不用打开终端，也不用安装 Python、Node.js 或 MoonBit。** 分析在本机完成，不发送数据包，也不修改防火墙。
 
-1. [下载完整试用包](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.6.1/Moon-Fwcheck-Playgrounds-0.6.1.zip)，把 ZIP 全部解压到一个文件夹。找到 `moon-fwcheck.vsix`，保留旁边的三个演示文件夹。
+1. 从上表选一个版本，把下载的 ZIP 全部解压到一个文件夹。找到 `moon-fwcheck.vsix`，保留旁边的三个演示文件夹。
 2. 打开 VS Code，点左侧「扩展」→ 右上角「…」→「从 VSIX 安装」，选择 `moon-fwcheck.vsix`。如果出现「重新加载窗口」，点它。
 3. 点左侧的 **Moon-Fwcheck 盾牌** →「打开示例」。第 4 行先放行，因此第 5 行的丢弃不会生效。悬停在其中一行可以同时看到两条规则，点侧栏行号即可来回定位。
 4. 在侧栏搜索 `192.0.2.10 443`。第 4 行写的是 `192.0.2.0/24`，也会被找到。点「试用数据」看三条查询的结果，第一条由第 4 行放行。想看原因再展开「执行路径」。
 
-有自己的文件时，点「打开规则」选择 `.v4` 或 `.v6`，再点「导入 JSON 追踪」选择[这样的查询数组](bridges/mooncap/fixtures/packets.json)。每批最多 64 项，可以按 IP、端口或裁决筛选。[详细用法与限制](vscode-extension/README.md)。
+有自己的文件时，点「打开规则」选择 `.v4` 或 `.v6`，再点「导入 JSON 追踪」选择[这样的查询数组](bridges/mooncap/fixtures/packets.json)。每批最多 64 项，可以按 IP、端口或裁决筛选。[v0.6.1 使用说明](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/blob/v0.6.1/vscode-extension/README.md) · [开发版使用说明](vscode-extension/README.md)。
 
 ## 直接比较两版规则
 
-安装 [0.8.0 开发版 VSIX](bridges/vscode/README.md#在仓库根目录构建)，点盾牌 →「比较两版」。依次选择旧版、新版和查询 JSON。可以用 `moon-fwcheck-replay` 里的 `before.v4`、`after.v4`、`packets.json`。筛选「仅路径变化」，展开 #4，点「首次分歧」和「停止位置」。两侧都在第 6 行出现分歧，分别在第 6、8 行放行。
+安装 0.8.0 后，点盾牌 →「比较两版」。依次选择旧版、新版和查询 JSON。可以用 `moon-fwcheck-replay` 里的 `before.v4`、`after.v4`、`packets.json`。筛选「仅路径变化」，展开保留原编号 `#4` 的查询，点「首次分歧」和「停止位置」。两侧都在第 6 行出现分歧，分别在第 6、8 行放行。
 
 每批可比较 1–64 条同一地址族的 TCP 或 UDP 五元组，固定从 `filter/INPUT` 开始。预览会标明未保存的文件，编辑后点刷新重算。缺少链声明而推定的默认放行会单独标出，不计入新增或收回放行。[如何筛选和交换两版](vscode-extension/README.md#直接比较两版规则)。
 
@@ -33,7 +36,7 @@ Windows、Linux 和 macOS 上使用同一套离线 iptables 规则模型。请�
 
 **建议先看 SSH 权限变化。** 四条样本查询的结果都没变，但整个 `192.0.2.128/25` 网段失去了 SSH 访问权限。
 
-1. 在盾牌侧栏点「打开回放报告」，选择[完整试用包](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.6.1/Moon-Fwcheck-Playgrounds-0.6.1.zip)解压目录中的 `moon-fwcheck-policy/policy.json`。
+1. 在盾牌侧栏点「打开回放报告」，选择解压目录中的 `moon-fwcheck-policy/policy.json`。
 2. 展开第 1 项，点「停止位置」。左侧旧版第 8 行放行，右侧新版第 3 行默认丢弃。
 
 | 你想核对什么 | 解压后的文件夹 | 打开的文件 | 先看这里 |
@@ -46,9 +49,19 @@ Windows、Linux 和 macOS 上使用同一套离线 iptables 规则模型。请�
 
 ## 区分既有违反和新增回归
 
-用 [0.8.0 开发版](bridges/vscode/README.md#在仓库根目录构建)打开 `policy.json` 或 `regressions.json`，展开一项要求。**新增回归**表示旧版符合、新版违反。**既有违反**表示两版都违反。**无法归因**表示新版确认违反，旧版缺少判断依据。新版未裁决的范围另列。
+在 0.8.0 中打开整包里的 `moon-fwcheck-policy/policy.json`，展开第 1 项。「新增回归」是旧版符合、新版违反的地址。点「代表包」核对其中一个地址的执行路径。
 
-[三类来源演示](bridges/policy/README.md#同一项要求的三类来源)中，四个地址现在都无法通过 SSH 要求。只有 `192.0.2.2/31` 能确认是本次改动收回了放行。点「回归代表包」对照两版规则。这三类地址合计仍是 **1 项要求违反**。
+想在同一项要求下看到三类来源，按[三类来源演示](bridges/policy/README.md#同一项要求的三类来源)在本地生成报告，打开 `_build/p13-origins-demo/regressions.json`。这个演示需单独生成，保留清单旁的所有文件。
+
+| 新版违反的来源 | SSH 样例中的地址 | 如何理解 |
+| --- | --- | --- |
+| 新增回归 | `192.0.2.2/31` | 旧版放行。点「回归代表包」看旧版第 4 行放行、新版第 2 行默认丢弃 |
+| 既有违反 | `192.0.2.0/32` | 点「新版首个反例」看两版都在第 2 行默认丢弃 |
+| 无法归因 | `192.0.2.1/32` | 旧版需要入站接口信息，无法确认之前是否放行 |
+
+三类地址合计仍是 **1 项要求违反**。新版未裁决的地址另列。`policy.json` 按新版结果选出代表包，并对照它在两版中的路径。要看独立的「回归代表包」，需打开包含对应回放证据的 `regressions.json`。
+
+**新增回归一定意味着失去放行吗？** 取决于要求。规则从 `DROP` 改为 `REJECT` 时，精确要求 `DROP` 会出现回归，要求 `NO_ACCEPT` 仍然符合。两版都拒绝流量。
 
 ## 项目与复验
 
@@ -60,7 +73,7 @@ Windows、Linux 和 macOS 上使用同一套离线 iptables 规则模型。请�
 
 安装 [MoonBit](https://www.moonbitlang.com/download/)、Python 3.10+ 和 Node.js 24.5+。在本仓根目录执行，无需克隆主仓。首次运行要能访问 Mooncakes 和 [v0.3.0 CLI 发布附件](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0)。先用 `moon -C bridges/mooncap update` 刷新索引，再任选一组命令。每组第二条都使用本地依赖和缓存的 CLI。
 
-**回放新增回归**　两版都违反同一条 SSH 要求，改动又影响了谁？运行[四地址演示](bridges/policy/README.md#首个反例和新增回归)，用扩展打开 `_build/regressions/regressions.json`，展开第 1 项。
+**回放新增回归**　下面的[标准四地址演示](bridges/policy/README.md#首个反例和新增回归)使用无接口条件的旧规则。运行后打开 `_build/regressions/regressions.json`，查看第 1 项。
 
 ```sh
 python scripts/regressions.py
@@ -109,11 +122,20 @@ python scripts/replay.py --offline --verify _build/replay
 
 使用 `--candidate` 或 `--candidate-commit` 时，**生成和复验都必须传入 `--baseline`**。基线目录由评审者提供，包含旧规则 `before.v4` 和独立要求 `requirements.json`。漏传基线或传入空值会返回 `2` 和 `error="input"`，保留已有报告。
 
-先确认要求覆盖了目标网段。下例使用仓库内的管理网基线和 SSH 新规则，两条命令都应返回 `4`。若 `_build/ssh-change` 已存在，重建时请为两条命令换用同一个新目录。
+**同一份 SSH 候选，为什么可以得到两个结论？** 下面两组命令都使用 `bridges/policy/fixtures/after.v4`，分别选择两套旧规则和独立要求。先按[本地准备步骤](#在本地生成和复验)安装工具。每组生成和复验使用同一目录，若目录已存在，请为该组另选新目录。
+
+先检查四地址基线，两条命令都应返回 `0`。
 
 ```sh
-python scripts/review.py --baseline bridges/policy/fixtures --candidate bridges/policy/fixtures/after.v4 --out _build/ssh-change
-python scripts/review.py --baseline bridges/policy/fixtures --candidate bridges/policy/fixtures/after.v4 --offline --verify _build/ssh-change
+python scripts/review.py --baseline bridges/policy/fixtures/four --candidate bridges/policy/fixtures/after.v4 --out _build/ssh-30
+python scripts/review.py --baseline bridges/policy/fixtures/four --candidate bridges/policy/fixtures/after.v4 --offline --verify _build/ssh-30
+```
+
+再检查管理网基线，两条命令都应返回 `4`。
+
+```sh
+python scripts/review.py --baseline bridges/policy/fixtures --candidate bridges/policy/fixtures/after.v4 --out _build/ssh-24
+python scripts/review.py --baseline bridges/policy/fixtures --candidate bridges/policy/fixtures/after.v4 --offline --verify _build/ssh-24
 ```
 
 | 同一份新规则使用的基线 | 实际核对的要求 | 结果 |
@@ -121,7 +143,7 @@ python scripts/review.py --baseline bridges/policy/fixtures --candidate bridges/
 | [管理网](bridges/policy/fixtures/) | 共 3 项，含整个 `192.0.2.0/24` 的 SSH 放行要求 | `4`，其中 `192.0.2.128/25` 失去 SSH 权限 |
 | [四地址](bridges/policy/fixtures/four/) | 仅要求 `192.0.2.0/30` 能访问 TCP 22 | `0`，这 4 个地址全部符合 |
 
-退出 `0` 只表示所选要求全部符合。复验时使用相同的基线和候选来源。也可[从指定 Git 提交读取一份规则](docs/review.md#从-git-提交读取)。
+`/30` 只覆盖 `.0` 到 `.3`，没有检查 `.128` 到 `.255`。退出 `0` 只表示所选要求全部符合。复验时返回 `4` 表示证据一致，新版仍有确定违反。也可[从指定 Git 提交读取一份规则](docs/review.md#从-git-提交读取)。
 
 ### 其他输入
 
@@ -150,7 +172,7 @@ python scripts/review.py --baseline bridges/policy/fixtures --candidate bridges/
 
 ## 后续工作与反馈
 
-- [体验维护 #2](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/issues/2) 收集安装扩展、选择基线和离线复验时遇到的问题。反馈请附脱敏步骤、工具版本和预期结果。
+- [体验维护 #2](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/issues/2) 关注首次试用。欢迎记录安装、定位、[切换评审基线](#评审候选规则)和离线复验时第一次卡住的步骤、耗时和需要的提示。请只分享脱敏记录，勿上传真实规则、抓包、完整报告或本机路径。
 - [P11 公共拓展包 #1](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/issues/1) 等待第二个独立维护的调用方，届时再评估提取 MoonBit 公共包的收益。
 
 [主仓发布说明](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0) · [Mooncakes 接口](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck) · [在线工作台](https://dieci-faust.github.io/Moon-Fwcheck/)
