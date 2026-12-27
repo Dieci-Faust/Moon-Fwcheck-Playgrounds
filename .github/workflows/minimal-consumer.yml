@@ -63,10 +63,14 @@ jobs:
         run: |
           python -m pip install --only-binary=:all: --no-deps dpkt==1.9.8
           python scripts/check_capture.py --cli bridges/vscode/_build/fwcheck-v0.3.0.wasm --dpkt
-      - name: Test the installed VSIX in VS Code
+      - name: Test the installed VSIX in VS Code under Xvfb
         if: matrix.experiment == 'vscode' && runner.os == 'Linux'
         working-directory: vscode-extension
         run: xvfb-run -a npm run test:host
+      - name: Test the installed VSIX in VS Code
+        if: matrix.experiment == 'vscode' && runner.os != 'Linux'
+        working-directory: vscode-extension
+        run: npm run test:host
       - name: Check for changes to tracked files
         run: git diff --exit-code
       - name: Bind the tested extension to the receiving job

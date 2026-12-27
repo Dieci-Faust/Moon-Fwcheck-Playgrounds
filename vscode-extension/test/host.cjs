@@ -47,6 +47,23 @@ async function replaceAll(editor, text) {
   assert.ok(await editor.edit(edit => edit.replace(range, text)));
 }
 
+async function withDirtyAlias(file, opened, check) {
+  const doc = await workspace.openTextDocument(vscode.Uri.file(file));
+  opened.push(doc);
+  const editor = await window.showTextDocument(doc, { preview: false });
+  const original = doc.getText();
+  await replaceAll(editor, original + "\n");
+  try {
+    assert.ok(doc.isDirty);
+    await check();
+  } finally {
+    await window.showTextDocument(doc, { preview: false });
+    await commands.executeCommand("workbench.action.files.revert");
+    assert.ok(!doc.isDirty);
+    assert.equal(doc.getText(), original);
+  }
+}
+
 // Accept the first item regardless of worker startup time.
 async function acceptFirst(command, ...args) {
   let timer;
@@ -159,6 +176,91 @@ async function checkPreviewEdges(dir, opened, column) {
   }
   assert.equal(await diagnostic(), false, "expired diagnostics cannot navigate");
   console.log("PASS preview: missing spans, implicit ACCEPT, parse locations and repeated BOM");
+}
+
+// Observe actual notifications from VS Code. A command that reads the files
+// while they differ could invalidate the preview itself and hide a dead watcher.
+async function externalChange(watcher, file, write) {
+  const listeners = [];
+  let timer;
+  const notified = new Promise((resolve, reject) => {
+    const observe = uri => { if (path.relative(file, uri.fsPath) === "") resolve(); };
+    listeners.push(watcher.onDidCreate(observe), watcher.onDidChange(observe), watcher.onDidDelete(observe));
+    timer = setTimeout(() => reject(new Error("No file notification for " + file)), 10000);
+  });
+  try {
+    await Promise.all([notified, write()]);
+  } finally {
+    clearTimeout(timer);
+    listeners.forEach(listener => listener.dispose());
+  }
+}
+
+async function checkPreviewFiles(opened) {
+  const parent = await fs.mkdtemp(path.join(process.env.FWCHECK_TEST_WORKSPACE, "别名 # "));
+  const dir = path.join(parent, "local");
+  await fs.mkdir(dir);
+  const alias = path.join(parent, "alias");
+  await fs.symlink(dir, alias, "junction"); // Directory symlink on POSIX.
+  const uri = name => vscode.Uri.file(path.join(dir, name));
+  const before = uri("rules.v4"), after = uri("after.v4"), packets = uri("query.json");
+  const deny = "*filter\n:INPUT DROP [0:0]\nCOMMIT\n", allow = deny.replace("DROP", "ACCEPT");
+  const query = { src: "192.0.2.1", dst: "198.51.100.1", proto: "udp", sport: 42000, dport: 53 };
+  await fs.writeFile(before.fsPath, deny);
+  await fs.writeFile(after.fsPath, allow);
+  await fs.writeFile(packets.fsPath, JSON.stringify(query));
+  const compare = (b = after) => commands.executeCommand("moon-fwcheck.compare", before, b, packets);
+  const jump = result => commands.executeCommand("moon-fwcheck.previewJump", 0, "stop", undefined, result.id);
+
+  // The volume may be case-sensitive or insensitive on the same OS.
+  const otherCase = uri("RULES.v4");
+  let independent = true;
+  try {
+    await fs.writeFile(otherCase.fsPath, allow, { flag: "wx" });
+  } catch (error) {
+    if (error.code !== "EEXIST") throw error;
+    independent = false;
+  }
+  const byCase = await compare(otherCase);
+  if (independent) assert.equal(byCase.summary.verdictChanged, 1);
+  else assert.equal(byCase, false, "case aliases cannot act as different rule snapshots");
+  await fs.link(before.fsPath, uri("linked.v4").fsPath);
+  await fs.copyFile(before.fsPath, uri("copy.v4").fsPath);
+  assert.equal((await compare(uri("copy.v4"))).summary.same, 1, "independent byte-identical files are valid");
+  assert.equal(await compare(uri("linked.v4")), false, "same file through a hard link");
+  const linked = path.join(alias, "rules.v4");
+  assert.equal(await compare(vscode.Uri.file(linked)), false, "same file through a directory alias");
+  const original = await compare();
+  assert.equal(original.summary.verdictChanged, 1);
+  await withDirtyAlias(linked, opened, async () => {
+    assert.equal(await jump(original), false, "a dirty alias invalidates the previous pair");
+    assert.equal(await compare(), false, "do not silently compare saved bytes under another name");
+  });
+
+  // Replace a closed input, then restore the original bytes AND file identity.
+  // Wait for a second notification before restoring so the two writes cannot
+  // be coalesced into a single notification for the already-restored file.
+  const backup = uri("backup.json").fsPath, replacement = uri("replacement.json").fsPath;
+  await fs.link(packets.fsPath, backup);
+  await fs.writeFile(replacement, JSON.stringify([query, query]));
+  const watcher = workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(dir), "*"));
+  try {
+    const fresh = await compare();
+    assert.equal(fresh.summary.verdictChanged, 1, "reverting an alias removes the conflict");
+    await externalChange(watcher, packets.fsPath, () => fs.rename(replacement, packets.fsPath));
+    const marker = uri("barrier.txt").fsPath;
+    await externalChange(watcher, marker, () => fs.writeFile(marker, "ready"));
+    await fs.rename(backup, packets.fsPath);
+    assert.equal(await jump(fresh), false, "a restored file must not revive a preview invalidated by the watcher");
+    const refreshed = await commands.executeCommand("moon-fwcheck.refreshPreview");
+    assert.equal(refreshed.summary.verdictChanged, 1);
+    assert.equal(await jump(refreshed), true, "refresh restores navigation");
+    await commands.executeCommand("moon-fwcheck.closePreview");
+  } finally {
+    watcher.dispose();
+  }
+  console.log("PASS installed preview: aliases, external replacement, refresh and " +
+    (independent ? "case-sensitive" : "case-insensitive") + " volume");
 }
 
 async function checkPreview(opened, empty) {
@@ -286,12 +388,13 @@ async function checkReplay(opened) {
   const manifest = vscode.Uri.file(path.join(dir, "replay.json"));
   const open = () => commands.executeCommand("moon-fwcheck.replay", manifest);
   const jump = (target, step) => commands.executeCommand("moon-fwcheck.replayJump", 3, target, step);
-  const find = name => window.visibleTextEditors.find(e => path.basename(e.document.fileName) === name);
+  const find = (name, column) => window.visibleTextEditors.find(e =>
+    e.viewColumn === column && path.relative(path.join(dir, name), e.document.fileName) === "");
   assert.equal(await open(), true, "the installed engine must reproduce all three runs");
   assert.equal(await commands.executeCommand("moon-fwcheck.replayJump", 3, "first", 0, "stale"), false);
   assert.equal(await jump("first"), true);
-  const left = find("before.v4"), right = find("after.v4");
-  assert.ok(left && right && left.viewColumn !== right.viewColumn);
+  const left = find("before.v4", 1), right = find("after.v4", 2);
+  assert.ok(left && right);
   opened.push(left.document, right.document);
   checkRange(left.document, left.selection, 5, 0, 2, "-A");
   checkRange(right.document, right.selection, 5, 0, 2, "-A");
@@ -308,6 +411,18 @@ async function checkReplay(opened) {
   checkRange(right.document, right.selection, 7, 0, 2, "-A");
   await replaceAll(left, original);
   if (left.document.isDirty) await left.document.save();
+  const outside = await fs.mkdtemp(path.join(process.env.FWCHECK_TEST_WORKSPACE, "报告别名 # "));
+  const hardLink = path.join(outside, "extra.json");
+  const alias = path.join(outside, "report");
+  await fs.link(path.join(dir, "packets.json"), hardLink);
+  await fs.symlink(dir, alias, "junction");
+  for (const file of [hardLink, path.join(alias, "packets.json")]) {
+    assert.equal(await open(), true);
+    await withDirtyAlias(file, opened, async () => {
+      assert.equal(await jump("stop"), false, "dirty evidence outside the report directory blocks navigation");
+      assert.equal(await open(), false, "a dirty alias must also block reopening the saved report");
+    });
+  }
   assert.equal(await open(), true);
   await fs.appendFile(path.join(dir, "after.v4"), "# changed on disk\n");
   assert.equal(await jump("first"), false);
@@ -576,6 +691,7 @@ exports.run = async () => {
     checkRange(ipv6, diagnostics(ipv6)[0].range, 3, 1, 3, "-A");
     console.log("PASS Moon-Fwcheck host: automatic checks, ranges, related rule and edits");
     await checkPreview(opened, false);
+    await checkPreviewFiles(opened);
     await checkReplay(opened);
     await checkPolicy(opened);
     await checkCapture(opened);

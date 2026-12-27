@@ -6,7 +6,7 @@
 
 **第一次试用选 ZIP**，内含安装包、[中文上手说明](docs/quickstart.txt)和[三套演示](#选一个演示)，无需登录 GitHub。只想升级扩展时，选单独的 VSIX 即可。
 
-**想直接比较自己的两份规则？** [开发版 0.7.0](bridges/vscode/README.md#在仓库根目录构建)已支持[双版预览](#直接比较两版规则)。上方发布版 v0.6.1 可打开已有回放报告，其演示文件也可在开发版复用。
+**想直接比较自己的两份规则？** [开发版 0.7.1](bridges/vscode/README.md#在仓库根目录构建)已支持[双版预览](#直接比较两版规则)。上方发布版 v0.6.1 可打开已有回放报告，其演示文件也可在开发版复用。
 
 ## 第一次用，先装 VS Code 扩展
 
@@ -21,9 +21,11 @@
 
 ## 直接比较两版规则
 
-安装 [0.7.0 开发版 VSIX](bridges/vscode/README.md#在仓库根目录构建)，点盾牌 →「比较两版」。依次选择旧版、新版和查询 JSON。可以用 `moon-fwcheck-replay` 里的 `before.v4`、`after.v4`、`packets.json`。筛选「仅路径变化」，展开 #4，点「首次分歧」和「停止位置」。两侧都在第 6 行出现分歧，分别在第 6、8 行放行。
+安装 [0.7.1 开发版 VSIX](bridges/vscode/README.md#在仓库根目录构建)，点盾牌 →「比较两版」。依次选择旧版、新版和查询 JSON。可以用 `moon-fwcheck-replay` 里的 `before.v4`、`after.v4`、`packets.json`。筛选「仅路径变化」，展开 #4，点「首次分歧」和「停止位置」。两侧都在第 6 行出现分歧，分别在第 6、8 行放行。
 
 每批可比较 1–64 条同一地址族的 TCP 或 UDP 五元组，固定从 `filter/INPUT` 开始。预览会标明未保存的文件，编辑后点刷新重算。缺少链声明而推定的默认放行会单独标出，不计入新增或收回放行。[如何筛选和交换两版](vscode-extension/README.md#直接比较两版规则)。
+
+Windows、Linux 和 macOS 上使用同一套离线 iptables 规则模型。请选两个独立文件，避免用同一文件的不同路径代表两版。扩展不读取或修改本机防火墙，也不解析 macOS PF 或原生 nftables 规则。
 
 **预览仅覆盖本批查询。** 换成 `moon-fwcheck-policy` 里的 SSH 规则，沿用原四条查询，结果全部相同。下一节的范围报告会指出这四条查询漏掉了哪些地址。
 
@@ -138,7 +140,7 @@ python scripts/review.py --baseline bridges/policy/fixtures --candidate bridges/
 
 只想运行 MoonBit 示例，可执行 `moon -C bridges/minimal-consumer run . --target wasm` 或替换为上表其他模块的目录。另有可读标准输入的 [地址归并](bridges/ipset/README.md#用自己的清单)、[查询转换](bridges/mooncap/README.md#复用离线转换器)和 [SARIF 合并与核对](bridges/sarif/README.md#合并与核对)命令。
 
-[三平台 CI](.github/workflows/minimal-consumer.yml) 检查六个模块的 Wasm 和 JS 输出，并运行 P6–P9 端到端验收。主分支另用两台固定工具版本的 Ubuntu 机器重建 P10 评审，并实际下载四份产物，用下载的扩展复核演示。测试通过表示示例结果与预期一致，包含上面刻意保留的策略违反。完整命令见[接手说明](agent.md)。
+[三平台 CI](.github/workflows/minimal-consumer.yml) 检查六个模块的 Wasm 和 JS 输出，并运行 P6–P9 端到端验收。每个平台都安装当前 VSIX，检查空窗口和已有工程里的实际选区、文件变化和刷新行为。主分支另用两台固定工具版本的 Ubuntu 机器重建 P10 评审，并实际下载四份产物，用下载的扩展复核演示。测试通过表示示例结果与预期一致，包含上面刻意保留的策略违反。完整命令见[接手说明](agent.md)。
 
 ## 后续工作与反馈
 

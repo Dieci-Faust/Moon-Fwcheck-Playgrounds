@@ -2,7 +2,7 @@
 
 ## 从哪里开始
 
-当前已实现 **P0–P10、P12**，扩展开发版为 [0.7.0](vscode-extension/package.json)，公开试用包仍为 [v0.6.1](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.6.1)。维护目标是用已发布的 MoonBit 社区包组成可复现的应用。优先保证裁决、未裁决原因、报告和源码坐标准确，再评估精简主仓的可能性。开发在本仓完成，主仓独立、零第三方依赖。
+当前已实现 **P0–P10、P12、P12.1**，扩展开发版为 [0.7.1](vscode-extension/package.json)，公开试用包仍为 [v0.6.1](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.6.1)。维护目标是用已发布的 MoonBit 社区包组成可复现的应用。优先保证裁决、未裁决原因、报告和源码坐标准确，再评估精简主仓的可能性。开发在本仓完成，主仓独立、零第三方依赖。
 
 | 想了解什么 | 从这里看 |
 | --- | --- |
@@ -43,7 +43,7 @@ python scripts/check_consumer.py vscode
 python scripts/check_consumer.py policy
 ```
 
-每项检查包来源、导入边界、格式、Wasm 和 JS 测试，逐字节比较两个后端的发布构建输出。三个标准输入命令单独用 Wasm 验收。下表为扩展 0.7.0 时的测试基线。
+每项检查包来源、导入边界、格式、Wasm 和 JS 测试，逐字节比较两个后端的发布构建输出。三个标准输入命令单独用 Wasm 验收。下表为扩展 0.7.1 时的测试基线。
 
 | 模块 | 每后端测试数 | 重点复核 |
 | --- | ---: | --- |
@@ -51,7 +51,7 @@ python scripts/check_consumer.py policy
 | [P2 IPSet](bridges/ipset/) | 6 | 每族 6 项变 3 项、20 次裁决一致、步数 112 → 63。跨过例外规则合并的反例必须改变裁决 |
 | [P3/P8 MoonCap](bridges/mooncap/) | 21 | 四包比较有 2 个裁决变化、1 个路径变化和 1 个相同。第 4 项从第 6 行分歧，新版第 8 行放行 |
 | [P4 SARIF](bridges/sarif/) | 11 | 3 个 run 各含 7、4、3 条结果，保留 8 条追踪和 4 处关联位置。删掉 `codeFlows` 仍符合 Schema，但合并工具 `--verify` 必须退出 1 |
-| [P5/P12 编辑器](bridges/vscode/) | 41 | `unicode.v6` 选中 `BAD🌙`，1800 行样例命中第 137、1671 行。另有 34 项 Node 测试、12 组双版 CLI 对照和 VSIX 打包检查 |
+| [P5/P12 编辑器](bridges/vscode/) | 43 | `unicode.v6` 选中 `BAD🌙`，1800 行样例命中第 137、1671 行。另有 39 项 Node 测试、12 组双版 CLI 对照及跨平台结果摘要和 VSIX 打包检查 |
 | [P7/P9/P10 策略集合](bridges/policy/) | 20 | 确认回归为 `192.0.2.2/31`。核对最小地址、区域索引和追踪坐标。分开统计旧版已违反、符合或未知的部分 |
 
 P3–P5 和端到端检查需要[固定 SHA-256 的主仓 CLI](scripts/fwcheck_cli.py)。首次会下载 v0.3.0 的 `main.wasm`，也可用 `--cli PATH` 指定本地附件。P4 的报告和规则位于 `bridges/sarif/_build/reports/`。P5 以 `npm ci --ignore-scripts` 重建锁定依赖，输出 `vscode-extension/_build/moon-fwcheck.vsix`。
@@ -110,6 +110,10 @@ SARIF 合并保留完整 run，外部对照不能覆盖原件。固定样例有�
 
 用隔离安装包在空窗口和已有工程中点「比较两版」。定位 #4 后再点筛选，切换到 #1 的单步并交换，检查两列和选区没有回到 #4。复测错误定位、无位置、未保存规则与查询、磁盘替换、刷新、关闭。允许预览未保存输入，禁止自动保存。三份快照中任何一份变化都要阻止旧跳转。[安装后的宿主验收](vscode-extension/test/host.cjs)检查实际选区。
 
+### P12.1 跨平台复验
+
+三平台都应通过空窗口和已有工程的安装测试。确认本次 VSIX 内文件与构建结果逐字节一致。按文件所在卷的实际行为判断大小写，复测硬链接、目录别名、未保存编辑、外部替换和刷新。运行[确定性回归](vscode-extension/test/state.test.cjs)覆盖校验和显示期间的变化。12 组预览的共享摘要只在逐项复核预期变化后更新。P10 验收使用新目录，旧记录仍用原版本复验。
+
 ### P7 要求与回归
 
 每项要求限定 IPv4 TCP、固定目的地址和端口、`filter/INPUT`。要求独立于样本和规则。按原序保留重复项、未知原因、`implicitDefaultAccept` 和 `NO_ACCEPT` 与精确裁决的区别。已确认回归仅包括旧版确定符合、新版确定违反的地址。
@@ -138,6 +142,6 @@ SARIF 合并保留完整 run，外部对照不能覆盖原件。固定样例有�
 
 1. 功能或命令变化更新 README 和对应专题。规划与验收条件集中维护在 [ROADMAP.md](ROADMAP.md)，交接流程变化更新本文件。把已实测的差异写入兼容性记录，阶段交付记入开发日志。
 2. 检查 `git status --short --branch`、`git diff --check` 和暂存区差异。文档变更检查相对链接、锚点、命令与预期退出码。按既有约定，本地验收后推送本仓 `main`。
-3. 以 `git rev-parse HEAD` 的完整 SHA 核对 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/workflows/minimal-consumer.yml) 的 push 运行。主分支共 20 个作业，含六个模块 × Ubuntu、Windows、macOS 和两个 Ubuntu 评审作业。三个 `vscode` 作业均执行 P6–P9。Ubuntu 的 `sarif` 另跑 Microsoft `sarif-tools==3.0.5`，`vscode` 另跑 `dpkt==1.9.8` 对照和 VSIX 真实宿主。
+3. 以 `git rev-parse HEAD` 的完整 SHA 核对 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/workflows/minimal-consumer.yml) 的 push 运行。主分支共 20 个作业，含六个模块 × Ubuntu、Windows、macOS 和两个 Ubuntu 评审作业。三个 `vscode` 作业均执行 P6–P9、12 组预览对照和 VSIX 真实宿主测试。Ubuntu 的 `sarif` 另跑 Microsoft `sarif-tools==3.0.5`，`vscode` 另跑 `dpkt==1.9.8` 对照。
 4. 核对 `review` 和 `reproduce` 在两台机器上生成相同记录，接收端成功离线复验。确认同次运行的 `moon-fwcheck-vsix`、`moon-fwcheck-replay`、`moon-fwcheck-policy`、`moon-fwcheck-capture` 均非空、未过期且有 SHA-256。检查接收作业成功下载四份产物并用其中的扩展[重新打开报告](scripts/check_artifacts.py)。
 5. 公开试用入口指向 [GitHub Releases](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/latest)。发布新版本时同步 README、[安装说明](bridges/vscode/README.md#安装和试用)、[回放指南](docs/replay.md)和[评审指南](docs/review.md#连接性与自动验收)里的版本与下载链接。匿名下载整包、单独的 VSIX 和 `SHA256SUMS.txt`，核对摘要及整包内外的 VSIX，再用下载的扩展打开演示。

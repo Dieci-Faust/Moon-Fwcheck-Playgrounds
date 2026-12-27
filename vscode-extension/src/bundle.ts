@@ -87,6 +87,17 @@ function decode(bytes: Buffer, name: string) {
   }
 }
 
+// Load the same MoonBit validator in the worker and the standalone tests.
+// A JS object alone cannot reveal discarded keys or rounded number tokens.
+async function evidence(bytes: Buffer, name: string) {
+  const text = decode(bytes, name);
+  const modulePath = "./engine.mjs";
+  const { evidenceError }: { evidenceError: (raw: string) => string } = await import(modulePath);
+  const reason = evidenceError(text);
+  if (reason) throw new Error(name + " " + reason);
+  return text;
+}
+
 function parse(text: string, name: string) {
   try {
     return JSON.parse(text);
@@ -125,7 +136,8 @@ async function readChecked(dir: string, bounds: Record<string, number>, hashes: 
   for (const [name, limit] of Object.entries(bounds)) {
     const bytes = await readFile(dir, name, limit);
     if (digest(bytes) !== hashes[name]) throw new Error(name + " 的 SHA-256 与清单不一致");
-    files[name] = decode(bytes, name);
+    files[name] = name.endsWith(".verify.json") || name.endsWith(".sarif")
+      ? await evidence(bytes, name) : decode(bytes, name);
   }
   return files;
 }
@@ -178,12 +190,12 @@ export async function loadBundle(manifestPath: string) {
   const name = basename(manifestPath);
   const manifest = await readFile(dir, "replay.json", 16 * 1024);
   let fingerprint = digest(manifest);
-  const { sha256, summary, family } = readManifest(decode(manifest, "replay.json"));
+  const { sha256, summary, family } = readManifest(await evidence(manifest, "replay.json"));
   let policy: Record<string, string> | undefined;
   if (name === "policy.json") {
     if (family) throw new Error("策略核对仅支持 v1 回放清单");
     const bytes = await readFile(dir, name, 16 * 1024);
-    const data = parse(decode(bytes, name), name);
+    const data = parse(await evidence(bytes, name), name);
     if (!exactKeys(data, ["format", "sha256"]) || data.format !== "moon-fwcheck-policy/v1" ||
         !validHashes(data.sha256, ["replay.json", ...Object.keys(policyLimits)])) {
       throw new Error("策略清单格式不正确");
@@ -218,7 +230,7 @@ type Bundle = Awaited<ReturnType<typeof loadBundle>>;
 export async function loadRegressions(path: string) {
   const dir = await localDirectory(path, ["regressions.json"]);
   const bytes = await readFile(dir, "regressions.json", 16 * 1024);
-  const data = parse(decode(bytes, "regressions.json"), "regressions.json");
+  const data = parse(await evidence(bytes, "regressions.json"), "regressions.json");
   const keys = ["policy.json", "selection.json"];
   const child = "regression/replay.json";
   if (!exactKeys(data, ["format", "sha256"]) || data.format !== "moon-fwcheck-regressions/v1" ||
@@ -284,7 +296,7 @@ export async function loadCapture(
 ) {
   const dir = await localDirectory(path, ["capture.json"]);
   const raw = await readFile(dir, "capture.json", 16 * 1024);
-  const data = parse(decode(raw, "capture.json"), "capture.json");
+  const data = parse(await evidence(raw, "capture.json"), "capture.json");
   const bytes = await readFile(dir, "packets.json", 256 * 1024);
   const queries = queriesFrom(decode(bytes, "packets.json"), 256);
   const batches = partition(queries);

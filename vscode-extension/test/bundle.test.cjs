@@ -81,13 +81,39 @@ test("reject unsupported paths, manifest fields and counts without echoing input
   for (const bad of [
     { format: "unknown" }, { sha256 }, { sha256: { ...sha256, "../secret": sha("x") } },
     { sha256: { ...sha256, "before.v4": "A".repeat(64) } },
-    { summary: { ...data.summary, same: -1 } }, { summary: { ...data.summary, same: 1.5 } },
+    { summary: { ...data.summary, same: -1 } },
   ]) {
     await fs.writeFile(manifest, JSON.stringify({ ...data, ...bad }));
     await assert.rejects(loadBundle(manifest), { message: "回放清单格式不正确" });
   }
   await fs.writeFile(manifest, "secret {");
-  await assert.rejects(loadBundle(manifest), { message: "replay.json 不是有效的 JSON" });
+  await assert.rejects(loadBundle(manifest), { message: "replay.json 不是有效的 JSON 或含重复字段" });
+});
+
+test("reject ambiguous manifest counts and rehashed SARIF tokens without restricting whitespace", async t => {
+  const { manifest, data, files, save } = await fixture(t);
+  const pretty = JSON.stringify(data, null, "\t").replaceAll("\n", "\r\n");
+  await fs.writeFile(manifest, pretty.replace('"same"', '"\\u0073ame"'));
+  assert.deepEqual((await loadBundle(manifest)).summary, data.summary);
+  for (const change of ['"same": 999,"\\u0073ame": 0', '"same": 1.5', '"same": 1e-600',
+    '"same": 9007199254740993']) {
+    await fs.writeFile(manifest, pretty.replace('"same": 0', change));
+    await assert.rejects(loadBundle(manifest), /replay\.json.*(重复字段|精确整数)/);
+  }
+  const original = files["compare.sarif"];
+  for (const change of ['"packetIndex":999,"packetIndex":0', '"packetIndex":1e-600',
+    '"packetIndex":0.0000000000000000001e-999']) {
+    files["compare.sarif"] = original.replace('"packetIndex":0', change);
+    await save();
+    await assert.rejects(loadBundle(manifest), /compare\.sarif.*(重复字段|精确整数)/);
+  }
+  // Key-like substrings, delimiters and numeric spellings inside text are data.
+  const message = JSON.stringify('{"packetIndex":3,"packetIndex":1e-600}\\🌙');
+  for (const name of ["compare.sarif", "merged.sarif"]) {
+    files[name] = (name === "compare.sarif" ? original : files[name]).replace('"合成 🌙"', message);
+  }
+  await save();
+  assert.ok(await loadBundle(manifest));
 });
 
 test("reject non-files, out-of-directory links and linked directories", async t => {
@@ -182,6 +208,13 @@ test("a policy rejects changes in any nested file or replay manifest", async t =
   await fs.unlink(path.join(replay.dir, "projection.json"));
   await assert.rejects(loadBundle(manifest), /projection\.json/);
   assert.ok(await loadBundle(replay.manifest), "a plain replay is independent of policy files");
+});
+
+test("reject rehashed, rounded coordinates inside a policy trace", async t => {
+  const { manifest, files, save } = await policyFixture(t);
+  files["after.verify.json"] = '{"checks":[{"regions":[{"trace":{"stopSpan":{"line":8.0000000000000001}}}]}]}';
+  await save();
+  await assert.rejects(loadBundle(manifest), /after\.verify\.json.*精确整数/);
 });
 
 test("policy allows only the fixed layout, exact version, and lowercase digests", async t => {

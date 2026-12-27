@@ -1,6 +1,7 @@
 import * as vs from "vscode";
 import { basename, dirname, extname, sep } from "node:path";
-import { readInput, sameFile, unchanged, type Input } from "./input";
+import { sameBuffer } from "./bundle";
+import { diskIdentity, matches, readInput, sameFile, unchanged, type Input } from "./input";
 import type { Finding, Trace } from "./extension";
 import { summary, type Run } from "./inspector";
 import { names, packetRow, revealPair, selectionsFor, steps, type Pair, type Row, type Side, type Target } from "./replay";
@@ -19,12 +20,6 @@ type Session = Result & {
   location?: Location;
 };
 const stale = "输入已变化，预览已失效。点刷新重新比较。";
-async function validate(inputs: Input[]) {
-  await Promise.all(inputs.map(async input => {
-    const now = await readInput(input.uri);
-    if (!unchanged(input, now)) throw new Error(stale);
-  }));
-}
 
 async function choose(title: string, openLabel: string, previous?: vs.Uri, rule = true) {
   return (await vs.window.showOpenDialog({
@@ -109,6 +104,8 @@ export function registerPreview(context: vs.ExtensionContext, run: Run, imported
   let active: Session | undefined;
   let files: Files | undefined;
   let job: AbortController | undefined;
+  let watched: Input[] = [];
+  let changes = 0;
   let serial = 0, navigation = 0, picker = 0;
   const watchers: vs.Disposable[] = [];
   const changed = new vs.EventEmitter<void>();
@@ -132,6 +129,7 @@ export function registerPreview(context: vs.ExtensionContext, run: Run, imported
     job?.abort();
     job = undefined;
     active = undefined;
+    watched = [];
     void vs.commands.executeCommand("setContext", "moon-fwcheck.previewReady", false);
     for (const watcher of watchers.splice(0)) watcher.dispose();
     view.description = undefined;
@@ -139,17 +137,42 @@ export function registerPreview(context: vs.ExtensionContext, run: Run, imported
     changed.fire();
   }
 
-  function invalidate(uri: vs.Uri) {
-    if ((active || job) && files?.some(f => sameFile(f, uri))) reset(stale);
+  async function validate(inputs: Input[]) {
+    // A notification for an already-read input may arrive while another
+    // read is pending. Recheck once to tolerate delayed events from a save.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const start = changes;
+      await Promise.all(inputs.map(async input => {
+        if (!unchanged(input, await readInput(input.uri))) throw new Error(stale);
+      }));
+      if (start === changes) return;
+    }
+    throw new Error(stale);
   }
 
-  function watch(inputs: Files) {
-    for (const folder of new Set(inputs.map(f => dirname(f.fsPath)))) {
+  function invalidate(uri: vs.Uri) {
+    if ((!active && !job) || uri.scheme !== "file") return;
+    if (files?.some(f => sameFile(f, uri)) || watched.some(input => matches(input, uri))) {
+      reset(stale);
+      return;
+    }
+    const id = serial;
+    void diskIdentity(uri.fsPath).then(key => {
+      if (serial === id && watched.some(input => input.identity === key)) reset(stale);
+    });
+  }
+
+  function watch(inputs: Input[]) {
+    watched = inputs;
+    const paths = inputs.flatMap(input => [input.uri, input.resolved]);
+    for (const folder of new Set(paths.map(f => dirname(f.fsPath)))) {
       const watcher = vs.workspace.createFileSystemWatcher(new vs.RelativePattern(vs.Uri.file(folder), "*"));
       // A delayed file event may describe a write that preceded this comparison.
       const check = (uri: vs.Uri) => {
+        if (watched !== inputs || !inputs.some(input => matches(input, uri))) return;
+        changes++;
         const session = active;
-        if (!session || !inputs.some(f => sameFile(f, uri))) return;
+        if (!session) return;
         void validate(session.inputs).catch(() => { if (active === session) reset(stale); });
       };
       watchers.push(watcher, watcher.onDidChange(check), watcher.onDidCreate(check), watcher.onDidDelete(check));
@@ -217,12 +240,13 @@ export function registerPreview(context: vs.ExtensionContext, run: Run, imported
       if (sameFile(before, after)) throw new Error("请选择两个不同的规则文件");
       files = inputs;
       const controller = job = new AbortController();
-      watch(inputs);
       await vs.commands.executeCommand("setContext", "moon-fwcheck.hasPreview", true);
       if (id !== serial) return false;
       const snapshots = await Promise.all([readInput(before), readInput(after), readInput(packets)]);
       const [left, right, source] = snapshots;
       if (id !== serial) return false;
+      if (left.identity === right.identity) throw new Error("两个路径指向同一份规则，请选择不同的文件");
+      watch(snapshots);
       if (queries === "imported" && (!original || !unchanged(original, source))) throw new Error("查询已变化，请重新导入 JSON");
       const result = await vs.window.withProgress({
         location: vs.ProgressLocation.Window, title: "Moon-Fwcheck · 正在比较两版规则",
@@ -301,8 +325,16 @@ export function registerPreview(context: vs.ExtensionContext, run: Run, imported
       const [left, right] = await Promise.all([
         vs.workspace.openTextDocument(before.uri), vs.workspace.openTextDocument(after.uri),
       ]);
-      const ok = await revealPair(location.selections, left, right, before.text, after.text,
-        current, () => validate(session.inputs), both);
+      if (left === right || !matches(before, left.uri) || !matches(after, right.uri)) {
+        throw new Error("编辑器未能区分两份规则，请核对路径或文件名大小写");
+      }
+      const ok = await revealPair(location.selections, left, right, before.text, after.text, current, async () => {
+        await validate(session.inputs);
+        // VS Code can return an editor under the resolved path. Its buffer
+        // may still show the previous disk contents after an external edit.
+        if (left.isClosed || right.isClosed || !sameBuffer(before.text, left.getText()) ||
+            !sameBuffer(after.text, right.getText())) throw new Error(stale);
+      }, both);
       if (ok && current()) session.location = location;
       return ok && current();
     } catch (error) {
@@ -315,8 +347,8 @@ export function registerPreview(context: vs.ExtensionContext, run: Run, imported
     const [before, after, packets] = files;
     const previous = active;
     const last = previous?.location;
-    const showingPair = [before, after].every((uri, i) => vs.window.visibleTextEditors.some(
-      editor => editor.viewColumn === i + 1 && sameFile(uri, editor.document.uri)));
+    const showingPair = previous?.inputs.slice(0, 2).every((input, i) => vs.window.visibleTextEditors.some(
+      editor => editor.viewColumn === i + 1 && matches(input, editor.document.uri)));
     const result = await compare(after, before, packets);
     const session = active;
     if (result && showingPair && previous && last && session?.id === result.id) {

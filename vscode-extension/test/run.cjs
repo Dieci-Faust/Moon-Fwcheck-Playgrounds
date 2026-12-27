@@ -14,6 +14,17 @@ exports.run = async () => {
   assert.ok(extension, "VSIX was not discovered by the extension host");
   const installed = fs.realpathSync(extension.extensionPath);
   assert.equal(path.dirname(installed), fs.realpathSync(process.env.FWCHECK_EXTENSIONS));
+  // Rebuilding dist without repackaging leaves a VSIX with the same version.
+  // Verify the files discovered by this host against the tested build.
+  const build = process.env.FWCHECK_BUILD;
+  const expected = JSON.parse(fs.readFileSync(path.join(build, "package.json"), "utf8"));
+  const manifest = JSON.parse(fs.readFileSync(path.join(installed, "package.json"), "utf8"));
+  delete manifest.__metadata; // Added by the VS Code installer.
+  assert.deepEqual(manifest, expected, "Installed manifest is stale. Rebuild the VSIX.");
+  for (const file of expected.files) {
+    const actual = fs.readFileSync(path.join(installed, file));
+    assert.ok(actual.equals(fs.readFileSync(path.join(build, file))), `Installed ${file} differs. Rebuild the VSIX.`);
+  }
   await require("./host.cjs").run();
   fs.writeFileSync(process.env.FWCHECK_SUCCESS, vscode.version);
 };
@@ -28,7 +39,9 @@ async function main() {
     version: "1.151.1", cachePath: path.join(build, "vscode-test"), timeout: 60000,
   });
   const cli = resolveCliPathFromVSCodeExecutablePath(executable);
-  const parent = fs.realpathSync(os.tmpdir());
+  // The default macOS TMPDIR can exhaust the Unix socket path limit
+  // when VS Code creates its main IPC socket inside the test profile.
+  const parent = fs.realpathSync(process.platform === "darwin" ? "/tmp" : os.tmpdir());
   const temp = fs.mkdtempSync(path.join(parent, "fwcheck-host-"));
   try {
     const runner = path.join(temp, "runner");
@@ -66,8 +79,9 @@ async function main() {
     fs.copyFileSync(path.join(__dirname, "host.cjs"), path.join(runner, "host.cjs"));
     const env = {
       ...process.env, FWCHECK_EXTENSIONS: extensions, FWCHECK_TEST_WORKSPACE: workspace,
+      FWCHECK_BUILD: path.resolve(__dirname, ".."),
     };
-    for (const key of ["ELECTRON_RUN_AS_NODE", "VSCODE_IPC_HOOK_CLI", "VSCODE_PORTABLE"]) {
+    for (const key of ["ELECTRON_RUN_AS_NODE", "VSCODE_IPC_HOOK_CLI", "VSCODE_PORTABLE", "VSCODE_APPDATA"]) {
       delete env[key];
     }
     const profile = mode => [`--user-data-dir=${path.join(temp, mode + "-data")}`, `--extensions-dir=${extensions}`];

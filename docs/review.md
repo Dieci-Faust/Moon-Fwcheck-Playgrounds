@@ -52,7 +52,7 @@ python scripts/review.py --baseline bridges/policy/fixtures/four --candidate-com
 
 ### 复验旧记录
 
-评审脚本更新会改变 `checkerSha256`。请保留旧报告目录，在生成时的提交和工具版本下，用原基线与候选参数复验。首版 P10 对应[提交 `ceb3396`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/commit/ceb3396f03a721fd9ebb6af332123567feed2758)，当时省略基线会使用四地址样例。
+评审脚本或参与复算的 MoonBit 引擎更新会改变 `checkerSha256`。扩展 0.7.1 增加了报告字段检查，仍能回放旧演示，P10 完整复验仍需匹配原检查程序。请保留旧报告目录，在生成时的提交和工具版本下，用原基线与候选参数复验。首版 P10 对应[提交 `ceb3396`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/commit/ceb3396f03a721fd9ebb6af332123567feed2758)，当时省略基线会使用四地址样例。
 
 用新版重评候选时，显式选择基线并用 `--out` 指定新目录。重跑内置演示可执行 `python scripts/review.py --out _build/review-new`，复验时用 `--offline --verify _build/review-new`。
 

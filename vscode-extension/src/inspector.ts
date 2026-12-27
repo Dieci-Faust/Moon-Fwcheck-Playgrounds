@@ -2,7 +2,7 @@ import * as vs from "vscode";
 import { basename, dirname, join } from "node:path";
 import { readFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
-import { limitedText, readInput, sameFile, unchanged, type Input } from "./input";
+import { diskIdentity, limitedText, matches, readInput, unchanged, type Input } from "./input";
 import { panelHtml } from "./panel";
 import type { Position, Snapshot, Trace } from "./extension";
 
@@ -101,7 +101,7 @@ export class Inspector implements vs.WebviewViewProvider {
   private batchId = 0;
   private batch?: Batch;
   private input?: Input;
-  private watcher?: vs.FileSystemWatcher;
+  private watchers: vs.FileSystemWatcher[] = [];
   private hits?: { query: string; positions: Position[]; error?: string };
 
   constructor(
@@ -121,10 +121,11 @@ export class Inspector implements vs.WebviewViewProvider {
           .catch(error => { this.warn(error); return false; });
       }),
       vs.workspace.onDidChangeTextDocument(e => {
-        if (e.contentChanges.length && this.input && sameFile(this.input.uri, e.document.uri)) this.invalidateInput();
+        if (e.contentChanges.length) this.inputEdited(e.document.uri);
       }),
+      vs.workspace.onDidSaveTextDocument(doc => this.inputEdited(doc.uri)),
       vs.workspace.onDidCloseTextDocument(doc => {
-        if (this.input && sameFile(this.input.uri, doc.uri)) void this.inputCurrent();
+        if (this.input && matches(this.input, doc.uri)) void this.inputCurrent();
       }),
       { dispose: () => this.reset() },
     );
@@ -230,18 +231,28 @@ export class Inspector implements vs.WebviewViewProvider {
   }
 
   private setInput(input?: Input) {
-    this.watcher?.dispose();
-    this.watcher = undefined;
+    for (const watcher of this.watchers.splice(0)) watcher.dispose();
     this.input = input;
     if (!input) return;
-    const directory = vs.Uri.file(dirname(input.uri.fsPath));
-    const watcher = this.watcher = vs.workspace.createFileSystemWatcher(new vs.RelativePattern(directory, "*"));
     const check = (uri: vs.Uri) => {
-      if (this.input === input && sameFile(input.uri, uri)) void this.inputCurrent();
+      if (this.input === input && matches(input, uri)) void this.inputCurrent();
     };
-    watcher.onDidChange(check);
-    watcher.onDidCreate(check);
-    watcher.onDidDelete(check);
+    for (const folder of new Set([dirname(input.uri.fsPath), dirname(input.resolved.fsPath)])) {
+      const watcher = vs.workspace.createFileSystemWatcher(new vs.RelativePattern(vs.Uri.file(folder), "*"));
+      this.watchers.push(watcher);
+      watcher.onDidChange(check);
+      watcher.onDidCreate(check);
+      watcher.onDidDelete(check);
+    }
+  }
+
+  private inputEdited(uri: vs.Uri) {
+    const input = this.input;
+    if (!input || uri.scheme !== "file") return;
+    if (matches(input, uri)) return this.invalidateInput();
+    void diskIdentity(uri.fsPath).then(key => {
+      if (input === this.input && input.identity === key) this.invalidateInput();
+    });
   }
 
   private invalidateInput() {

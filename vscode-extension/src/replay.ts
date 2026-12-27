@@ -1,6 +1,7 @@
 import * as vs from "vscode";
-import { basename, dirname, join, relative } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { batchName, bundleFiles, sameBuffer, suffix, type Family } from "./bundle";
+import { dirtyAliases, diskIdentity } from "./input";
 import type { Position, Trace } from "./extension";
 
 export const names = {
@@ -258,12 +259,13 @@ function checkBuffer(doc: vs.TextDocument, raw: string) {
 }
 
 // A dirty companion file is invisible to the worker reading the saved bundle.
-function checkEditors(manifest: string, sources: Replay["sources"] = []) {
+async function checkEditors(manifest: string, sources: Replay["sources"]) {
   const dir = dirname(manifest);
-  const names = bundleFiles(manifest, sources.map(s => s.family));
-  if (vs.workspace.textDocuments.some(doc =>
-    doc.isDirty && doc.uri.scheme === "file" &&
-    names.some(name => relative(join(dir, name), doc.uri.fsPath) === "")
+  const names = bundleFiles(manifest, sources.map(s => s.family)).map(name => join(dir, name));
+  const dirty = await dirtyAliases();
+  const identities = dirty.size ? await Promise.all(names.map(diskIdentity)) : [];
+  if (identities.some(id => id !== undefined && dirty.has(id)) || vs.workspace.textDocuments.some(doc =>
+    doc.isDirty && doc.uri.scheme === "file" && names.includes(doc.uri.fsPath)
   )) throw new Error("报告包中有未保存的更改，请恢复原文或重新生成报告");
 }
 
@@ -330,12 +332,12 @@ export function registerReplay(
     view.message = undefined;
     changed.fire();
     try {
-      checkEditors(manifest);
       const result = await vs.window.withProgress({
         location: vs.ProgressLocation.Window, title: "Moon-Fwcheck · 正在复算双版报告",
       }, () => run<Replay>({ manifest }));
       if (id !== generation) return false;
-      checkEditors(manifest, result.sources);
+      await checkEditors(manifest, result.sources);
+      if (id !== generation) return false;
       active = { ...result, manifest };
       if (result.policy) {
         const { summary: s, regressions } = result.policy;
@@ -388,13 +390,18 @@ export function registerReplay(
       const [left, right] = await Promise.all([
         vs.workspace.openTextDocument(rule("before")), vs.workspace.openTextDocument(rule("after")),
       ]);
-      function validate() {
-        checkEditors(manifest, sources);
+      async function validate() {
+        await checkEditors(manifest, sources);
         checkBuffer(left, before);
         checkBuffer(right, after);
       }
-      validate();
-      return await revealPair(selections, left, right, before, after, () => id === generation, validate,
+      await validate();
+      return await revealPair(selections, left, right, before, after, () => id === generation, async () => {
+        // Opening editors can yield long enough for unrelated evidence
+        // (packets, requirements or another batch) to change on disk.
+        await run({ manifest, fingerprint });
+        await validate();
+      },
         target === "first" || target === "stop");
     } catch (error) {
       if (id !== generation) return false;

@@ -96,6 +96,7 @@ def check_previews(module, cli, extension):
         import { readFileSync } from 'node:fs';
         console.log(preview(...JSON.parse(readFileSync(0, 'utf8'))));
     """
+    results = []
     with tempfile.TemporaryDirectory(prefix="fwcheck-preview-") as directory:
         for name, family, rules, queries, access, status in preview_cases(module.parent):
             ext = "v6" if family == "ipv6" else "v4"
@@ -133,9 +134,17 @@ def check_previews(module, cli, extension):
                 ["node", "--input-type=module", "-e", script], cwd=extension,
                 input=json.dumps([*rules, packets, family]).encode(), timeout=30,
             )
-            if json.loads(raw) != expected:
+            actual = json.loads(raw)
+            if actual != expected:
                 raise SystemExit(f"{name}: preview differs from CLI, expected access or UTF-16 positions")
-    print("PASS preview matches CLI traces and differences, expected access changes and UTF-16 ranges")
+            results.append([name, family, proc.returncode, actual])
+    # Every OS must also match the same reviewed results, even if the CLI
+    # and extension both drift on one platform. No local paths or timestamps.
+    canonical = json.dumps(results, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+    digest = hashlib.sha256(canonical).hexdigest()
+    if digest != "b7bcfc8b960510923e3ab045fb96f2fd32ac287757b876ee95143f70c38bef02":
+        raise SystemExit(f"Cross-platform preview baseline mismatch ({len(results)} cases): {digest}")
+    print(f"PASS {len(results)} previews match CLI traces, access and UTF-16 ranges. SHA-256 {digest}")
 
 
 def check_extension(module, demo, path):
