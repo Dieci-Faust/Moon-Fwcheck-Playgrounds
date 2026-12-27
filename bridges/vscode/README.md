@@ -37,6 +37,10 @@
 
 用「打开回放报告」选择 `policy.json` 或 `regressions.json`。在[三类来源演示](../policy/README.md#同一项要求的三类来源)里，点「新版首个反例」核对两版都违反的地址，再点「回归代表包」定位新受影响的地址。旧版因缺少接口信息而未裁决的部分单列为「无法归因」。单独打开 `policy.json` 只提供第一条代表包路径。两种入口都复算归因，完整范围复验仍需对应脚本的 `--verify`。
 
+## P14 查看放行变化
+
+源码版 0.9.0 在两个报告入口中列出新增放行、收回放行和拒绝方式变化。用[两地址对照](../policy/README.md#按网段核对放行变化)核对精确 DROP 和 NO_ACCEPT。两侧默认裁决和推定放行标记按规则快照复核。未裁决和推定默认放行的区间不计为确认的变化。
+
 ## 在仓库根目录构建
 
 需要 MoonBit、Python 3.10+、Node.js 24.5+ 和 npm。首次使用需能访问 Mooncakes、npm 和主仓发布附件。可用 `--cli PATH_TO_MAIN_WASM` 复用已有 v0.3.0 附件。
@@ -60,9 +64,9 @@ python scripts/check_regressions.py --vsix vscode-extension/_build/moon-fwcheck.
 npm --prefix vscode-extension run test:host
 ```
 
-`--vsix` 仅传入刚构建的可信安装包。脚本从包内加载引擎，分别用 `policy.json` 和 `regressions.json` 打开九组报告，验证归因和回放，拒绝改写归因后重算摘要的副本。接收网络产物时另用独立提供的 SHA-256 [验收](../../scripts/check_artifacts.py)。
+`--vsix` 仅传入刚构建的可信安装包。脚本从包内加载引擎，分别用 `policy.json` 和 `regressions.json` 打开 11 组报告，验证归因、放行变化和回放，拒绝伪造字段或删去推定放行前提后重算摘要的副本。接收网络产物时另用独立提供的 SHA-256 [验收](../../scripts/check_artifacts.py)。
 
-上述检查通过后，在仓库根目录运行 `python scripts/package_playgrounds.py`。生成的 `_build/Moon-Fwcheck-Playgrounds-0.8.0.zip` 内含安装包、[上手说明](../../docs/quickstart.txt)、许可证、三套合成演示及 `SHA256SUMS`。打包时只收录指定文件，保留已有同名 ZIP。新增回归和完整评审目录留在本地。
+上述检查通过后，在仓库根目录运行 `python scripts/package_playgrounds.py`。生成的 `_build/Moon-Fwcheck-Playgrounds-0.9.0.zip` 内含安装包、[上手说明](../../docs/quickstart.txt)、许可证、三套合成演示及 `SHA256SUMS`。打包时只收录指定文件，保留已有同名 ZIP。新增回归和完整评审目录留在本地。
 
 Linux 无桌面环境时在 npm 命令前加 `xvfb-run -a`。默认下载固定版 VS Code 1.151.1，也可将 `VSCODE_EXECUTABLE_PATH` 设为已有的 VS Code 可执行文件（Windows 为 `Code.exe`）。[测试程序](../../vscode-extension/test/run.cjs)用临时配置和独立扩展目录安装 VSIX，在空窗口和已有工程里分别启动[真实宿主测试](../../vscode-extension/test/host.cjs)。预览测试只给两份规则和查询，核对筛选、原编号、双侧实际选区、交换方向、未保存修改和过期跳转。另测诊断、跨批第 2 与第 66 条、两类策略证据和过期报告拒绝行为。不会安装到个人配置。
 

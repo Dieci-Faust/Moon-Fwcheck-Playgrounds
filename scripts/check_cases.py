@@ -87,13 +87,38 @@ def load_cases():
     return batch, sources
 
 
-def verify_sources(sources):
+def check_kubernetes_actions(text, batch):
+    """Compare only actions in three adapted scenarios, never entry paths or spans."""
+    lines = text.splitlines()
+    cases = {f["id"]: f for f in batch}
+    # The pinned TestTracePacket runs selected filter subchains manually.
+    # Source IPs and destination IPs were replaced in the public fixtures.
+    for start, name, index, chain in (
+        (1520, "endpoints", 2, "EXTERNAL"),
+        (1527, "health", 0, "INPUT"),
+        (1534, "endpoints", 1, "SERVICE"),
+    ):
+        block = "\n".join(lines[start - 1:start + 6])
+        output = re.search(r'output:\s+"(ACCEPT|DROP|REJECT)"', block)
+        port = re.search(r"destPort:\s+(\d+)", block)
+        case = cases[f"kubernetes/{name}.v4"]
+        query = case["probes"][index]
+        if (not output or not port or query["proto"] != "tcp" or
+                query["dport"] != int(port[1]) or query["chain"] != chain or
+                case["expect"][index].split("@")[0] != output[1]):
+            raise ValueError(f"Kubernetes simulation mismatch at upstream line {start}")
+    print("PASS three adapted Kubernetes actions vs upstream simulated assertions")
+
+
+def verify_sources(sources, batch):
     # Read only public text at pinned revisions, never run third-party code.
     for url, (digest, last) in sources.items():
         with urlopen(url, timeout=30) as response:
             data = response.read()
         if hashlib.sha256(data).hexdigest() != digest or len(data.splitlines()) < last:
             raise ValueError(f"source or line range mismatch for {url}")
+        if url.endswith("/pkg/proxy/iptables/proxier_test.go"):
+            check_kubernetes_actions(data.decode("utf-8"), batch)
     print(f"PASS {len(sources)} pinned upstream files including licenses")
 
 
@@ -114,12 +139,12 @@ def main():
     parser.add_argument("--verify-sources", action="store_true", help="also fetch pinned public texts")
     args = parser.parse_args()
     batch, sources = load_cases()
+    if args.verify_sources:
+        verify_sources(sources, batch)
     if args.case is not None:
         batch = [f for f in batch if f["id"] == args.case]
         if not batch:
             parser.error("unknown case, see bridges/minimal-consumer/cases/catalog.json")
-    if args.verify_sources:
-        verify_sources(sources)
     check_consumer.check_dependencies(MODULE, check_consumer.EXPERIMENTS[MODULE.name])
     expected = [f["id"] + " " + " ".join(f["expect"]) for f in batch]
     for target in ("wasm", "js"):

@@ -37,6 +37,10 @@ type Check = {
   after: Bounds;
   regressed: string[];
   origins: { index: number; existing: string[]; regressed: string[]; previouslyUnknown: string[] };
+  access: {
+    index: number; granted: string[]; revoked: string[]; changedDenial: string[];
+    beforeImplicit: string[]; afterImplicit: string[];
+  };
   beforeRegionIndex: number;
   regionIndex: number;
 };
@@ -103,9 +107,10 @@ function policyRow(pair: Pair, check: Check, single: boolean): Row {
   item.tooltip = `${title} · 预期 ${expect}${warning}\n旧版 ${before.status} → 新版 ${after.status}\n` +
     (after.violated.length ? originGroups(check).map(([name, values]) =>
       name + "  " + (values.join("、") || "无")).join("\n") + "\n" : "") +
-    (after.undecided.length ? "新版未裁决  " + after.undecided.join("、") + "\n" : "") +
+    accessGroups(check).map(([name, values, note]) =>
+      name + "  " + (values.join("、") || note)).join("\n") + "\n" +
     `代表包 ${p.sourceIp}:${p.sourcePort} → ${p.destinationIp}:${p.destinationPort}\n` +
-    "每项要求只计一次。完整范围请用 --verify 复验。";
+    "放行仅指本项条件下的规则裁决。完整范围请用 --verify 复验。";
   return item;
 }
 
@@ -117,11 +122,33 @@ function originGroups({ origins }: Check) {
   ] as const;
 }
 
+function accessGroups({ access, before, after }: Check) {
+  const groups: [string, string[], string, string][] = [
+    ["新版未裁决", after.undecided, "不计入违反范围或放行变化", "question"],
+    ["旧版未裁决", before.undecided, "无法确认放行变化", "question"],
+    ["旧版推定默认放行", access.beforeImplicit, "缺少链声明，无法确认放行变化", "warning"],
+    ["新版推定默认放行", access.afterImplicit, "缺少链声明，无法确认放行变化", "warning"],
+  ];
+  const partial = groups.some(([, values]) => values.length);
+  groups.push(
+    ["新增放行", access.granted, "拒绝 → ACCEPT", "unlock"],
+    ["收回放行", access.revoked, "ACCEPT → 拒绝", "lock"],
+    ["拒绝方式变化", access.changedDenial, "DROP ↔ REJECT，两版均拒绝", "arrow-swap"],
+  );
+  const rows = groups.filter(([, values]) => values.length);
+  if (!access.granted.length && !access.revoked.length) {
+    rows.push(partial
+      ? ["未确认放行变化", [], "存在未裁决或推定默认放行", "question"]
+      : ["放行不变", [], "没有新增或收回放行", "check"]);
+  }
+  return rows;
+}
+
 // Address groups describe a set. Only the separately verified witness rows
 // below have a particular packet, trace and jump target.
 function addressRow(pair: Pair, name: string, values: string[], note: string, icon: string): Row {
   const label = values.length === 1 ? values[0] : `${values.length} 段`;
-  const item = row(pair, `${name} · ${label}`, note);
+  const item = row(pair, values.length ? `${name} · ${label}` : name, note);
   item.iconPath = new vs.ThemeIcon(icon);
   item.tooltip = [name + " · " + note, ...values].join("\n");
   if (values.length > 1) {
@@ -161,8 +188,8 @@ function policyDetails(pair: Pair, check: Check, regressions?: Regression[]): Ro
   for (const [name, values, note, icon] of originGroups(check)) {
     if (values.length) rows.push(addressRow(pair, name, values, note, icon));
   }
-  if (check.after.undecided.length) {
-    rows.push(addressRow(pair, "新版未裁决", check.after.undecided, "不计入违反范围", "question"));
+  for (const [name, values, note, icon] of accessGroups(check)) {
+    rows.push(addressRow(pair, name, values, note, icon));
   }
   const kind = { PROVEN: "新版符合示例", VIOLATED: "新版首个反例", UNKNOWN: "新版未裁决示例" }[check.after.status];
   if (regressions) {
@@ -176,7 +203,6 @@ function policyDetails(pair: Pair, check: Check, regressions?: Regression[]): Ro
     rows.push(row(pair, `${label}范围 · ${statuses[result.status]}`, `预期 ${check.expect}`));
     if (result.assumptions) details(label + "假设", ["规则片段推定默认 ACCEPT"]);
     details(label + "违反", result.violated);
-    if (label === "旧版") details("旧版未裁决", result.undecided);
     if (result.reasons) details(label + "未裁决原因", result.reasons.map(code => `${reasonLabel(code)} (${code})`));
   }
   if (!regressions) rows.push(...steps(pair));

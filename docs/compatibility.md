@@ -2,6 +2,18 @@
 
 2026-12-26 · 基线为 [`Dieci-Faust/moon_fwcheck@0.3.0`](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0)。P1 的[模块清单](../bridges/minimal-consumer/moon.mod)只有这一项依赖。下面列出的其他包用于独立试验。
 
+## 真实内核、初筛修复和放行变化
+
+2026-12-27 · [原始计数及离线复核](kernel/)使用 WSL2 Linux 6.18.54.1 与 iptables、ip6tables 1.8.10（nf_tables）。28 条公开查询、1 条补接口对照和 4 条放行变化查询的裁决、类型和终止行均与已发布根包一致。8 条原查询不适用，未计入内核测量。[上游模拟动作](../bridges/minimal-consumer/cases/README.md#来源与改编)另核对 Kubernetes 的 DROP、ACCEPT 和 REJECT 三项。未使用待封存样本。
+
+| 本地检查 | 结果 |
+| --- | --- |
+| Windows，MoonBit 0.1.20261126，Python 3.12.6，Node.js 26.13.0 | 六模块 Wasm 和 JS 各通过 9、6、21、11、45、32 项测试。根包版本 0.3.0 |
+| 初筛与真实计数 | M10 初筛 16 项通过。一个 IPSet 家族变体和八个改名副本原来都待复核，修复后全部排除。内核离线检查 6 项通过，另逐一清零 94 个非 OUTPUT 命中计数均被拒绝 |
+| 编辑器 | 36 项公开查询在单查询导出和批量入口结果一致，另补 `br-off` 核对第 10 行。47 项 Node 测试、12 组预览与固定 CLI 对照通过 |
+| 策略 | [两地址示例](../bridges/policy/README.md#按网段核对放行变化)离线生成、复验均退出 4。VSIX 在两个入口打开 11 组报告，拒绝伪造派生字段和遗漏推定默认放行前提后重算摘要的报告。P6–P10 验收通过 |
+| 安装测试 | 开发版 VSIX 0.9.0 在 VS Code 1.151.1 的空窗口和已有工程安装通过，核对实际选区和过期跳转。公开下载仍为 0.8.0 |
+
 ## 公开规则与外部初筛
 
 2026-12-27 · Windows、MoonBit 0.1.20261126、Node.js 26.13.0、Python 3.12.6。P1 两个后端各通过 8 项测试。原入口的 SARIF 字节一致。

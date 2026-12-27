@@ -6,6 +6,7 @@ fn part(
   hi : String,
   action : String,
   status : String,
+  rules? : String,
 ) -> Json raise {
   let rule = match action {
     "unknown" => "-A INPUT -i lan0 -j ACCEPT\n"
@@ -15,8 +16,12 @@ fn part(
     "default" => ""
     _ => "-A INPUT -j \{action}\n"
   }
-  let policy = if action == "implicit" {
+  let policy = if rules is Some(text) {
+    @fw.parse_iptables_v4(text)
+  } else if action == "implicit" {
     @fw.parse_iptables_v4("-A INPUT -p tcp --dport 80 -j DROP")
+  } else if action == "declared" {
+    @fw.parse_iptables_v4("*filter\n:INPUT ACCEPT [0:0]\nCOMMIT")
   } else {
     @fw.parse_iptables_v4("*filter\n:INPUT DROP [0:0]\n" + rule + "COMMIT")
   }
@@ -34,7 +39,7 @@ fn part(
   }
   let actual : Json = match action {
     "unknown" | "output" | "state" | "target" => Json::null()
-    "implicit" => "ACCEPT"
+    "implicit" | "declared" => "ACCEPT"
     "default" => "DROP"
     _ => Json::string(action)
   }

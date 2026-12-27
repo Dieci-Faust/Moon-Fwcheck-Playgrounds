@@ -36,7 +36,8 @@ fn review_counts(
     if !b.undecided.is_empty() {
       undecided += 1
     }
-    if a.reasons.contains("missingTable") || b.reasons.contains("missingTable") {
+    if a.evidence.reasons.contains("missingTable") ||
+      b.evidence.reasons.contains("missingTable") {
       missing_table += 1
     }
     if a.implicit_accept || b.implicit_accept {

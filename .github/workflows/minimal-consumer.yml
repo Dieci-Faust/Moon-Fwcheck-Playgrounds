@@ -46,6 +46,12 @@ jobs:
       - name: Replay public queries on Wasm and JS
         if: matrix.experiment == 'minimal-consumer'
         run: python scripts/check_cases.py
+      - name: Reject corrupted kernel evidence
+        if: matrix.experiment == 'minimal-consumer'
+        run: python scripts/test_kernel.py
+      - name: Recompute archived kernel counters offline and compare to Wasm and JS
+        if: matrix.experiment == 'minimal-consumer'
+        run: python scripts/check_kernel.py
       - name: Read the pinned M10 screening script and public exclusions
         if: matrix.experiment == 'minimal-consumer'
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6

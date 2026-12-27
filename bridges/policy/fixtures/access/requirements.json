@@ -1,0 +1,4 @@
+[
+  {"src":"192.0.2.0/31","dst":"198.51.100.20","proto":"tcp","sport":42000,"dport":22,"expect":"DROP"},
+  {"src":"192.0.2.0/31","dst":"198.51.100.20","proto":"tcp","sport":42000,"dport":22,"expect":"NO_ACCEPT"}
+]

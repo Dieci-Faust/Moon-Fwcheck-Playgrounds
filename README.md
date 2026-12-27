@@ -78,19 +78,22 @@ Windows、Linux 和 macOS 上使用同一套离线 iptables 规则模型。请�
 
 **新增回归一定意味着失去放行吗？** 取决于要求。规则从 `DROP` 改为 `REJECT` 时，精确要求 `DROP` 会出现回归，要求 `NO_ACCEPT` 仍然符合。两版都拒绝流量。
 
+**源码版 0.9.0** 在两种报告里单列新增放行、收回放行和拒绝方式变化。用[两个地址的 SSH 对照](bridges/policy/README.md#按网段核对放行变化)查看 `.0` 改为 REJECT、`.1` 新增放行的区别。未裁决或依赖推定默认放行的地址单列。上方下载的 v0.8.0 仍可查看三类违反来源。
+
 ## 怎样复核判定依据
 
 先看入口链、报文条件和停止行，再看查询覆盖了哪些地址。单包追踪解释这一次执行，策略报告按给定要求检查整个来源范围。两者都无法单独证明线上服务是否中断。
 
 - **公开回归。** [首批 36 条查询](bridges/minimal-consumer/cases/catalog.json)中，32 条有确定裁决，1 条缺入站接口，3 条涉及未建模的连接状态。[给第 5 项补上 `br-off`](#为什么有时无法裁决)是额外对照，不计入 36 条。查询与预期由本项目编写。
 - **跨平台复现。** [提交 `0918888` 的 20 项验收](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52064235015)全部通过，含 Wasm、JS、VS Code 定位和另一台机器上的离线复验。
-- **外部验证。** [主仓的内核对照](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/647faa3f88667149d45aecb4e528a66965894641/docs/baseline.md)另用 4 份样例检查了 13 条 `INPUT` 查询。[外部留出集](docs/holdout.md)尚未封存，不能用上述回归结果估算生产准确率。
+- **真实内核对照。** [WSL2 隔离实测](docs/kernel/)覆盖原 36 项中的 28 项，INPUT、FORWARD 各 14 项。裁决、规则或默认策略类型和停止行均一致。缺接口、依赖连接状态或直接查子链的 8 项保留排除原因。另测 1 条补接口查询和 4 条 SSH 放行变化查询。在本仓根目录用 `python scripts/check_kernel.py` 离线复核计数。
+- **外部评测边界。** [主仓的内核对照](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/647faa3f88667149d45aecb4e528a66965894641/docs/baseline.md)另用 4 份样例检查了 13 条 `INPUT` 查询。[外部留出集](docs/holdout.md)尚未封存，不能用上述回归结果估算生产准确率。
 
 ## 项目与复验
 
 本仓是 [Moon-Fwcheck](https://github.com/Dieci-Faust/Moon-Fwcheck) 的下游实验仓。六个独立模块从 Mooncakes 引入已发布的包，主仓保持零第三方依赖。可以[自行构建 VSIX](bridges/vscode/README.md#在仓库根目录构建)，也可以用下面的命令复验报告。
 
-**P0–P10、P12、P12.1、P13 已实现** · [跨机评审](docs/review.md) · [路线图与下一步](ROADMAP.md) · [开发交接](agent.md) · [兼容性实测](docs/compatibility.md) · [开发日志](docs/development-log.md)
+**P0–P10、P12、P12.1、P13、P14 已实现** · [跨机评审](docs/review.md) · [路线图与下一步](ROADMAP.md) · [开发交接](agent.md) · [兼容性实测](docs/compatibility.md) · [开发日志](docs/development-log.md)
 
 ### 在本地生成和复验
 
@@ -188,11 +191,11 @@ python scripts/review.py --baseline bridges/policy/fixtures --candidate bridges/
 | [P3 MoonCap](bridges/mooncap/) | `usagi-star/mooncap@0.1.0` 解码离线记录，保留方向、顺序和重复项 | `python scripts/check_consumer.py mooncap` |
 | [P4 SARIF 汇流](bridges/sarif/) | MoonBit 合并完整 run，`bobzhang/jsonschema@0.1.7` 校验结构，再与原件逐字段对照，检出丢失的路径 | `python scripts/check_consumer.py sarif` |
 | [P5/P12 VS Code](bridges/vscode/) | 双版预览对照 CLI，定位首次分歧、停止位置及解析错误，完整选中 `BAD🌙`。构建扩展需 npm | `python scripts/check_consumer.py vscode` |
-| [P7/P9/P10/P13 策略验证](bridges/policy/) | 用 IPSet 计算回归并选包，按要求区分已有违反、新增回归和旧版未知 | `python scripts/check_consumer.py policy` |
+| [P7/P9/P10/P13/P14 策略验证](bridges/policy/) | 用 IPSet 计算回归并选包，按要求区分违反来源、放行和拒绝方式变化 | `python scripts/check_consumer.py policy` |
 
 只想运行 MoonBit 示例，可执行 `moon -C bridges/minimal-consumer run . --target wasm` 或替换为上表其他模块的目录。另有可读标准输入的 [地址归并](bridges/ipset/README.md#用自己的清单)、[查询转换](bridges/mooncap/README.md#复用离线转换器)和 [SARIF 合并与核对](bridges/sarif/README.md#合并与核对)命令。
 
-[三平台 CI](.github/workflows/minimal-consumer.yml) 检查六个模块的 Wasm 和 JS 输出，并运行 P6–P9 端到端验收。另用打包后的 VSIX 打开九组策略与回归报告，核对 P13 的各类来源。每个平台都安装当前 VSIX，检查空窗口和已有工程里的实际选区、文件变化和刷新行为。主分支另用两台固定工具版本的 Ubuntu 机器重建 P10 评审，并实际下载四份产物，用下载的扩展复核演示。测试通过表示示例结果与预期一致，包含上面刻意保留的策略违反。完整命令见[接手说明](agent.md)。
+[三平台 CI](.github/workflows/minimal-consumer.yml) 检查六个模块的 Wasm 和 JS 输出，并运行 P6–P9 端到端验收。离线复核内核计数，并用打包后的 VSIX 打开 11 组策略与回归报告，核对违反来源与放行变化。每个平台都安装当前 VSIX，检查空窗口和已有工程里的实际选区、文件变化和刷新行为。主分支另用两台固定工具版本的 Ubuntu 机器重建 P10 评审，并实际下载四份产物，用下载的扩展复核演示。测试通过表示示例结果与预期一致，包含上面刻意保留的策略违反。完整命令见[接手说明](agent.md)。
 
 ## 后续工作与反馈
 

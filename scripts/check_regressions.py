@@ -8,7 +8,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from check_policy import (EVIDENCE, FOUR, ROOT, check_four, check_four_replay, mixed_inputs,
+from check_policy import (EVIDENCE, FIXTURES, FOUR, ROOT, check_four, check_four_replay, mixed_inputs,
                           read, require, requirement)
 from check_replay import FILES, check_bundle, digest
 from fwcheck_cli import verified_cli
@@ -142,10 +142,31 @@ def check_custom(run, tmp, vsix=None):
         check_selection(folder, [])
         run(status, "--verify", folder)
 
+    # The two requirements have identical actual transitions. Exact DROP
+    # regresses at both sources, NO_ACCEPT only at .1 where access is granted.
+    fixture = FIXTURES / "access"
+    access = tmp / "access"
+    run(4, "--out", access, "--before", fixture / "before.v4", "--after", fixture / "after.v4",
+        "--requirements", fixture / "requirements.json")
+    check_selection(access, [(0, "192.0.2.0", 0, 0), (1, "192.0.2.1", 0, 1)])
+    projection = read(access, "projection.json")
+    require([(c["expect"], c["regressed"]) for c in projection["checks"]] ==
+            [("DROP", ["192.0.2.0/31"]), ("NO_ACCEPT", ["192.0.2.1/32"])] and
+            all("access" not in c and "origins" not in c for c in projection["checks"]),
+            "denial changes and access changes must remain separate from the v1 projection")
+    run(4, "--verify", access)
+    print("PASS DROP regressed for /31, NO_ACCEPT only for .1/32, both replay selections verified")
+
     if vsix:
         # Three origins inside one new violation: .0 was denied, .1 needed
         # an interface, .2 and .3 were allowed. The new policy drops all.
         generate("origins", FOUR / "before-unknown.v4", FOUR / "after.v4", [accept], 4)
+        # The selected packet (.0) uses an explicit rule and a declared default DROP. The
+        # second address is the only one to rely on a synthesized policy.
+        a.write_bytes(b"-A INPUT -s 192.0.2.0/32 -j DROP\n")
+        implicit = generate("implicit", a, FOUR / "after.v4", [requirement("192.0.2.0/31", expect="DROP")], 0)
+        check_selection(implicit, [])
+        run(0, "--verify", implicit)
 
     a.write_bytes(b"-A INPUT -p udp -j DROP\n")
     b.write_bytes(b"*filter\n:INPUT ACCEPT [0:0]\n-A INPUT -s 192.0.2.10 -j DROP\n"
@@ -172,25 +193,42 @@ def check_worker(vsix, tmp):
     work = tmp / "worker"
     work.mkdir()
     unpack(vsix, digest(vsix), work)
-    forged = shutil.copytree(tmp / "first", tmp / "forged")
-    projection = read(forged, "projection.json")
-    projection["checks"][0]["origins"] = dict(index=0, existing=["192.0.2.0/30"],
-                                              regressed=[], previouslyUnknown=[])
-    write(forged, "projection.json", projection)
+    for field, value in (
+        ("origins", dict(index=0, existing=["192.0.2.0/30"], regressed=[], previouslyUnknown=[])),
+        ("access", dict(index=0, granted=["192.0.2.0/30"], revoked=[], changedDenial=[],
+                        beforeImplicit=[], afterImplicit=[])),
+    ):
+        forged = shutil.copytree(tmp / "first", tmp / ("forged-" + field))
+        projection = read(forged, "projection.json")
+        projection["checks"][0][field] = value
+        write(forged, "projection.json", projection)
+        rehash(forged, "policy.json")
+        rehash(forged, "regressions.json")
+    forged = shutil.copytree(tmp / "implicit", tmp / "missing-assumption")
+    for name in ("before.verify.json", "projection.json"):
+        document = read(forged, name)
+        check = document["checks"][0]
+        bounds = check["before"] if name == "projection.json" else check
+        require(bounds.pop("assumptions") == ["implicitDefaultAccept"], "expected implicit default")
+        write(forged, name, document)
     rehash(forged, "policy.json")
     rehash(forged, "regressions.json")
     script = WORKER + r"""
 const lower = ["192.0.2.0/31"], upper = ["192.0.2.2/31"];
-const lost = { regressed: upper, previouslyUnknown: lower };
+const revoked = { revoked: upper }, granted = { granted: upper };
+const lost = { regressed: upper, previouslyUnknown: lower, access: revoked };
+const changed = { changedDenial: ["192.0.2.0/32"], granted: ["192.0.2.1/32"] };
 const cases = {
   first: fourAddresses,
-  mixed: [lost, { existing: upper, previouslyUnknown: lower }, {}, lost],
-  partial: [{ regressed: upper }, {}],
+  mixed: [lost, { existing: upper, previouslyUnknown: lower, access: revoked }, { access: revoked }, lost],
+  partial: [{ regressed: upper, access: granted }, { access: granted }],
   existing: [{ existing: ["192.0.2.0/30"] }],
-  unknown: [{}], proven: [{}],
+  unknown: [{ access: granted }], proven: [{ access: revoked }],
   "old-unknown": [{ previouslyUnknown: lower }],
-  origins: [{ existing: ["192.0.2.0/32"], regressed: upper, previouslyUnknown: ["192.0.2.1/32"] }],
-  numeric: [{ regressed: ["192.0.2.2/32", "192.0.2.10/32"] }],
+  origins: [{ existing: ["192.0.2.0/32"], regressed: upper, previouslyUnknown: ["192.0.2.1/32"], access: revoked }],
+  numeric: [{ regressed: ["192.0.2.2/32", "192.0.2.10/32"], access: { beforeImplicit: ["192.0.2.0/28"] } }],
+  access: [{ regressed: lower, access: changed }, { regressed: ["192.0.2.1/32"], access: changed }],
+  implicit: [{ access: { beforeImplicit: ["192.0.2.1/32"] } }],
 };
 for (const [name, expected] of Object.entries(cases)) {
   const report = await checkOrigins(join(dir, name), expected);
@@ -198,12 +236,22 @@ for (const [name, expected] of Object.entries(cases)) {
     assert.equal(report.packets[0].left.implicitDefaultAccept, true);
     assert.equal(report.policy.regressions[0].left.implicitDefaultAccept, true);
   }
-  console.log("PASS VSIX policy and regression origins", name);
+  if (name === "access") {
+    assert.deepEqual(report.policy.regressions.map(({ left, right }) =>
+      [left.outcome.verdict, left.stopRange.line + 1, right.outcome.verdict, right.stopRange.line + 1]),
+      [["DROP", 2, "REJECT", 3], ["DROP", 2, "ACCEPT", 4]]);
+  }
+  console.log("PASS VSIX policy and regression origins and access changes", name);
+}
+for (const field of ["origins", "access"]) {
+  for (const name of ["policy", "regressions"]) {
+    await assert.rejects(open(name, join(dir, "forged-" + field)), /策略报告与复算的地址集合或代表包不一致/);
+  }
 }
 for (const name of ["policy", "regressions"]) {
-  await assert.rejects(open(name, join(dir, "forged")), /策略报告与复算的地址集合或代表包不一致/);
+  await assert.rejects(open(name, join(dir, "missing-assumption")), /范围报告的默认策略或推定放行与规则快照不一致/);
 }
-console.log("PASS both VSIX entry points reject rehashed origin fields");
+console.log("PASS both VSIX entry points reject forged fields and suppressed assumptions");
 """
     subprocess.run(["node", "--input-type=module", "-", str(tmp.resolve(strict=True))],
                    input=script.encode(), cwd=work, check=True, timeout=180)

@@ -2,6 +2,8 @@
 
 [公开案例](../bridges/minimal-consumer/cases/)可以调试、复现和演示。**外部留出集尚未封存。** 正式评测前，由独立保管方核实来源，预先确定要问的问题和对照依据。参与开发的人手写的预期、不同后端算出相同结果、模拟使用者的 CI 都不能充当独立裁决证据。
 
+[隔离内核对照](kernel/)为已见公开规则提供了独立的判定依据。28 项原查询、1 项补接口对照和 4 项放行变化查询均留在开发回归中。不要对待封存输入运行这个探针。
+
 ## 离线试跑
 
 使用 Python 3.10+ 和 MoonBit。准备主仓 [`647faa3` 的 M10 目录](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/647faa3f88667149d45aecb4e528a66965894641/benchmarks/m10)，保留路径 `benchmarks/m10/` 下的 `screen.mbtx`、`seen.json` 和 `pilot.json`。仅需这三个文件，脚本会先检查各自的 SHA-256。其他提交若这三份文件相同也能复用。
@@ -40,6 +42,13 @@ python scripts/screen_holdout.py --fwcheck ../Moon-Fwcheck ../candidates.json
 
 ## 维护排除记录
 
-当前检查 `bridges/` 下的 24 条公开规则路径，合计 21 个不同的 LF 摘要。五个公开项目按 [catalog.json](../bridges/minimal-consumer/cases/catalog.json) 的顶层名称归组，原有样例按 `playgrounds-模块名` 归组。报告的 `screenCommit` 固定 M10 工具来源，`baseCommit` 对应主仓清单起点，`inventorySha256` 绑定所用的 M10 文件和本仓家族及摘要集合。
+本仓共排除 **11 个家族、30 个不同的 LF 摘要**。五个公开项目按 [catalog.json](../bridges/minimal-consumer/cases/catalog.json) 的顶层名称归组，六个模块各用 `playgrounds-模块名` 归组。
+
+- `bridges/` 下 26 条公开规则路径对应 22 个不同的摘要，含[放行变化的两版规则](../bridges/policy/fixtures/access/)。
+- [IPSet 示例](../bridges/ipset/example/report.mbt)和[接口条件测试](../bridges/ipset/example/report_wbtest.mbt)在内存生成规则，没有独立的规则文件。另登记双栈归并前后 4 份、跨过丢弃规则的反例 2 份和接口条件测试 2 份。申报为 `playgrounds-ipset` 的变体和这些规则的改名副本都排除。其他内联和生成样例仍需人工复核。
+
+报告的 `screenCommit` 固定 M10 工具来源，`baseCommit` 对应主仓清单起点，`inventorySha256` 绑定所用的 M10 文件和本仓家族及摘要集合。
 
 更改、移除或改名时，先把旧版 LF 摘要按原家族追加到 [HISTORY](../scripts/screen_holdout.py)，保留既有记录。核实差异后更新路径与摘要映射的 `FILES_SHA256`、排除集合的 `INVENTORY_SHA256` 和[回归检查](../scripts/test_screen_holdout.py)。升级 M10 时一起核对固定文件和 [CI 检出版本](../.github/workflows/minimal-consumer.yml)。CI 只处理公开文件及临时合成元数据。
+
+IPSet 的 `report.mbt`、`report_wbtest.mbt` 或 `compact.mbt` 内容变化时初筛会停止。运行 `python scripts/check_consumer.py ipset` 核对双栈清单和反例，逐份检查传给解析器的完整规则文本，包含末尾换行。新增摘要追加到 `HISTORY`，同步更新测试里的 `ipset_policies()`、源码摘要 `IPSET_SOURCES_SHA256` 和排除集合摘要，再运行上面的 M10 验收。

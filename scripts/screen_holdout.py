@@ -22,9 +22,26 @@ CASES = Path("minimal-consumer/cases/fixtures")
 # Before updating a fixture, append its previous SHA-256 LF to HISTORY under
 # its old family, including on removal or rename. Keep all prior entries.
 # Review changed paths and re-pin both hashes after extending the exclusions.
-HISTORY: dict[str, set[str]] = {}
-FILES_SHA256 = "5f3993338ec70a034e9c1b1a68a53cbfbc613de803022567c7165f040a733c67"
-INVENTORY_SHA256 = "d4bd8d53328217919bbfe50fb341d4aaf1311790c6e12a6d7cb58a7f6d9f2eb9"
+HISTORY: dict[str, set[str]] = {
+    # P2 (2d38942) only builds its policies in memory. Keep these LF hashes
+    # even if the generator later changes or moves to checked-in fixtures.
+    "playgrounds-ipset": {
+        # compare_list: IPv4 and IPv6, before and after compaction
+        "a999ff8b41d24a001c44d55a47587dd696374b36ae3e07eb14bda1678db56097",
+        "956976a9be7502fe671c7afd01a0b02527f89b4e2e656e535acc84143bcbebf4",
+        "41cb1c873c3a79ae9c943e968ff9f6b6f607743dc20844c50ad4b3a8acfef167",
+        "620d70adaf59d9e0ca2cb780e5eba5b2ef4d565ddde221fbbb6b35fac8be8b0b",
+        # counterexample: move an allow across a DROP
+        "f4e75ee1402972b3ab14947eeac07d4d97e484d2d4441d4db6e42b3394929d7b",
+        "6e6d58dd65393aec4254b3728ec9383319e50c0d823e9d34c49ab659ae5563d5",
+        # report_wbtest: missing interface and REJECT vs DROP
+        "43e1c098cf8a9e1f2b7eeb7409c380b11873beb52111f30bc5844bbd63533e7b",
+        "ab3cdcc2b887577b897ac6f2b76618f14e6747d85c3ca703ef3b6fe722564e32",
+    },
+}
+FILES_SHA256 = "9950c91979fc9ea4b04062aa9c8846a45d6711502058d36646b97dda48ff3a83"
+IPSET_SOURCES_SHA256 = "4cfae05488dfc365c6462af80a95813cec4576da3a497cd37e64d71943fa4e25"
+INVENTORY_SHA256 = "faabd3ce5439146887199987794be0d9c928281a229fbe761b189feaaec515cc"
 
 
 class ScreenError(Exception):
@@ -78,6 +95,13 @@ def inventory(bridges):
     # A set of hashes alone cannot detect removal of a duplicate or a path swap.
     if fingerprint(files) != FILES_SHA256:
         raise ScreenError("Public fixture paths or LF hashes differ from the pinned inventory.")
+    # There are no .v4/.v6 files to detect drift in P2. Review the generated
+    # policies again when the template, examples or compaction code changes.
+    example = bridges / "ipset/example"
+    sources = {name: sha256(normalized(example / name))
+               for name in ("report.mbt", "report_wbtest.mbt", "compact.mbt")}
+    if fingerprint(sources) != IPSET_SOURCES_SHA256:
+        raise ScreenError("IPSet example sources changed. Review generated policy exclusions.")
     families, digests = exclusions(files, HISTORY)
     index = {"m10": PINS, "families": sorted(families), "sha256LF": sorted(digests)}
     if fingerprint(index) != INVENTORY_SHA256:

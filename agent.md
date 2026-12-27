@@ -2,7 +2,7 @@
 
 ## 从哪里开始
 
-当前已实现 **P0–P10、P12、P12.1、P13**，[扩展版本](vscode-extension/package.json)与[公开试用包 v0.8.0](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.8.0)一致。维护目标是用已发布的 MoonBit 社区包组成可复现的应用。优先保证裁决、未裁决原因、报告和源码坐标准确，再评估精简主仓的可能性。开发在本仓完成，主仓独立、零第三方依赖。
+当前已实现 **P0–P10、P12、P12.1、P13、P14**，[扩展源码](vscode-extension/package.json)为 0.9.0，[公开试用包仍为 v0.8.0](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.8.0)。维护目标是用已发布的 MoonBit 社区包组成可复现的应用。优先保证裁决、未裁决原因、报告和源码坐标准确，再评估精简主仓的可能性。开发在本仓完成，主仓独立、零第三方依赖。
 
 | 想了解什么 | 从这里看 |
 | --- | --- |
@@ -13,12 +13,12 @@
 
 ## 当前优先级
 
-**先排查明确误判，再补充独立判定依据。** [公开案例首版 `0918888`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52064235015)的 20 个作业全部通过。36 项查询中 32 项确定、4 项未裁决。查看[判定依据与限制](README.md#怎样复核判定依据)。几个后端共用同一核心，结果一致不能证明独立正确性。
+**独立外评和内核对照 50%，判断逻辑和误判修复 30%，业务说明和放行变化 15%，性能及其他 5%。** [公开案例首版 `0918888`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52064235015)的 20 个作业全部通过。36 项查询中 32 项确定、4 项未裁决。查看[判定依据与限制](README.md#怎样复核判定依据)。几个后端共用同一核心，结果一致不能证明独立正确性。
 
-1. **推进[外部留出集](docs/holdout.md)。** 优先寻找给出入口、报文条件和逐包裁决的独立参考。只有规则生成或恢复断言的材料可用于输入兼容性检查。候选、筛选结果和参考计划留在两个仓库外。待复核不代表已入选。
+1. **推进[外部留出集](docs/holdout.md)。** 优先寻找给出入口、报文条件和逐包裁决的独立参考。只有规则生成或恢复断言的材料可用于输入兼容性检查。候选、筛选结果和参考计划留在两个仓库外。待复核不代表已入选。[内核对照](docs/kernel/)的 28 项原查询与 5 项额外对照均属已见回归。只在获授权的隔离环境重采，日常运行离线复核。
 2. **维护[公开案例](bridges/minimal-consumer/cases/)。** 优先选能区分两种解释的对照，先写预期、停止行和依据，再复算结果。同步核对上游出处、许可、改编说明、配对文件、清单和[已见排除记录](docs/holdout.md)。开发中看过的变体随原家族排除。
 3. **跟进[体验维护 #2](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/issues/2)。** 记录两位独立使用者从下载、定位到[对照基线](README.md#评审候选规则)和离线复验的经历。分开记录 Actions 下载、本地生成、索引或工具版本问题。开发者操作和自动化不计入试用人数。
-4. **评估 [P14 放行变化](ROADMAP.md#p14-按网段解释放行变化候选)。** 先看 [P12 的放行判定](bridges/vscode/engine/preview.mbt)和[范围报告中的实际裁决](bridges/policy/engine/evidence.mbt)。用 `DROP → REJECT` 对照 `DROP` 与 `NO_ACCEPT`，检查能否区分要求回归和放行变化。P14 仍是候选。[P11](ROADMAP.md#p11-是否提取公共包)等第二个独立维护的调用方实际复用后再评估。
+4. **维护 [P14 放行变化](ROADMAP.md#p14-按网段解释放行变化)。** 先看 [P12 的放行判定](bridges/vscode/engine/preview.mbt)和[范围报告中的实际裁决](bridges/policy/engine/evidence.mbt)。用 `DROP → REJECT` 对照 `DROP` 与 `NO_ACCEPT`，检查能否区分要求回归和放行变化。核对[集合运算](bridges/policy/engine/access.mbt)和两侧规则快照，推定默认放行不能计入确认变化。[P11](ROADMAP.md#p11-是否提取公共包)等第二个独立维护的调用方实际复用后再评估。
 
 ### 什么时候改逻辑或升级外审
 
@@ -27,11 +27,11 @@
 - **性能优化先量化。** 若有可复现的延迟、内存或预算问题，保留触发样本和改动前数据。优化后用相同输入核对裁决、未裁决原因、执行顺序和停止位置。
 - **三家分工复核按风险启动。** 参考主仓 [M8c 的复审条件](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/647faa3f88667149d45aecb4e528a66965894641/docs/m8c-review.md#是否需要三家独立审查)。在支持范围内出现错误的确定裁决、无法解释的实现分歧，或准备让结果自动决定策略是否合规时，再考虑三家分别核对输入语义、独立路径推演、报告与跨平台复现。固定同一提交，各自先交最小复现与预期，再交换结论。[M9 外审](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/647faa3f88667149d45aecb4e528a66965894641/docs/m9-review.md)只覆盖当时的手动接入包。外审意见不能替代独立实测。
 
-### P14 候选的最小对照
+### P14 的最小对照
 
 沿用[四地址要求](bridges/policy/fixtures/four/requirements.json)的目的地址和端口，将源地址缩为 `192.0.2.0/31`，分别要求 `DROP` 和 `NO_ACCEPT`。两版 `filter/INPUT` 第 2 行都声明默认 `DROP`，旧版没有规则，新版第 3 行对 `.0/32` 的 TCP 22 执行 `REJECT`，第 4 行对 `.1/32` 的 TCP 22 执行 `ACCEPT`。
 
-按[自定义要求](bridges/policy/README.md#自定义要求)生成和离线复验，两次均应退出 `4`。精确 `DROP` 的新增回归是整个 `/31`，`NO_ACCEPT` 只有 `.1/32` 回归。逐地址比较实际裁决，只有 `.1/32` 新增放行，无收回放行。前两项可查现有 `projection.json`，最后一项用于检验未来 P14，不能直接沿用违反集合。
+按[放行变化示例](bridges/policy/README.md#按网段核对放行变化)生成和离线复验，两次均应退出 `4`。精确 `DROP` 的新增回归是整个 `/31`，`NO_ACCEPT` 只有 `.1/32` 回归。逐地址比较实际裁决，只有 `.1/32` 新增放行，无收回放行。前两项查 `projection.json`，放行变化在两个报告入口复算。复测删除非代表区间的推定放行前提、修改投影并重算摘要，两个入口都要拒绝。
 
 ### 既有功能复测
 
@@ -69,6 +69,8 @@ python scripts/check_consumer.py policy
 
 ```sh
 python scripts/check_cases.py
+python scripts/test_kernel.py
+python scripts/check_kernel.py
 python scripts/test_screen_holdout.py --fwcheck ../Moon-Fwcheck
 node scripts/check_case_editor.mjs
 ```
@@ -77,12 +79,12 @@ node scripts/check_case_editor.mjs
 
 | 模块 | 每后端测试数 | 重点复核 |
 | --- | ---: | --- |
-| [P1 最小调用方](bridges/minimal-consumer/) | 8 | 含 3 项公开案例反例检查。只导入主仓根包。`FW001` 第 5 行关联第 4 行，`TRACE001` 在第 4 行放行 |
+| [P1 最小调用方](bridges/minimal-consumer/) | 9 | 含 4 项公开案例反例检查。只导入主仓根包。`FW001` 第 5 行关联第 4 行，`TRACE001` 在第 4 行放行 |
 | [P2 IPSet](bridges/ipset/) | 6 | 每族 6 项变 3 项、20 次裁决一致、步数 112 → 63。跨过例外规则合并的反例必须改变裁决 |
 | [P3/P8 MoonCap](bridges/mooncap/) | 21 | 四包比较有 2 个裁决变化、1 个路径变化和 1 个相同。第 4 项从第 6 行分歧，新版第 8 行放行 |
 | [P4 SARIF](bridges/sarif/) | 11 | 3 个 run 各含 7、4、3 条结果，保留 8 条追踪和 4 处关联位置。删掉 `codeFlows` 仍符合 Schema，但合并工具 `--verify` 必须退出 1 |
-| [P5/P12 编辑器](bridges/vscode/) | 44 | `unicode.v6` 选中 `BAD🌙`，1800 行样例命中第 137、1671 行。另有 45 项 Node 测试、12 组双版 CLI 对照及跨平台结果摘要和 VSIX 打包检查 |
-| [P7/P9/P10/P13 策略集合](bridges/policy/) | 25 | 确认回归为 `192.0.2.2/31`。核对最小地址、区域索引和追踪坐标。分开统计旧版已违反、符合或未知的部分 |
+| [P5/P12 编辑器](bridges/vscode/) | 45 | `unicode.v6` 选中 `BAD🌙`，1800 行样例命中第 137、1671 行。另有 47 项 Node 测试、12 组双版 CLI 对照及跨平台结果摘要和 VSIX 打包检查 |
+| [P7/P9/P10/P13/P14 策略集合](bridges/policy/) | 32 | 确认回归为 `192.0.2.2/31`。核对最小地址、区域索引和追踪坐标。分开统计旧版已违反、符合或未知的部分 |
 
 P3–P5 和端到端检查需要[固定 SHA-256 的主仓 CLI](scripts/fwcheck_cli.py)。首次会下载 v0.3.0 的 `main.wasm`，也可用 `--cli PATH` 指定本地附件。P4 的报告和规则位于 `bridges/sarif/_build/reports/`。P5 以 `npm ci --ignore-scripts` 重建锁定依赖，输出 `vscode-extension/_build/moon-fwcheck.vsix`。
 
@@ -96,7 +98,7 @@ python scripts/check_regressions.py --vsix vscode-extension/_build/moon-fwcheck.
 npm --prefix vscode-extension run test:host
 ```
 
-`--vsix` 仅用于可信本地构建，加测 P13 的两个入口。省略后仍可独立验收 P9。最后一条需要上节 `check_consumer.py vscode` 生成的 VSIX 和前四条生成的**全部四个** `*-demo/` 目录。默认用 VS Code 1.151.1，也可指定 `VSCODE_EXECUTABLE_PATH`。无桌面 Linux 使用 `xvfb-run -a npm --prefix vscode-extension run test:host`。测试在临时配置和独立扩展目录安装 VSIX，检查[实际选中的文本](vscode-extension/test/host.cjs)。
+`--vsix` 仅用于可信本地构建，加测 P13、P14 的两个入口。省略后仍可独立验收 P9。最后一条需要上节 `check_consumer.py vscode` 生成的 VSIX 和前四条生成的**全部四个** `*-demo/` 目录。默认用 VS Code 1.151.1，也可指定 `VSCODE_EXECUTABLE_PATH`。无桌面 Linux 使用 `xvfb-run -a npm --prefix vscode-extension run test:host`。测试在临时配置和独立扩展目录安装 VSIX，检查[实际选中的文本](vscode-extension/test/host.cjs)。
 
 交付整包时再运行 `python scripts/package_playgrounds.py`。版本取自扩展清单。[打包脚本](scripts/package_playgrounds.py)只选取三个公开演示的指定文件，排除 P9、P10 评审资料和 P13 单独生成的三类来源演示。Actions 在 `moon-fwcheck-vsix` 中分发同一组文件，接收端将其与另外三份演示逐字节核对后打开。
 
@@ -178,7 +180,7 @@ SARIF 合并保留完整 run，外部对照不能覆盖原件。固定样例有�
 
 1. 功能或命令变化更新 README 和对应专题。规划与验收条件集中维护在 [ROADMAP.md](ROADMAP.md)，交接流程变化更新本文件。把已实测的差异写入兼容性记录，阶段交付记入开发日志。
 2. 检查 `git status --short --branch`、`git diff --check` 和暂存区差异。文档变更检查相对链接、锚点、命令与预期退出码。按既有约定，本地验收后推送本仓 `main`。
-3. 以 `git rev-parse HEAD` 的完整 SHA 核对 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/workflows/minimal-consumer.yml) 的 push 运行。主分支共 20 个作业，含六个模块 × Ubuntu、Windows、macOS 和两个 Ubuntu 评审作业。三个 `minimal-consumer` 作业均用合成元数据实跑 M10 初筛。三个 `vscode` 作业均执行公开案例坐标核对、P6–P9、P13 九组报告对照、12 组预览对照和 VSIX 真实宿主测试。Ubuntu 的 `sarif` 另跑 Microsoft `sarif-tools==3.0.5`，`vscode` 另跑 `dpkt==1.9.8` 对照。
+3. 以 `git rev-parse HEAD` 的完整 SHA 核对 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/workflows/minimal-consumer.yml) 的 push 运行。主分支共 20 个作业，含六个模块 × Ubuntu、Windows、macOS 和两个 Ubuntu 评审作业。三个 `minimal-consumer` 作业均用合成元数据实跑 M10 初筛，并离线复核内核证据及其反例。三个 `vscode` 作业均执行公开案例坐标核对、P6–P9、P13/P14 共 11 组报告对照、12 组预览对照和 VSIX 真实宿主测试。Ubuntu 的 `sarif` 另跑 Microsoft `sarif-tools==3.0.5`，`vscode` 另跑 `dpkt==1.9.8` 对照。
 4. 核对 `review` 和 `reproduce` 在两台机器上生成相同记录，接收端成功离线复验。确认同次运行的 `moon-fwcheck-vsix`、`moon-fwcheck-replay`、`moon-fwcheck-policy`、`moon-fwcheck-capture` 均非空、未过期且有 SHA-256。检查接收作业成功下载四份产物并用其中的扩展[重新打开报告](scripts/check_artifacts.py)。
 
 ### 标签与公开试用包

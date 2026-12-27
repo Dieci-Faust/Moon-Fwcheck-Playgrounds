@@ -65,18 +65,22 @@ async function open(name, folder = join(dir, "moon-fwcheck-" + name)) {
   return result;
 }
 
-// The new breakdown belongs only to the editor. Removing it must recover
+// Both explanations belong only to the editor. Removing them must recover
 // the entire saved P7 projection, including the original regression sets.
 async function checkOrigins(folder, expected, extended = true) {
   const projection = JSON.parse(await readFile(join(folder, "projection.json"), "utf8"));
   const plain = await open("policy", folder);
-  const checks = plain.policy.checks.map(({ origins, ...check }, index) => {
+  assert.equal(plain.policy.checks.length, expected.length);
+  const checks = plain.policy.checks.map(({ origins, access, ...check }, index) => {
     assert.equal(check.index, index);
-    assert.deepEqual(origins, { index, existing: [], regressed: [], previouslyUnknown: [], ...expected[index] });
+    const { access: changes, ...parts } = expected[index];
+    assert.deepEqual(origins, { index, existing: [], regressed: [], previouslyUnknown: [], ...parts });
+    assert.deepEqual(access, {
+      index, granted: [], revoked: [], changedDenial: [], beforeImplicit: [], afterImplicit: [], ...changes,
+    });
     assert.deepEqual(check.regressed, origins.regressed);
     return check;
   });
-  assert.equal(checks.length, expected.length);
   assert.deepEqual({ ...plain.policy, checks }, projection);
   if (!extended) return plain;
 
@@ -90,7 +94,9 @@ async function checkOrigins(folder, expected, extended = true) {
   return report;
 }
 
-const fourAddresses = [{ existing: ["192.0.2.0/31"], regressed: ["192.0.2.2/31"] }];
+const fourAddresses = [{
+  existing: ["192.0.2.0/31"], regressed: ["192.0.2.2/31"], access: { revoked: ["192.0.2.2/31"] },
+}];
 """
 
 
@@ -112,7 +118,7 @@ assert.deepEqual(stops(replay, replay.packets[3]), ssh);
 console.log("PASS downloaded replay: four packets, #4 ACCEPT L6 -> ACCEPT L8");
 
 const policy = await checkOrigins(join(dir, "moon-fwcheck-policy"), [
-  { regressed: ["192.0.2.128/25"] }, {}, {},
+  { regressed: ["192.0.2.128/25"], access: { revoked: ["192.0.2.128/25"] } }, {}, {},
 ], false);
 assert.deepEqual(policy.policy.summary, { proven: 2, violated: 1, unknown: 0 });
 assert.equal(policy.packets[0].left.packet.sourceIp, "192.0.2.128");

@@ -140,6 +140,40 @@ test "missing chains point to the table, missing tables have no location" {
 }
 
 ///|
+test "single review distinguishes assumed and declared defaults like batch import" {
+  let rules = "-A FORWARD -p tcp --dport 80 -j DROP\n-I FORWARD 1 -p udp -j REJECT"
+  let probe = https.replace_all(
+    old="}",
+    new=",\"chain\":\"FORWARD\",\"tableIndex\":0}",
+  )
+  let explicit = ":FORWARD ACCEPT\n" + rules
+  let matched = probe.replace_all(old="443", new="80")
+  for
+    (text, item, assumed) in [
+      (rules, probe, true),
+      (rules, matched, false),
+      (explicit, probe, false),
+    ] {
+    guard @json.parse(review(text, "ipv4", item))
+      is { "traces": [Object(trace)] as traces, .. } else {
+      fail("expected a single trace")
+    }
+    assert_eq(
+      trace.get("implicitDefaultAccept"),
+      if assumed {
+        Some(Json::boolean(true))
+      } else {
+        None
+      },
+    )
+    assert_eq(
+      @json.parse(trace_batch(text, "ipv4", item)),
+      ({ "traces": traces } : Json),
+    )
+  }
+}
+
+///|
 test "reject broken input without synthesizing any editor position" {
   let rules = "*filter\n:INPUT DROP [0:0]\nCOMMIT"
   for
@@ -149,6 +183,9 @@ test "reject broken input without synthesizing any editor position" {
       "false",
       "{\"src\":\"a\",\"src\":\"b\"}",
       https.replace_all(old="}", new=",\"outIfce\":\"lan0\"}"),
+      https.replace_all(old="}", new=",\"tableIndex\":1e-1000}"),
+      https.replace_all(old="443", new="443.000000000000000001"),
+      https.replace_all(old="443", new="443e0"),
       https.replace_all(old="443", new="65536"),
       https.replace_all(old="443", new="[]"),
       " ".repeat(4097),

@@ -25,7 +25,8 @@ if (output.error) {
         }
         verifyRegressions(files, read("selection.json"), args[2], output, selectRegressions);
       } else {
-        verifyPolicy({ ...files, "projection.json": read("projection.json"), "packets.json": args[2] }, output, projectForEditor);
+        verifyPolicy({ ...files, "projection.json": read("projection.json"), "packets.json": args[2] },
+          output, projectForEditor, args[0], args[1]);
       }
     } catch (error) {
       console.error("Replay: " + error.message);

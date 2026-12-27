@@ -207,6 +207,37 @@ fn implicit_entry(table : @fw.Table?, name : String) -> Bool {
 }
 
 ///|
+/// Retain the selected table on both editor entry points. A single-query
+/// web report needs a second parse only if it actually used default ACCEPT.
+fn annotate_entry(
+  trace : Json,
+  item : Json,
+  load : () -> @fw.PolicyFile,
+) -> Unit raise ReviewError {
+  guard trace is Object(fields) else { raise InvalidLocation }
+  if item is { "tableIndex": index, .. } {
+    fields["tableIndex"] = index
+  }
+  if trace
+    is {
+      "outcome": { "kind": "defaultPolicy", "verdict": "ACCEPT", .. },
+      "table": String(name),
+      "entryChain": String(chain),
+      ..
+    } {
+    let policy = load()
+    let table = match item {
+      { "tableIndex": Number(index, ..), .. } =>
+        policy.tables.get(index.to_int())
+      _ => policy.find_table(name)
+    }
+    if implicit_entry(table, chain) {
+      fields["implicitDefaultAccept"] = true
+    }
+  }
+}
+
+///|
 fn checked_batch(
   text : String,
   family : String,
@@ -239,21 +270,7 @@ fn checked_batch(
     raise InvalidLocation
   }
   for i, item in items {
-    guard result[i] is Object(fields) else { raise InvalidLocation }
-    if item is { "tableIndex": index, .. } {
-      fields["tableIndex"] = index
-    }
-    let trace = traces[i]
-    if trace.outcome is DefaultPolicy(Accept) {
-      let table = match item {
-        { "tableIndex": Number(index, ..), .. } =>
-          policy.tables.get(index.to_int())
-        _ => policy.find_table(trace.table)
-      }
-      if implicit_entry(table, trace.entry_chain) {
-        fields["implicitDefaultAccept"] = true
-      }
-    }
+    annotate_entry(result[i], item, () => policy)
   }
   { "traces": Json::array(result) }
 }

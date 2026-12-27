@@ -2,9 +2,9 @@
 // separately so the policy module needs neither VS Code nor its coordinates.
 import { isDeepStrictEqual } from "node:util";
 
-export function projectReports(files, project) {
+export function projectReports(files, project, ...rules) {
   const value = JSON.parse(project(
-    files["requirements.json"], files["before.verify.json"], files["after.verify.json"],
+    files["requirements.json"], files["before.verify.json"], files["after.verify.json"], ...rules,
   ));
   if (value.error) throw new Error(value.error);
   return value;
@@ -40,8 +40,8 @@ function verifyPaths(files, replay, queries, selections) {
   }
 }
 
-export function verifyPolicy(files, replay, projectForEditor) {
-  const { projection: value, origins } = projectReports(files, projectForEditor);
+export function verifyPolicy(files, replay, projectForEditor, before, after) {
+  const { projection: value, origins, access } = projectReports(files, projectForEditor, before, after);
   if (files["projection.json"] !== JSON.stringify(value) + "\n" ||
       files["packets.json"] !== JSON.stringify(value.packets) + "\n" ||
       replay.packets.length !== value.checks.length) {
@@ -54,7 +54,13 @@ export function verifyPolicy(files, replay, projectForEditor) {
     part.index !== value.checks[i].index || !isDeepStrictEqual(part.regressed, value.checks[i].regressed))) {
     throw new Error("违反来源与复算的要求或新增回归不一致");
   }
-  for (const part of origins) value.checks[part.index].origins = part;
+  if (access.length !== value.checks.length || access.some((part, i) => part.index !== value.checks[i].index)) {
+    throw new Error("放行变化与复算的要求不一致");
+  }
+  for (const check of value.checks) {
+    check.origins = origins[check.index];
+    check.access = access[check.index];
+  }
   return value;
 }
 

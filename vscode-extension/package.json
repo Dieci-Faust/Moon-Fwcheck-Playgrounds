@@ -3,7 +3,7 @@
   "displayName": "Moon-Fwcheck",
   "description": "离线比较两版 iptables-save 规则，查看裁决变化并定位两侧原文。支持规则搜索、批量追踪和报告复验。",
   "publisher": "dieci-faust",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "license": "MIT",
   "repository": {
     "type": "git",

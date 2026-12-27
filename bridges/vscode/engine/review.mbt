@@ -98,32 +98,18 @@ fn evaluate(
     ) catch {
       _ => raise Rejected("请提供单个无重复字段的查询 JSON 对象")
     }
-    guard probe is Object(fields) else {
-      raise Rejected("查询必须是 JSON 对象")
-    }
-    for key in fields.keys() {
-      if fields[key] is (Array(_) | Object(_)) {
-        raise Rejected("查询字段必须是简单值")
-      }
-      guard key
-        is ("src"
-        | "dst"
-        | "proto"
-        | "sport"
-        | "dport"
-        | "inIface"
-        | "outIface"
-        | "table"
-        | "tableIndex"
-        | "chain") else {
-        raise Rejected("查询包含未知字段")
-      }
-    }
+    // Validate integer tokens before cmd/web can round a port or table index.
+    ignore(batch_probe(probe, family == "ipv6"))
     request["packet"] = probe
   }
   let raw = @web.run(Json::object(request).stringify())
   let output = @json.parse(raw) catch { _ => raise InvalidLocation }
-  annotate(text, output)
+  let report = annotate(text, output)
+  if request.get("packet") is Some(probe) {
+    guard report is { "traces": [trace], .. } else { raise InvalidLocation }
+    annotate_entry(trace, probe, () => trace_policy(text, family))
+  }
+  report
 }
 
 ///|

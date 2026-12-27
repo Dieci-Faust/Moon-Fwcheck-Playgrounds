@@ -35,11 +35,13 @@ python scripts/check_cases.py openstack-neutron/before.v4
 python scripts/check_cases.py --verify-sources
 ```
 
-默认离线检查全部 10 份规则、36 条查询。第二条按 `目录名/规则文件名` 精确选择一份，第三条额外联网核对固定版本的上游文件。[清单](catalog.json) 记录来源、摘要和逐项预期。`@` 后是本地规则的停止行号，`default` 表示链默认策略，`unknown` 表示未裁决。
+默认离线检查全部 10 份规则、36 条查询。第二条按 `目录名/规则文件名` 精确选择一份，第三条额外联网核对固定版本的上游文件和三项模拟动作。另可[离线复核 28 项真实内核对照](../../../docs/kernel/)。[清单](catalog.json) 记录来源、摘要和逐项预期。`@` 后是本地规则的停止行号，`default` 表示链默认策略，`unknown` 表示未裁决。
+
+公开案例必须包含一张明确写出 `*filter` 和 `COMMIT` 的完整表。只有裸规则时，解析器可能推定默认 `ACCEPT`，这类片段无法证明链声明的默认策略。构建[编辑器引擎](../../vscode/README.md#在仓库根目录构建)后，运行 `node scripts/check_case_editor.mjs` 可逐条对照单包与批量追踪、停止行和选区。脚本另给 Moby 网桥的第 5 项补上 `br-off`，应在第 10 行丢弃，这项补查单独核对。
 
 ## 来源与改编
 
-下列链接固定到上游提交和行号。查询与预期均由本仓编写。上游测试、文档和生成器只用于提取规则，未对这些查询给出裁决。追踪只覆盖所选 `filter` 片段，未模拟 NAT、路由和连接状态。子链结果不能证明完整入口可达或服务可用。
+下列链接固定到上游提交和行号。查询与预期均由本仓编写。上游测试、文档和生成器提供规则出处，下方三项可对照模拟场景的终止动作。追踪只覆盖所选 `filter` 片段，未模拟 NAT、路由和连接状态。子链结果不能证明完整入口可达或服务可用。
 
 | 上游项目 | 取材与改编 | 许可 |
 | --- | --- | --- |
@@ -48,6 +50,8 @@ python scripts/check_cases.py --verify-sources
 | Kubernetes | 从 [kube-proxy 测试](https://github.com/kubernetes/kubernetes/blob/83ac48fc3a61a6e5a05246f1b1f73147d353c33c/pkg/proxy/iptables/proxier_test.go#L1385-L1395)提取健康检查和两类端点规则，替换地址、缩短链名，设置默认丢弃。 | [Apache-2.0](https://github.com/kubernetes/kubernetes/blob/83ac48fc3a61a6e5a05246f1b1f73147d353c33c/LICENSE) |
 | Flannel | 按[双栈生成器](https://github.com/flannel-io/flannel/blob/0fe97c434f5eae781bd13bb8901006ea49878ed5/pkg/trafficmngr/iptables/iptables.go#L210-L231)构造两份转发规则，替换网段和链名，另设默认丢弃。 | [Apache-2.0](https://github.com/flannel-io/flannel/blob/0fe97c434f5eae781bd13bb8901006ea49878ed5/LICENSE) |
 | CoreOS go-iptables | 从[列表测试](https://github.com/coreos/go-iptables/blob/04669a0474e3f0ca964cd70547c07b1df02255ad/iptables/iptables_test.go#L304-L423)和[输出格式测试](https://github.com/coreos/go-iptables/blob/04669a0474e3f0ca964cd70547c07b1df02255ad/iptables/iptables_test.go#L719-L735)保留地址配对和计数前缀，补充入口及默认丢弃策略。 | [Apache-2.0](https://github.com/coreos/go-iptables/blob/04669a0474e3f0ca964cd70547c07b1df02255ad/LICENSE) |
+
+Kubernetes [TestTracePacket 的三项断言](https://github.com/kubernetes/kubernetes/blob/83ac48fc3a61a6e5a05246f1b1f73147d353c33c/pkg/proxy/iptables/proxier_test.go#L1520-L1540)使用同一组上游规则。`--verify-sources` 核对 TCP 端口和对应动作，分别为 endpoints 第 3 项 DROP、health 第 1 项 ACCEPT、endpoints 第 2 项 REJECT。上游[在 NAT 后手动运行四条子链](https://github.com/kubernetes/kubernetes/blob/83ac48fc3a61a6e5a05246f1b1f73147d353c33c/pkg/proxy/iptables/proxier_test.go#L1307-L1326)，未指定源端口。本地更换了地址和入口，这些模拟断言不能核对完整的 FORWARD 路径或停止行。
 
 Kubernetes 另有[上游模拟报文测试](https://github.com/kubernetes/kubernetes/blob/83ac48fc3a61a6e5a05246f1b1f73147d353c33c/pkg/proxy/iptables/proxier_test.go#L2498-L2551)，期望健康检查端口 TCP 30000 被放行。本仓替换了地址并缩减了规则，所有案例都属于[已见样本](../../../docs/holdout.md)。
 

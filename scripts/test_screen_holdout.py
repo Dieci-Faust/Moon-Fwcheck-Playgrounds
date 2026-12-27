@@ -31,10 +31,33 @@ def invoke(fwcheck, metadata):
     )
 
 
+def ipset_policies():
+    """Rebuild the complete LF inputs to P2's parser, including the counterexamples."""
+    def policy(*rules):
+        return ("*filter\n:INPUT DROP [0:0]\n" + "\n".join(rules) + "\nCOMMIT\n").encode()
+
+    def rule(cidr, action="ACCEPT"):
+        return f"-A INPUT -s {cidr} -p tcp --dport 443 -j {action}"
+
+    for prefix, before, after in (
+        ("192.0.2.", "8/31 10/31 10/31 12/32 13/32 15/32", "8/30 12/31 15/32"),
+        ("2001:db8::", "8/127 a/127 a/127 c/128 d/128 f/128", "8/126 c/127 f/128"),
+    ):
+        for sources in (before, after):
+            yield policy(*(rule(prefix + cidr) for cidr in sources.split()))
+    exception = rule("192.0.2.10/32", "DROP")
+    yield policy(rule("192.0.2.8/31"), exception, rule("192.0.2.10/31"))
+    yield policy(rule("192.0.2.8/30"), exception)
+    yield policy("-A INPUT -i lan0 -p tcp --dport 443 -j ACCEPT", "-A INPUT -p tcp --dport 80 -j REJECT")
+    yield policy("-A INPUT -j DROP")
+
+
 class InventoryTests(unittest.TestCase):
     def test_public_inventory_and_catalog(self):
         families, digests = holdout.inventory(BRIDGES)
-        self.assertEqual((len(holdout.public_files(BRIDGES)), len(families), len(digests)), (24, 10, 21))
+        files = holdout.public_files(BRIDGES)
+        self.assertEqual((len(files), len(set(files.values()))), (26, 22))
+        self.assertEqual((len(families), len(digests)), (11, 30))
         self.assertTrue(PUBLIC <= families)
         catalog = json.loads((BRIDGES / holdout.CASES.parent / "catalog.json").read_bytes())
         self.assertEqual(set(catalog), PUBLIC)
@@ -44,6 +67,17 @@ class InventoryTests(unittest.TestCase):
                 rule = BRIDGES / holdout.CASES / family / name
                 self.assertEqual(holdout.sha256(holdout.normalized(rule)), info["rulesSha256LF"])
                 self.assertIn(info["rulesSha256LF"], digests)
+
+    def test_generated_policies_and_source_drift(self):
+        families, digests = holdout.inventory(BRIDGES)
+        self.assertIn("playgrounds-ipset", families)
+        self.assertTrue({holdout.sha256(data) for data in ipset_policies()} <= digests)
+        read = holdout.normalized
+        for changed in ("compact.mbt", "report.mbt", "report_wbtest.mbt"):
+            target = BRIDGES / "ipset/example" / changed
+            with patch.object(holdout, "normalized", lambda path: b"changed" if path == target else read(path)):
+                with self.assertRaisesRegex(holdout.ScreenError, "IPSet"):
+                    holdout.inventory(BRIDGES)
 
     def test_missing_edited_and_uncatalogued_even_with_duplicate_content(self):
         files = holdout.public_files(BRIDGES)
@@ -182,6 +216,23 @@ class IntegrationTests(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.metadata = Path(directory.name) / "private-candidates.json"
+
+    def test_generated_and_access_policies_exclude_the_whole_family(self):
+        access = BRIDGES / "policy/fixtures/access"
+        rules = [*ipset_policies(), holdout.normalized(access / "before.v4"),
+                 holdout.normalized(access / "after.v4")]
+        rows = [candidate("edited", "playgrounds-ipset", "a" * 64),
+                candidate("related", "alias-0", "b" * 64),
+                candidate("other", "unseen", "c" * 64)]
+        rows.extend(candidate(f"copy-{i}", f"alias-{i}", holdout.sha256(data))
+                    for i, data in enumerate(rules))
+        self.metadata.write_text(json.dumps(rows), encoding="utf-8")
+        report = holdout.screen(FWCHECK, self.metadata)
+        self.assertEqual((report["excluded"], report["pending"]), (12, 1))
+        groups = report["groups"]
+        self.assertEqual(groups[1]["ids"], ["related", "copy-0"])
+        self.assertEqual([g["reason"] for g in groups],
+                         ["seenFamily", "seenContent", "needsReview"] + ["seenContent"] * 9)
 
     def test_public_families_and_renamed_copies(self):
         rows, expected = [], []

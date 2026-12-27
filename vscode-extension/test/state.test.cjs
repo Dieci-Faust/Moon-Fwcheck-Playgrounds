@@ -237,9 +237,13 @@ const low = "192.0.2.0/31", high = "192.0.2.2/31", all = "192.0.2.0/30";
 const bounds = (violated = [], undecided = []) => ({
   status: violated.length ? "VIOLATED" : undecided.length ? "UNKNOWN" : "PROVEN", violated, undecided,
 });
+const access = (index, changes = {}) => ({
+  index, granted: [], revoked: [], changedDenial: [], beforeImplicit: [], afterImplicit: [], ...changes,
+});
 const four = index => ({
   index, src: all, expect: "ACCEPT", before: bounds([low]), after: bounds([all]),
   origins: { index, existing: [low], regressed: [high], previouslyUnknown: [] },
+  access: access(index, { revoked: [high] }),
   beforeRegionIndex: 0, regionIndex: 0,
 });
 function pair(index, regression = false) {
@@ -258,9 +262,10 @@ test("one violation expands into two origins, with independent representative an
   assert.equal(view.message, "新版要求 · 符合 0 · 违反 1 · 未知 0");
   assert.equal(view.description, "回归路径 1 条");
   assert.match(root.description, /有新增回归/);
-  const [added, existing, first, regression] = children(root);
+  const [added, existing, revoked, first, regression] = children(root);
   assert.deepEqual([added.label, existing.label], ["新增回归 · " + high, "既有违反 · " + low]);
-  assert.ok(!added.command && !existing.command);
+  assert.equal(revoked.label, "收回放行 · " + high);
+  assert.ok(!added.command && !existing.command && !revoked.command);
   assert.equal(first.label, "新版首个反例 · 192.0.2.0");
   assert.equal(regression.label, "回归代表包 · 192.0.2.2");
   assert.equal(regression.description, "ACCEPT → DROP");
@@ -276,15 +281,58 @@ test("one violation expands into two origins, with independent representative an
   assert.equal(await command.replayJump(...first.command.arguments), false);
   assert.equal(await command.replayJump(0, "stop", undefined, "p7", "regression"), false);
   assert.equal(children(plain)[0].label, added.label);
+  assert.equal(children(plain)[2].label, revoked.label);
   assert.ok(!children(plain).some(row => row.witness === "regression"));
+});
+
+test("requirements can disagree on violations while describing the same access changes", async t => {
+  const { open, children, view } = policyTree(t);
+  const checks = [all, high].map((regressed, index) => ({
+    ...four(index), expect: index ? "NO_ACCEPT" : "DROP",
+    before: bounds(), after: bounds([regressed]),
+    origins: { index, existing: [], regressed: [regressed], previouslyUnknown: [] },
+    access: access(index, { changedDenial: [low], granted: [high] }),
+  }));
+  const packets = [pair(0), pair(1, true)];
+  packets[0].right.outcome = { verdict: "REJECT", message: "REJECT" };
+  packets[1].left.outcome = { verdict: "DROP", message: "DROP" };
+  packets[1].right.outcome = { verdict: "ACCEPT", message: "ACCEPT" };
+  const roots = await open(checks, packets, { proven: 0, violated: 2, unknown: 0 });
+  assert.equal(view.message, "新版要求 · 符合 0 · 违反 2 · 未知 0");
+  for (const [index, root] of roots.entries()) {
+    const [added, granted, denial, witness] = children(root);
+    assert.equal(added.label, "新增回归 · " + (index ? high : all));
+    assert.equal(granted.label, "新增放行 · " + high);
+    assert.equal(denial.label, "拒绝方式变化 · " + low);
+    assert.match(denial.description, /DROP ↔ REJECT/);
+    assert.ok(!granted.command && !denial.command);
+    assert.equal(witness.description, index ? "DROP → ACCEPT" : "DROP → REJECT");
+    assert.ok(root.tooltip.includes("新增放行  " + high));
+    assert.doesNotMatch(root.tooltip, /收回放行|放行不变/);
+  }
+});
+
+test("a change in denial alone leaves access unchanged even for a proven check", async t => {
+  const { open, children } = policyTree(t);
+  const check = { ...four(0), expect: "NO_ACCEPT", before: bounds(), after: bounds(),
+    origins: { index: 0, existing: [], regressed: [], previouslyUnknown: [] },
+    access: access(0, { changedDenial: [all] }) };
+  const packet = pair(0);
+  packet.right.outcome = { verdict: "REJECT", message: "REJECT" };
+  const [root] = await open([check], [packet], { proven: 1, violated: 0, unknown: 0 }, []);
+  const rows = children(root);
+  assert.deepEqual(rows.slice(0, 2).map(r => r.label), ["拒绝方式变化 · " + all, "放行不变"]);
+  assert.ok(!rows.slice(0, 2).some(r => r.command));
+  assert.doesNotMatch(root.description, /新增回归/);
+  assert.doesNotMatch(root.tooltip, /未确认放行变化/);
 });
 
 test("old uncertainty is distinct from new undecided addresses and missing coordinates never link", async t => {
   const { open, children, view } = policyTree(t);
-  const mixed = { ...four(0), before: bounds([], [low]),
+  const mixed = { ...four(0), before: bounds([], [low]), access: access(0),
     after: { ...bounds([low], [high]), reasons: ["missingInputInterface"] },
     origins: { index: 0, existing: [], regressed: [], previouslyUnknown: [low] } };
-  const absent = { ...four(1), before: bounds([], [all]), after: bounds([], [all]),
+  const absent = { ...four(1), before: bounds([], [all]), after: bounds([], [all]), access: access(1),
     origins: { index: 1, existing: [], regressed: [], previouslyUnknown: [] } };
   const uncertain = pair(0), missing = pair(1);
   uncertain.left.outcome = { kind: "uncertainMatch", message: "缺少入站接口" };
@@ -295,7 +343,9 @@ test("old uncertainty is distinct from new undecided addresses and missing coord
   const [a, b] = await open([mixed, absent], [uncertain, missing], { proven: 0, violated: 1, unknown: 1 }, []);
   assert.equal(view.description, "回归路径 0 条");
   assert.equal(children(a).find(r => r.witness === "representative").description, "未裁决 → DROP");
-  assert.deepEqual(children(a).slice(0, 2).map(r => r.label), ["无法归因 · " + low, "新版未裁决 · " + high]);
+  assert.deepEqual(children(a).slice(0, 4).map(r => r.label),
+    ["无法归因 · " + low, "新版未裁决 · " + high, "旧版未裁决 · " + low, "未确认放行变化"]);
+  assert.doesNotMatch(a.tooltip, /放行不变/);
   assert.match(children(a).find(r => r.label === "新版未裁决原因").description, /缺少入站接口 .*missingInputInterface/);
   const witness = children(b).find(r => r.witness === "representative");
   assert.ok(!witness.command && !children(witness).some(r => r.command));
@@ -306,6 +356,7 @@ test("duplicate checks keep sparse requirement indices and multi-range rows cann
   const ranges = ["192.0.2.2/32", "192.0.2.10/32"];
   const checks = [ranges, [], [], ranges].map((regressed, index) => ({
     ...four(index), src: "192.0.2.0/28", expect: regressed.length ? "ACCEPT" : "NO_ACCEPT",
+    access: access(index, { revoked: regressed }),
     before: bounds(), after: bounds(regressed), origins: { index, existing: [], regressed, previouslyUnknown: [] },
   }));
   const regressions = [0, 3].map((i, localIndex) => ({ ...pair(i, true), localIndex }));
@@ -319,6 +370,12 @@ test("duplicate checks keep sparse requirement indices and multi-range rows cann
   assert.equal(group.label, "新增回归 · 2 段");
   assert.deepEqual(children(group).map(r => r.label), ranges);
   assert.ok(!group.command && !children(group).some(r => r.command));
+  const revoked = children(roots[3])[1];
+  assert.equal(revoked.label, "收回放行 · 2 段");
+  assert.deepEqual(children(revoked).map(r => r.label), ranges);
+  assert.ok(!revoked.command && !children(revoked).some(r => r.command));
+  await open([four(0)], [pair(0)], { proven: 0, violated: 1, unknown: 0 });
+  assert.deepEqual(children(revoked), []);
 });
 
 test("only inferred INPUT defaults mark witness stops and chain ends as reference locations", async t => {
@@ -329,6 +386,7 @@ test("only inferred INPUT defaults mark witness stops and chain ends as referenc
     const witness = pair(0, true);
     if (implicit) {
       check.before.assumptions = ["implicitDefaultAccept"];
+      check.access = access(0, { beforeImplicit: [high] });
       witness.left.implicitDefaultAccept = true;
     }
     witness.left.outcome.kind = "defaultPolicy";
@@ -337,6 +395,13 @@ test("only inferred INPUT defaults mark witness stops and chain ends as referenc
       chain: "INPUT", range: witness.left.stopRange, event: { kind },
     }));
     const [root] = await open([check], [witness], { proven: 0, violated: 1, unknown: 0 }, [structuredClone(witness)]);
+    if (implicit) {
+      assert.ok(children(root).some(row => row.label === "旧版推定默认放行 · " + high));
+      assert.match(root.tooltip, /未确认放行变化/);
+      assert.doesNotMatch(root.tooltip, /收回放行|放行不变/);
+    } else {
+      assert.match(root.tooltip, /收回放行/);
+    }
     const rows = children(root).filter(row => row.witness);
     assert.deepEqual(rows.map(row => row.witness), ["representative", "regression"]);
     for (const row of rows) {

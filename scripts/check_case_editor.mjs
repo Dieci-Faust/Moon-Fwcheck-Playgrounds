@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { SocketAddress } from "node:net";
-import { traceBatch } from "../vscode-extension/dist/engine.mjs";
+import { review, traceBatch } from "../vscode-extension/dist/engine.mjs";
 
 const root = new URL("../bridges/minimal-consumer/cases/", import.meta.url);
 const catalog = JSON.parse(readFileSync(new URL("catalog.json", root), "utf8"));
@@ -33,6 +33,7 @@ function checkTrace(trace, query, expected, lines, family, label) {
   }, label);
   assert.equal(trace.table, "filter", label);
   assert.equal(trace.entryChain, query.chain, label);
+  assert.equal(trace.implicitDefaultAccept, undefined, label);
 
   const match = /^(?:(default:)?(ACCEPT|DROP|REJECT)|unknown:(inIface|conntrack))@([1-9]\d*)$/.exec(expected);
   assert.ok(match, label);
@@ -70,9 +71,19 @@ for (const [project, group] of Object.entries(catalog)) {
     assert.equal(packets.length, item.expect.length, path);
     assert.equal(result.traces.length, packets.length, path);
     for (const [i, trace] of result.traces.entries()) {
-      checkTrace(trace, packets[i], item.expect[i], lines, family, path + " #" + (i + 1));
+      const label = path + " #" + (i + 1);
+      checkTrace(trace, packets[i], item.expect[i], lines, family, label);
+      const single = JSON.parse(review(rules, family, JSON.stringify(packets[i])));
+      assert.deepEqual(single.traces, [trace], label);
       if (!trace.outcome.verdict) unknowns++;
       queries++;
+    }
+    if (path === "moby/internal.v4") {
+      // Supplementary controls for the missing interface, outside the 36 queries.
+      assert.deepEqual({ ...packets[4], inIface: "br-on" }, packets[0]);
+      const off = { ...packets[4], inIface: "br-off" };
+      const control = JSON.parse(traceBatch(rules, family, JSON.stringify(off)));
+      checkTrace(control.traces[0], off, "DROP@10", lines, family, path + " #5 br-off");
     }
     cases++;
   }

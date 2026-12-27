@@ -1,12 +1,57 @@
 ///|
-/// Collected independently for each requirement and each policy.
-priv struct Notes {
-  reasons : Array[String]
-  mut default_accept : Bool
+/// Bind every default used by the editor to the same rule snapshot as the
+/// replay. A representative packet need not reach the default at all.
+priv struct InputSnapshot {
+  policy : (String, Json)?
+  implicit : Bool
 }
 
 ///|
-fn Notes::remember(self : Notes, reason : String) -> Unit {
+fn input_snapshot(
+  rules : String,
+  table_index : Int32?,
+) -> InputSnapshot raise PolicyError {
+  let limit = 256 * 1024
+  guard rules.length() <= limit && @utf8.encode(rules).length() <= limit else {
+    raise Invalid("规则文件不能超过 256 KiB")
+  }
+  let text = rules.strip_prefix("\u{feff}").unwrap_or(rules[:]).to_owned()
+  let parsed = @fw.parse_iptables_v4(text)
+  guard parsed.diagnostics.is_empty() &&
+    parsed.policy.tables.search_by(t => t.name == "filter") == table_index else {
+    raise Invalid("验证报告的规则表与规则快照不一致")
+  }
+  guard parsed.policy.find_table("filter") is Some(table) &&
+    table.find_chain("INPUT") is Some(entry) else {
+    return { policy: None, implicit: false, }
+  }
+  let span = entry.span
+  let stop : Json = {
+    "line": span.line,
+    "column": span.col,
+    "length": span.len,
+  }
+  // -I may insert a RETURN before the rule that supplied the implicit
+  // declaration. That rule may therefore be absent from the executed steps.
+  {
+    policy: Some((entry.default_policy.to_string(), stop)),
+    implicit: entry.rules.any(rule => rule.span == span),
+  }
+}
+
+///|
+/// Collected independently for each requirement and each policy.
+priv struct Evidence {
+  snapshot : InputSnapshot?
+  reasons : Array[String]
+  rule_accept : Array[@ip.Interval]
+  default_accept : Array[@ip.Interval]
+  drop : Array[@ip.Interval]
+  reject : Array[@ip.Interval]
+}
+
+///|
+fn Evidence::remember(self : Evidence, reason : String) -> Unit {
   if !self.reasons.contains(reason) {
     self.reasons.push(reason)
   }
@@ -33,7 +78,8 @@ fn check_trace(
   packet : @fw.Packet,
   actual : Json,
   has_table : Bool,
-  notes : Notes,
+  bounds : @ip.Interval,
+  evidence : Evidence,
 ) -> Unit raise PolicyError {
   if trace is Null {
     raise Invalid(
@@ -55,7 +101,7 @@ fn check_trace(
         ..
       },
       "steps": Array(steps),
-      "stopChain": String(_),
+      "stopChain": String(stop_chain),
       "stopSpan": stop,
       "outcome": Object(outcome),
       ..
@@ -85,7 +131,6 @@ fn check_trace(
   match kind {
     "ruleVerdict" | "defaultPolicy" => {
       guard actual is String(verdict) &&
-        verdict is ("ACCEPT" | "DROP" | "REJECT") &&
         outcome.get("verdict") == Some(actual) &&
         !steps.is_empty() else {
         raise Invalid("实际裁决与追踪不一致")
@@ -94,6 +139,7 @@ fn check_trace(
         guard steps.last()
           is Some(
             {
+              "chain": String(chain),
               "span": span,
               "event": {
                 "kind": "matched",
@@ -103,14 +149,38 @@ fn check_trace(
               ..
             },
           ) &&
+          chain == stop_chain &&
           span == stop &&
           action == verdict.to_lower() else {
           raise Invalid("最终规则与裁决不一致")
         }
-      } else if verdict == "REJECT" {
-        raise Invalid("默认策略不能为 REJECT")
-      } else if verdict == "ACCEPT" {
-        notes.default_accept = true
+      } else {
+        // A default verdict always stops at the entry declaration. The
+        // terminal return or fall-through can be in a different chain (-g).
+        guard stop_chain == "INPUT" &&
+          verdict != "REJECT" &&
+          steps.last() is Some({ "event": event, .. }) &&
+          (
+            event is { "kind": "endOfChain", .. } ||
+            event
+            is { "kind": "matched", "action": { "kind": "return", .. }, .. }
+          ) else {
+          raise Invalid("最终步骤与入口默认策略不一致")
+        }
+        if evidence.snapshot is Some(snapshot) &&
+          snapshot.policy != Some((verdict, stop)) {
+          raise Invalid(
+            "范围报告的默认策略或推定放行与规则快照不一致",
+          )
+        }
+      }
+      match verdict {
+        "ACCEPT" if kind == "defaultPolicy" =>
+          evidence.default_accept.push(bounds)
+        "ACCEPT" => evidence.rule_accept.push(bounds)
+        "DROP" => evidence.drop.push(bounds)
+        "REJECT" => evidence.reject.push(bounds)
+        _ => raise Invalid("无法识别实际裁决")
       }
     }
     "uncertainMatch"
@@ -145,10 +215,10 @@ fn check_trace(
             | "unmodeledMatch") else {
             raise Invalid("无法识别未裁决的匹配原因")
           }
-          notes.remember(code)
+          evidence.remember(code)
         }
       } else {
-        notes.remember(kind)
+        evidence.remember(kind)
       }
     }
     _ => raise Invalid("无法识别追踪结果")
@@ -160,7 +230,7 @@ fn region(
   item : Json,
   req : Requirement,
   has_table : Bool,
-  notes : Notes,
+  evidence : Evidence,
 ) -> (@ip.Interval, String, @fw.Packet) raise PolicyError {
   guard item
     is {
@@ -185,7 +255,7 @@ fn region(
     _ => raise Invalid("区域源地址区间无效")
   }
   let packet = req.packet(lo)
-  check_trace(trace, packet, actual, has_table, notes)
+  check_trace(trace, packet, actual, has_table, bounds, evidence)
   let expected = match actual {
     Null => "undecided"
     String(v) if v == req.expect || (req.expect == "NO_ACCEPT" && v != "ACCEPT") =>

@@ -91,9 +91,14 @@ fn replay(f : Fixture) -> String raise {
   } else {
     @fw.parse_iptables_v4(f.rules)
   }
+  // The root parser also marks bare fragments as committed. Only an
+  // explicit table checks that built-in defaults were actually declared.
   guard parsed.diagnostics.is_empty() &&
     parsed.policy.tables
-    is [{ name: "filter", committed: true, has_parse_errors: false, .. }] else {
+    is [{ name: "filter", committed: true, has_parse_errors: false, span, .. }] &&
+    @fw.lex_iptables(f.rules).tokens.any(token => {
+      token.span == span && token.kind is TableHeader("filter")
+    }) else {
     fail("expected one complete filter table")
   }
   let labels = []

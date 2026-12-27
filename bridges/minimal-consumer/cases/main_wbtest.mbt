@@ -65,6 +65,29 @@ test "reject partial snapshots, additional tables and invalid queries" {
 }
 
 ///|
+test "a bare fragment cannot establish a declared default for public cases" {
+  let f = control()
+  let rule = "-A FORWARD -p udp --dport 53 -j DROP\n"
+  let sample = { ..f, probes: [f.probes[1]], expect: ["default:ACCEPT@1"], }
+  for rules in [rule, rule + "COMMIT\n", ":FORWARD ACCEPT\n" + rule] {
+    assert_true(rejected({ ..sample, rules, }))
+  }
+  assert_true(
+    rejected({
+      ..sample,
+      rules: "# *filter\n" + rule,
+      expect: ["default:ACCEPT@2"],
+    }),
+  )
+  let explicit = {
+    ..sample,
+    rules: "# saved\n*filter\n:FORWARD ACCEPT\n" + rule + "COMMIT\n",
+    expect: ["default:ACCEPT@3"],
+  }
+  assert_eq(replay(explicit), "control default:ACCEPT@3")
+}
+
+///|
 test "do not collapse different reasons for uncertainty" {
   let f = control()
   let rules = "*filter\n:FORWARD DROP [0:0]\n-A FORWARD -i lan0 -j ACCEPT\nCOMMIT\n"

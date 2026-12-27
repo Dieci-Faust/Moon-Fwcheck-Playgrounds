@@ -92,6 +92,12 @@
 
 同一项可能同时包含三类，汇总只计一次。空类别不占行。多个网段可点箭头展开，悬停也能查看完整列表。**新版未裁决**另列，不能计入违反。范围行只列地址，点代表包或执行步骤才会跳到规则。
 
+### 区分放行变化和策略回归
+
+0.9.0 在 `policy.json` 和 `regressions.json` 下逐项列出「新增放行」「收回放行」和「拒绝方式变化」。例如旧版丢弃整个 `192.0.2.0/31` 的 SSH 查询，新版对 `.0` 执行 REJECT、对 `.1` 执行 ACCEPT。要求精确 DROP 时整个网段都出现回归，只有 `.1` 新增放行。[生成这组报告](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/tree/main/bridges/policy#按网段核对放行变化)。
+
+未裁决或实际依赖推定默认放行的范围分版列出，不计入确认的放行变化。展开多段地址可以逐段查看，只有代表包提供路径跳转。这里比较给定条件下的规则裁决，线上连通性还取决于路由和服务状态。
+
 ### 区分新版首个反例和新增回归
 
 扩展 0.5.0 起支持 `regressions.json`。这份报告需在本地生成，整包附带的 `policy.json` 只提供新版代表包的路径。在 [Playgrounds 源码目录](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds) 运行 `python scripts/regressions.py` 生成[四地址演示](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/tree/main/bridges/policy#首个反例和新增回归)，预期退出 `4`。执行 `Moon-Fwcheck: Open Replay Report`，选择 `_build/regressions/regressions.json`，在「策略核对」查看第 1 项。

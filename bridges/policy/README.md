@@ -1,4 +1,4 @@
-# P7 / P9 / P13 · 从策略要求定位反例和新增回归
+# P7 / P9 / P13 / P14 · 定位策略回归和放行变化
 
 想直接核对一次改动收回了谁的权限，可以从[四地址演示](#首个反例和新增回归)开始。想区分已有问题和新出现的问题，可看[同一项要求的三类来源](#同一项要求的三类来源)。已有 P7 报告可以[复验并生成新包](#从已有报告生成新增回归回放)。要独立提供可信基线、从提交读取候选或跨机器重建，见 [P10 评审](../../docs/review.md)。
 
@@ -30,6 +30,26 @@ python scripts/policy.py --offline --verify _build/policy
 3. 点「停止位置」，旧版停在第 8 行，新版选中第 3 行的 `:INPUT`，按默认策略丢弃。缺少源码位置时不创建虚构选区。
 
 打开同目录的 `replay.json` 只显示代表包的[双版回放](../../docs/replay.md)。这些查询由验证器生成，不能视作观察到的流量。
+
+## 按网段核对放行变化
+
+从源码[构建扩展 0.9.0](../vscode/README.md#在仓库根目录构建)后，用「打开回放报告」选择 `policy.json` 或 `regressions.json`。已发布的 0.8.0 只显示违反来源。下面的[两版 SSH 规则和要求](fixtures/access/)针对同一来源范围，各执行一次精确 DROP 和 NO_ACCEPT 验证。
+
+```sh
+python scripts/regressions.py --before bridges/policy/fixtures/access/before.v4 --after bridges/policy/fixtures/access/after.v4 --requirements bridges/policy/fixtures/access/requirements.json --out _build/p14-access
+python scripts/regressions.py --offline --verify _build/p14-access
+```
+
+两条命令均预期退出 `4`。打开 `_build/p14-access/regressions.json`，对照两项要求。
+
+| 要求 | 新增回归 | 回归代表包 | 放行变化 |
+| --- | --- | --- | --- |
+| DROP | `192.0.2.0/31` | `.0` 第 2 行 DROP → 第 3 行 REJECT | 仅 `.1/32` 新增放行 |
+| NO_ACCEPT | `192.0.2.1/32` | `.1` 第 2 行 DROP → 第 4 行 ACCEPT | 仅 `.1/32` 新增放行 |
+
+两项都显示 `.0/32`「拒绝方式变化」，都没有收回放行。第一项的代表包恰好没有获得放行。核对业务影响时，请看整个要求下的地址列表。另有[内核逐包对照](../../docs/kernel/)。
+
+[MoonBit 集合运算](engine/access.mbt)逐项比较两侧的实际裁决。只有明确的 ACCEPT 与 DROP 或 REJECT 互换才确认放行变化。未知和实际依赖推定默认放行的地址按版本单列，其他地址的显式匹配仍参与比较。多段地址可展开，只有已核对的代表包提供路径。扩展核对默认策略与规则原文，按报告中的区域计算集合。全范围重新验证仍用上面的 `--verify`。原 v1 文件、退出码及 P10 统计口径保持不变。
 
 ## 自定义要求
 

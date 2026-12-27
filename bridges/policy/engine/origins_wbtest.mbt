@@ -1,7 +1,15 @@
 ///|
-fn editor_result(req : String, a : String, b : String) -> Json raise {
+fn editor_result(
+  req : String,
+  a : String,
+  b : String,
+  old_rules~ : String = "*filter\n:INPUT DROP [0:0]\nCOMMIT",
+  new_rules~ : String = "*filter\n:INPUT DROP [0:0]\nCOMMIT",
+) -> Json raise {
   let before = a.replace_all(old="after.v4", new="before.v4")
-  @json.parse(project_for_editor("[" + req + "]", before, b))
+  @json.parse(
+    project_for_editor("[" + req + "]", before, b, old_rules, new_rules),
+  )
 }
 
 ///|

@@ -3,7 +3,7 @@ priv struct Coverage {
   status : String
   violated : @ip.IpSet
   undecided : @ip.IpSet
-  reasons : Array[String]
+  evidence : Evidence
   implicit_accept : Bool
   regions : Array[@ip.Interval]
   selected : Int32
@@ -22,8 +22,8 @@ fn Coverage::describe(self : Coverage) -> Json {
     "violated": cidrs(self.violated),
     "undecided": cidrs(self.undecided),
   }
-  if !self.reasons.is_empty() {
-    fields["reasons"] = @json.to_json(self.reasons)
+  if !self.evidence.reasons.is_empty() {
+    fields["reasons"] = @json.to_json(self.evidence.reasons)
   }
   if self.implicit_accept {
     fields["assumptions"] = ["implicitDefaultAccept"]
@@ -37,6 +37,7 @@ fn coverage(
   req : Requirement,
   index : Int32,
   has_table : Bool,
+  snapshot : InputSnapshot?,
 ) -> Coverage raise PolicyError {
   guard value
     is {
@@ -68,9 +69,16 @@ fn coverage(
   let mut first_violation = None
   let mut first_unknown = None
   let packets = []
-  let notes : Notes = { reasons: [], default_accept: false, }
+  let evidence : Evidence = {
+    snapshot,
+    reasons: [],
+    rule_accept: [],
+    default_accept: [],
+    drop: [],
+    reject: [],
+  }
   for i, part in regions {
-    let (interval, result, packet) = region(part, req, has_table, notes)
+    let (interval, result, packet) = region(part, req, has_table, evidence)
     guard i < 256 else {
       raise Invalid(
         "每项要求最多 256 个已追踪区域，请拆分要求或缩小范围",
@@ -96,9 +104,15 @@ fn coverage(
   }
   let implicit_accept = match assumptions {
     None => false
-    Some(Array([String("implicitDefaultAccept")])) if notes.default_accept =>
+    Some(Array([String("implicitDefaultAccept")])) if !evidence.default_accept.is_empty() =>
       true
     _ => raise Invalid("验证前提与 INPUT 入口或默认裁决不一致")
+  }
+  if snapshot is Some(input) &&
+    implicit_accept != (input.implicit && !evidence.default_accept.is_empty()) {
+    raise Invalid(
+      "范围报告的默认策略或推定放行与规则快照不一致",
+    )
   }
   guard @ip.IpSet::from_ranges(all) == req.network else {
     raise Invalid("源地址区域存在缺口或超出要求范围")
@@ -118,7 +132,7 @@ fn coverage(
     status,
     selected,
     regions: all,
-    reasons: notes.reasons,
+    evidence,
     implicit_accept,
     packet: packets[selected],
     violated: @ip.IpSet::from_ranges(violations),
@@ -131,6 +145,7 @@ fn report(
   text : String,
   uri : String,
   requirements : Array[Requirement],
+  rules : String?,
 ) -> (Array[Coverage], Json) raise PolicyError {
   guard decode(text, 16 * 1024 * 1024)
     is {
@@ -149,13 +164,15 @@ fn report(
       "验证报告的来源、地址族、解析状态或要求数量有误",
     )
   }
-  if table != Json::null() {
-    ignore(integer(table, 20000))
+  let index = if table is Null { None } else { Some(integer(table, 20000)) }
+  let snapshot = match rules {
+    Some(raw) => Some(input_snapshot(raw, index))
+    None => None
   }
   let results = []
   let totals : Map[String, Int32] = { "proven": 0, "violated": 0, "unknown": 0 }
   for i, check in checks {
-    let result = coverage(check, requirements[i], i, table != Json::null())
+    let result = coverage(check, requirements[i], i, index is Some(_), snapshot)
     totals[result.status.to_lower()] += 1
     results.push(result)
   }
@@ -211,6 +228,7 @@ fn checked_reports(
   requirements : String,
   before : String,
   after : String,
+  mode~ : ProjectionMode = Policy,
 ) -> (Array[Requirement], Array[Coverage], Array[Coverage], Json) raise PolicyError {
   let limit = 256 * 1024
   guard requirements.length() <= limit &&
@@ -223,17 +241,20 @@ fn checked_reports(
     raise Invalid("请提供 1 至 16 项范围要求")
   }
   let requests = items.map(requirement)
-  let (old, _) = report(before, "before.v4", requests)
-  let (current, summary) = report(after, "after.v4", requests)
+  let (left, right) = match mode {
+    Editor(a, b) => (Some(a), Some(b))
+    _ => (None, None)
+  }
+  let (old, _) = report(before, "before.v4", requests, left)
+  let (current, summary) = report(after, "after.v4", requests, right)
   (requests, old, current, summary)
 }
 
 ///|
-#derive(Eq)
 priv enum ProjectionMode {
   Policy
   Regressions
-  Editor
+  Editor(String, String)
 }
 
 ///|
@@ -244,11 +265,15 @@ fn checked(
   mode : ProjectionMode,
 ) -> Json raise PolicyError {
   let (requests, old, current, summary) = checked_reports(
-    requirements, before, after,
+    requirements,
+    before,
+    after,
+    mode~,
   )
   let checks : Array[Json] = []
   let packets : Array[Json] = []
   let origins : Array[Json] = []
+  let access : Array[Json] = []
   for i, req in requests {
     let a = old[i]
     let b = current[i]
@@ -258,7 +283,7 @@ fn checked(
       a.undecided,
       b.violated,
     )
-    if mode == Regressions {
+    if mode is Regressions {
       // IPSet intervals are in numeric order. The selected address may
       // fall inside an original region on either side of the comparison.
       guard parts.regressed.intervals() is [first, ..] else { continue }
@@ -272,7 +297,8 @@ fn checked(
       continue
     }
     let regressed = cidrs(parts.regressed)
-    if mode == Editor {
+    if mode is Editor(_, _) {
+      access.push(access_changes(i, a, b))
       origins.push({
         "index": i,
         "existing": cidrs(parts.existing),
@@ -292,7 +318,7 @@ fn checked(
       "regionIndex": b.selected,
     })
   }
-  if mode == Regressions {
+  if mode is Regressions {
     return {
       "packets": Json::array(packets),
       "selections": Json::array(checks),
@@ -303,8 +329,12 @@ fn checked(
     "checks": Json::array(checks),
     "summary": summary,
   }
-  if mode == Editor {
-    { "projection": projection, "origins": Json::array(origins) }
+  if mode is Editor(_, _) {
+    {
+      "projection": projection,
+      "origins": Json::array(origins),
+      "access": Json::array(access),
+    }
   } else {
     projection
   }
@@ -337,14 +367,21 @@ pub fn project(
 
 ///|
 /// Keep the v1 projection byte-for-byte comparable with the saved file.
-/// The adjacent origins are only for local display, never the review log.
+/// Violation origins and access changes are only for local display.
 #export_name("projectForEditor")
 pub fn project_for_editor(
   requirements : String,
   beforeReport : String,
   afterReport : String,
+  beforeRules : String,
+  afterRules : String,
 ) -> String {
-  render_projection(requirements, beforeReport, afterReport, Editor)
+  render_projection(
+    requirements,
+    beforeReport,
+    afterReport,
+    Editor(beforeRules, afterRules),
+  )
 }
 
 ///|
