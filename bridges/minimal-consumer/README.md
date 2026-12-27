@@ -14,7 +14,7 @@ moon run . --target js --release
 
 ## 沿一次调用读代码
 
-1. [构建配置](example/moon.pkg)用 `moon tool embed` 将[六行规则](fixtures/https.v4)编入程序。只改样例源文件即可，生成的 `rules.generated.mbt` 不入库。
+1. [示例代码](example/report.mbt)内置[六行规则](fixtures/https.v4)，作为依赖时也可直接编译。更新时同步修改两处，验收会核对完整文本。
 2. [`report`](example/report.mbt) 解析 IPv4 策略，构造 TCP 查询 `192.0.2.10:49152 → 198.51.100.20:443`，从 `filter/INPUT` 追踪，再把解析诊断、静态诊断和追踪一起交给 `render_report`。
 3. [入口](main.mbt)只输出 SARIF。查看 `runs[0].results`，应恰好有两条记录。
 
@@ -37,4 +37,4 @@ moon test --target js --deny-warn
 
 [五项 MoonBit 测试](example/consumer_test.mbt)覆盖版本与双栈 CIDR、IPv6 规则与默认策略、接口缺失和不完整输入、JSON 诊断定位、SARIF 查询及有序路径。缺接口时保留 `UncertainMatch`，缺 `COMMIT` 或解析失败时保留 `IncompletePolicy`。
 
-[案例测试](cases/main_wbtest.mbt)另有 3 项，验证停止行和顺序、无效输入及未裁决原因。整仓验收从仓库根目录运行 `python scripts/check_consumer.py`，再运行 `python scripts/check_cases.py`。可选的 [SARIF 对照](../../docs/compatibility.md)不改变本模块的依赖。
+[案例测试](cases/main_wbtest.mbt)另有 4 项，验证停止行和顺序、无效输入、裸片段及未裁决原因。整仓验收从仓库根目录运行 `python scripts/check_consumer.py`，再运行 `python scripts/check_cases.py`。可选的 [SARIF 对照](../../docs/compatibility.md)不改变本模块的依赖。

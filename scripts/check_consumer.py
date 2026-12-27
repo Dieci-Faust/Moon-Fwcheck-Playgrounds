@@ -94,6 +94,24 @@ def check_filter(module, name, samples):
     print(f"PASS cmd/{name}: {number} stdin cases")
 
 
+def check_packaging(module):
+    # Mooncakes consumers cannot rely on dev_build running after installation.
+    if (module / "LICENSE").read_text(encoding="utf-8") != (BRIDGES.parent / "LICENSE").read_text(encoding="utf-8"):
+        raise SystemExit("Expected the project MIT license at the module root")
+    if module.name != "policy":
+        example = "main.mbt" if module.name == "vscode" else "example/report.mbt"
+        text = (module / example).read_text(encoding="utf-8")
+        lines = text.split("  let rules =\n", 1)[-1].splitlines()
+        literal = []
+        for line in lines:
+            if not line.startswith("    #|"):
+                break
+            literal.append(line[6:])
+        if "\n".join(literal) != (module / "fixtures/https.v4").read_text(encoding="utf-8"):
+            raise SystemExit(f"{example} differs from fixtures/https.v4")
+    print("PASS module license and sample inputs")
+
+
 def check_minimal(report):
     (single_run,) = report["runs"]
     issue, trace = single_run["results"]
@@ -137,6 +155,8 @@ def main():
     print(run("moon", "version", "--all").decode("utf-8").strip())
     print(run("node", "--version").decode("utf-8").strip())
     check_dependencies(module, expected)
+    if module.name in ("minimal-consumer", "vscode", "policy"):
+        check_packaging(module)
     run("moon", "fmt", "--check", cwd=module)
     reports = {target: check_backend(module, target, expected) for target in ("wasm", "js")}
     if reports["wasm"] != reports["js"]:

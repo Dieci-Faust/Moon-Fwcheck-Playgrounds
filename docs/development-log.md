@@ -1,5 +1,10 @@
 # 开发日志
 
+## 2026-12-27 · 准备 v0.9.0 和三个 Mooncakes 模块
+
+- 为 [fwcheck_policy](../bridges/policy/MOONCAKES.md)、[fwcheck_vscode](../bridges/vscode/MOONCAKES.md)、[fwcheck_consumer](../bridges/minimal-consumer/MOONCAKES.md) 分别补充 0.1.0 注册表说明、来源、MIT 许可证和使用示例。扩展与模块独立编号。
+- [打包检查](../scripts/check_consumer.py)核对内置规则与文件一致。更新 P10 的两份模块摘要，依赖版本不变。发布前需再次核对最终提交的三平台验收和本地附件。
+
 ## 2026-12-27 · 真实内核对照和 P14
 
 - [公开内核对照](kernel/)新增双栈 INPUT、FORWARD 和同名进出接口实测。按原始计数复核，CI 只读取归档记录。审核发现子链无终止命中时漏查必经跳转，已补缺失计数、非法包长和读表失败等反例。

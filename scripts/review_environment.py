@@ -25,9 +25,9 @@ SOURCES = {
 # Pin each consumer's entire moon.mod as well as its resolved closure. This
 # also rejects new imports and path overrides before a frozen build.
 MODULES = {
-    "policy": ("5f003f264ba5952f989de21d6c78b371c774a96064572d29bf90588d5ca03a44", (FW, IPSET)),
+    "policy": ("cf20990058603a2dba0f197f28aa9325bec5077daea6659b75eaec28788f955a", (FW, IPSET)),
     "sarif": ("6b934ca03caf07577334493c469bc42ed2168c1cfeb561244d1f0070dc8f0db9", (FW, SCHEMA, REF)),
-    "vscode": ("7df23c2a8d1791429e18a00df750ab33c1e3a09adbce15991a51c18c61d30cb3", (FW,)),
+    "vscode": ("2d4656bfe28aa7e2732a27fb98540e381e9940118ce6bb671bb40cb98449c6c4", (FW,)),
 }
 
 

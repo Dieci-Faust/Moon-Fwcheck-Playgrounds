@@ -1,0 +1,25 @@
+# Dieci-Faust/fwcheck_policy
+
+用 Moon-Fwcheck 的两版 IPv4 TCP 验证报告计算来源网段的违反、回归与放行变化。
+
+在自己的 MoonBit 模块中运行 `moon add Dieci-Faust/fwcheck_policy@0.1.0`。在调用方的 `moon.pkg` 中导入下方包。
+
+```moonbit
+import {
+  "Dieci-Faust/fwcheck_policy/engine" @engine,
+}
+```
+
+在可执行包的 `main.mbt` 中运行示例。
+
+```moonbit
+fn main {
+  println(@engine.example().stringify())
+}
+```
+
+示例输出 `{"regressed":["192.0.2.2/31"]}`。`project`、`select_regressions`、`review_summary` 接收要求、旧版及新版验证报告三个 JSON 字符串。`project_for_editor` 还需要旧、新规则原文，返回投影、违反来源和放行变化。解析返回值后先检查 `error`。区间计算和默认策略核对不能替代完整的命令行范围复验。
+
+改编自 Moon-Fwcheck 的示例规则保留 `fixtures/LICENSE` 中的 Apache-2.0 许可。
+
+支持 Wasm 和 JS。可用 `moon run . --target wasm` 或 `moon run . --target js` 验证。模块源码采用 MIT 许可证。[完整使用说明与样例](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/tree/v0.9.0/bridges/policy)。

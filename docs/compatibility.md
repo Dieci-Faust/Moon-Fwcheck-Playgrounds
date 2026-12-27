@@ -2,6 +2,12 @@
 
 2026-12-26 · 基线为 [`Dieci-Faust/moon_fwcheck@0.3.0`](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0)。P1 的[模块清单](../bridges/minimal-consumer/moon.mod)只有这一项依赖。下面列出的其他包用于独立试验。
 
+## Mooncakes 下游导入
+
+2026-12-27 · 本地 `moon check` 可以使用 `dev_build` 生成的示例，`moon publish --dry-run` 解压检查时发现 P1 和 P5 分别缺少 `sample_rules` 和 `example`。两个程序改用模块内的文本常量，并在[模块验收](../scripts/check_consumer.py)中与规则文件逐行核对，保留缩进、制表符和末尾换行。旧检出的两个生成文件不再参与编译。
+
+三个 0.1.0 模块各自包含使用说明和 MIT 许可证。分别将打包内容解压至临时目录，独立可执行包按说明导入 P1 的 `/example`、P5 和 P14 的 `/engine`。Wasm 和 JS 的输出一致，分别得到两条 SARIF 记录、第 2 行默认 DROP、`192.0.2.2/31` 回归。
+
 ## 真实内核、初筛修复和放行变化
 
 2026-12-27 · [原始计数及离线复核](kernel/)使用 WSL2 Linux 6.18.54.1 与 iptables、ip6tables 1.8.10（nf_tables）。28 条公开查询、1 条补接口对照和 4 条放行变化查询的裁决、类型和终止行均与已发布根包一致。8 条原查询不适用，未计入内核测量。[上游模拟动作](../bridges/minimal-consumer/cases/README.md#来源与改编)另核对 Kubernetes 的 DROP、ACCEPT 和 REJECT 三项。未使用待封存样本。

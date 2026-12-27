@@ -6,13 +6,17 @@ supported_targets = "js+wasm"
 
 pkgtype(kind: "executable")
 
-rule(
-  name: "embed_example",
-  command: "moon tool embed --text --input $input --output $output --name example",
-)
+// Ignore the dev_build output from older checkouts.
 
-dev_build(
-  rule: "embed_example",
-  input: "fixtures/https.v4",
-  output: "example.generated.mbt",
+options(
+  targets: {
+    "example.generated.mbt": [
+      "not",
+      "js",
+      "wasm",
+      "wasm-gc",
+      "native",
+      "llvm",
+    ],
+  },
 )

@@ -6,13 +6,10 @@ import {
   "moonbitlang/core/json",
 } for "test"
 
-rule(
-  name: "embed_rules",
-  command: "moon tool embed --text --input $input --output $output --name sample_rules",
-)
+// Ignore the dev_build output from older checkouts.
 
-dev_build(
-  rule: "embed_rules",
-  input: "../fixtures/https.v4",
-  output: "rules.generated.mbt",
+options(
+  targets: {
+    "rules.generated.mbt": [ "not", "js", "wasm", "wasm-gc", "native", "llvm" ],
+  },
 )

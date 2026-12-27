@@ -183,6 +183,12 @@ SARIF 合并保留完整 run，外部对照不能覆盖原件。固定样例有�
 3. 以 `git rev-parse HEAD` 的完整 SHA 核对 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/workflows/minimal-consumer.yml) 的 push 运行。主分支共 20 个作业，含六个模块 × Ubuntu、Windows、macOS 和两个 Ubuntu 评审作业。三个 `minimal-consumer` 作业均用合成元数据实跑 M10 初筛，并离线复核内核证据及其反例。三个 `vscode` 作业均执行公开案例坐标核对、P6–P9、P13/P14 共 11 组报告对照、12 组预览对照和 VSIX 真实宿主测试。Ubuntu 的 `sarif` 另跑 Microsoft `sarif-tools==3.0.5`，`vscode` 另跑 `dpkt==1.9.8` 对照。
 4. 核对 `review` 和 `reproduce` 在两台机器上生成相同记录，接收端成功离线复验。确认同次运行的 `moon-fwcheck-vsix`、`moon-fwcheck-replay`、`moon-fwcheck-policy`、`moon-fwcheck-capture` 均非空、未过期且有 SHA-256。检查接收作业成功下载四份产物并用其中的扩展[重新打开报告](scripts/check_artifacts.py)。
 
+### Mooncakes 发布验收
+
+本仓没有总模块。按需分别检查 [policy](bridges/policy/MOONCAKES.md)、[vscode](bridges/vscode/MOONCAKES.md) 和 [minimal-consumer](bridges/minimal-consumer/MOONCAKES.md)。三个模块各自维护版本，安装时导入 `/engine` 或 `/example`。调整 `moon.mod` 别忘了核对 P10 固定摘要。已有检出的旧版生成文件已排除，示例原文和 `fixtures/https.v4` 必须同步。
+
+发布前分别运行 `moon -C bridges/policy publish --dry-run` 等命令。注册表会校验压缩包，解压检查需要安装依赖，勿加 `--frozen`。核对包内 MIT 许可证、第三方声明、说明和源文件，排除本地缓存。在独立调用方按说明用 Wasm 和 JS 跑例子。正式发布后核对注册表版本、摘要和干净安装。
+
 ### 标签与公开试用包
 
 - **选定提交。** 发布前核对远端同名标签、[扩展清单](vscode-extension/package.json)、锁文件、VSIX 清单和 ZIP 版本。给通过上述验收的最终提交打附注标签。例如 `v0.8.0` 指向[提交 `9115f1c`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/commit/9115f1ca8ae85cbc165a2bb5f8e573d6b01f59a8)，对应[完整验收](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52051007457)。当前工作流只在主分支推送、拉取请求或手动触发时运行，推送标签不会触发验收或创建 Release。
