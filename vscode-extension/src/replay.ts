@@ -228,6 +228,9 @@ export async function revealPair(
     const doc = side === "left" ? left : right;
     const editor = await vs.window.showTextDocument(doc, {
       viewColumn: side === "left" ? vs.ViewColumn.One : vs.ViewColumn.Two,
+      // A companion with no location must not take the inspector and
+      // keyboard focus away from the selected step or diagnostic.
+      preserveFocus: !position,
       preview: false,
     });
     editors.push([editor, position && checkedRange(doc, side === "left" ? before : after, position)]);

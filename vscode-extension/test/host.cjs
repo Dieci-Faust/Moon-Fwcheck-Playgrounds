@@ -115,7 +115,12 @@ async function checkPreviewEdges(dir, opened, column) {
     assert.ok(column(1, missing).selection.isEmpty);
     const right = column(2, denied);
     checkRange(right.document, right.selection, 1, 0, 6, ":INPUT");
+    assert.equal(window.activeTextEditor?.document, right.document);
   }
+  const reversed = await commands.executeCommand("moon-fwcheck.swapPreview");
+  assert.equal(await jump(reversed, "stop"), true);
+  assert.equal(window.activeTextEditor?.document, column(1, denied).document);
+  assert.ok(column(2, missing).selection.isEmpty);
   const none = await compare(missing, await write("also-missing.v4", nat));
   assert.equal(none.summary.undecided, 1);
   assert.equal(await jump(none, "stop"), false);
@@ -141,6 +146,7 @@ async function checkPreviewEdges(dir, opened, column) {
   assert.ok(await commands.executeCommand("moon-fwcheck.swapPreview"));
   const flipped = column(1, bad);
   checkRange(flipped.document, flipped.selection, 5, 29, 34, "BAD🌙");
+  assert.equal(window.activeTextEditor?.document, flipped.document, "focus the selected diagnostic");
   assert.ok(column(2, denied).selection.isEmpty, "a diagnostic must not restore the prior packet");
 
   const doubleRule = await write("double.v4", "\uFEFF\uFEFF" + drop);
@@ -203,7 +209,7 @@ async function checkPreview(opened, empty) {
     assert.equal(await jump(all, 0, "right", 1), true);
     selected(2, after, 7);
     const swapped = await commands.executeCommand("moon-fwcheck.swapPreview");
-    selected(1, after, 7);
+    assert.equal(window.activeTextEditor?.document, selected(1, after, 7).document, "focus the selected step");
     assert.ok(column(2, before).selection.isEmpty, "do not revive the hidden #4 after selecting a step of #1");
     assert.equal(await jump(swapped, 3, "stop"), true);
     assert.deepEqual((await filter("gained")).indices, [0, 2]);
