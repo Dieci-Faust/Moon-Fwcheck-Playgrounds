@@ -6,7 +6,7 @@
 
 **第一次使用选 ZIP**，无需登录 GitHub。包内有扩展、[中文上手说明](docs/quickstart.txt)和[三套演示](#选一个演示)。从 v0.6.1 升级时可只安装 VSIX，继续使用原来的演示文件夹。
 
-v0.8.0 支持[直接比较两版规则](#直接比较两版规则)，也能在策略报告中[区分既有违反和新增回归](#区分既有违反和新增回归)。
+[比较两版规则](#直接比较两版规则) · [看懂未裁决](#为什么有时无法裁决) · [区分既有违反和新增回归](#区分既有违反和新增回归) · [复核判定依据](#怎样复核判定依据)
 
 ## 第一次用，先装 VS Code 扩展
 
@@ -24,6 +24,18 @@ v0.8.0 支持[直接比较两版规则](#直接比较两版规则)，也能在�
 **删掉两条 DROP，为什么只有一条查询变了？** 打开[改编自 OpenStack Neutron 的前后两版](bridges/minimal-consumer/cases/)，用「打开规则」和「导入 JSON 追踪」各查一次。第 2 项 UDP 53 从第 6 行丢弃变成第 3 行默认放行。另一条被删的规则早已被第 4 行遮蔽。
 
 [公开案例库](bridges/minimal-consumer/cases/)收录 5 个项目、10 份规则和 36 条查询。另有 Moby 网桥隔离、Kubernetes 服务端口、Flannel 双栈转发和 go-iptables 地址配对。案例在[仓库源码](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/archive/refs/heads/main.zip)里，v0.8.0 试用包仍含原来的三套演示。
+
+## 为什么有时无法裁决
+
+**同一个包，只改入站接口，结果会变吗？** 在盾牌里打开 [Moby 网桥规则](bridges/minimal-consumer/cases/fixtures/moby/internal.v4)，导入[配套查询](bridges/minimal-consumer/cases/fixtures/moby/internal.json)。第 1、5 项的地址、端口、协议、出站接口和入口链完全相同。
+
+| 入站接口 `inIface` | 停止位置 | 原因 |
+| --- | --- | --- |
+| 第 1 项 `br-on` | 第 7 行 `ACCEPT` | 通过隔离检查，返回 `BRIDGE` 链后匹配同桥放行规则 |
+| 第 5 项未填写 | 第 10 行未裁决 | 先进入 `ISOLATE` 链，缺少接口信息，无法判断丢弃条件是否成立 |
+| 在副本中给第 5 项补上 `"inIface":"br-off"` | 第 10 行 `DROP` | 入站接口和目的网段条件都匹配 |
+
+执行路径由跳转和返回决定。第 10 行可能先于第 7 行执行。**未裁决时，请先核对停止行缺少的条件。** 如果遇到[连接状态匹配](bridges/minimal-consumer/cases/fixtures/moby/published.v4#L4)，当前模型无法验证该状态，补齐接口也不能据此断言放行或丢弃。
 
 ## 直接比较两版规则
 
@@ -65,6 +77,14 @@ Windows、Linux 和 macOS 上使用同一套离线 iptables 规则模型。请�
 三类地址合计仍是 **1 项要求违反**。新版未裁决的地址另列。`policy.json` 按新版结果选出代表包，并对照它在两版中的路径。要看独立的「回归代表包」，需打开包含对应回放证据的 `regressions.json`。
 
 **新增回归一定意味着失去放行吗？** 取决于要求。规则从 `DROP` 改为 `REJECT` 时，精确要求 `DROP` 会出现回归，要求 `NO_ACCEPT` 仍然符合。两版都拒绝流量。
+
+## 怎样复核判定依据
+
+先看入口链、报文条件和停止行，再看查询覆盖了哪些地址。单包追踪解释这一次执行，策略报告按给定要求检查整个来源范围。两者都无法单独证明线上服务是否中断。
+
+- **公开回归。** [首批 36 条查询](bridges/minimal-consumer/cases/catalog.json)中，32 条有确定裁决，1 条缺入站接口，3 条涉及未建模的连接状态。[给第 5 项补上 `br-off`](#为什么有时无法裁决)是额外对照，不计入 36 条。查询与预期由本项目编写。
+- **跨平台复现。** [提交 `0918888` 的 20 项验收](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52064235015)全部通过，含 Wasm、JS、VS Code 定位和另一台机器上的离线复验。
+- **外部验证。** [主仓的内核对照](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/647faa3f88667149d45aecb4e528a66965894641/docs/baseline.md)另用 4 份样例检查了 13 条 `INPUT` 查询。[外部留出集](docs/holdout.md)尚未封存，不能用上述回归结果估算生产准确率。
 
 ## 项目与复验
 

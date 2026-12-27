@@ -13,10 +13,27 @@
 
 ## 当前优先级
 
-1. **维护[公开案例](bridges/minimal-consumer/cases/)。** 先核对上游出处、许可证和改写，再对照双后端与编辑器。清单、配对文件、逐项预期和[已见排除记录](docs/holdout.md)同步维护。
-2. **推进[外部留出集](docs/holdout.md)。** 候选及筛选结果留在两个仓库外。待复核不代表已入选。公开案例和开发者试跑过的变体不能计入正式成绩。
+**先排查明确误判，再补充独立判定依据。** [公开案例首版 `0918888`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52064235015)的 20 个作业全部通过。36 项查询中 32 项确定、4 项未裁决。查看[判定依据与限制](README.md#怎样复核判定依据)。几个后端共用同一核心，结果一致不能证明独立正确性。
+
+1. **推进[外部留出集](docs/holdout.md)。** 优先寻找给出入口、报文条件和逐包裁决的独立参考。只有规则生成或恢复断言的材料可用于输入兼容性检查。候选、筛选结果和参考计划留在两个仓库外。待复核不代表已入选。
+2. **维护[公开案例](bridges/minimal-consumer/cases/)。** 优先选能区分两种解释的对照，先写预期、停止行和依据，再复算结果。同步核对上游出处、许可、改编说明、配对文件、清单和[已见排除记录](docs/holdout.md)。开发中看过的变体随原家族排除。
 3. **跟进[体验维护 #2](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/issues/2)。** 记录两位独立使用者从下载、定位到[对照基线](README.md#评审候选规则)和离线复验的经历。分开记录 Actions 下载、本地生成、索引或工具版本问题。开发者操作和自动化不计入试用人数。
 4. **评估 [P14 放行变化](ROADMAP.md#p14-按网段解释放行变化候选)。** 先看 [P12 的放行判定](bridges/vscode/engine/preview.mbt)和[范围报告中的实际裁决](bridges/policy/engine/evidence.mbt)。用 `DROP → REJECT` 对照 `DROP` 与 `NO_ACCEPT`，检查能否区分要求回归和放行变化。P14 仍是候选。[P11](ROADMAP.md#p11-是否提取公共包)等第二个独立维护的调用方实际复用后再评估。
+
+### 什么时候改逻辑或升级外审
+
+- **明确误判优先修。** 固定最小规则、入口和查询，记录预期出处、实际裁决、停止行及路径。若证据指向导入、报告或坐标，在本仓补回归并修复。若已发布根包也能复现规则语义错误，交主仓处理，保留复现数据，避免在编辑器里另写裁决逻辑。
+- **未裁决先区分原因。** 按[网桥对照](README.md#为什么有时无法裁决)复核 `internal.v4` 第 1、5 项。缺入接口可用已知接口重查。另有 `moby/published.v4` 两项、`kubernetes/endpoints.v4` 一项依赖 `conntrack`，直接从子链查询只能证明该子链内的结果。扩展支持前先明确输入如何提供连接状态及其来源。
+- **性能优化先量化。** 若有可复现的延迟、内存或预算问题，保留触发样本和改动前数据。优化后用相同输入核对裁决、未裁决原因、执行顺序和停止位置。
+- **三家分工复核按风险启动。** 参考主仓 [M8c 的复审条件](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/647faa3f88667149d45aecb4e528a66965894641/docs/m8c-review.md#是否需要三家独立审查)。在支持范围内出现错误的确定裁决、无法解释的实现分歧，或准备让结果自动决定策略是否合规时，再考虑三家分别核对输入语义、独立路径推演、报告与跨平台复现。固定同一提交，各自先交最小复现与预期，再交换结论。[M9 外审](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/647faa3f88667149d45aecb4e528a66965894641/docs/m9-review.md)只覆盖当时的手动接入包。外审意见不能替代独立实测。
+
+### P14 候选的最小对照
+
+沿用[四地址要求](bridges/policy/fixtures/four/requirements.json)的目的地址和端口，将源地址缩为 `192.0.2.0/31`，分别要求 `DROP` 和 `NO_ACCEPT`。两版 `filter/INPUT` 第 2 行都声明默认 `DROP`，旧版没有规则，新版第 3 行对 `.0/32` 的 TCP 22 执行 `REJECT`，第 4 行对 `.1/32` 的 TCP 22 执行 `ACCEPT`。
+
+按[自定义要求](bridges/policy/README.md#自定义要求)生成和离线复验，两次均应退出 `4`。精确 `DROP` 的新增回归是整个 `/31`，`NO_ACCEPT` 只有 `.1/32` 回归。逐地址比较实际裁决，只有 `.1/32` 新增放行，无收回放行。前两项可查现有 `projection.json`，最后一项用于检验未来 P14，不能直接沿用违反集合。
+
+### 既有功能复测
 
 复测时先从[双版预览](vscode-extension/src/preview.ts)对照 [P6 四包和 P7 缩小 SSH 来源](ROADMAP.md#用哪些例子验收)。再用[标准四地址评审](docs/review.md#先看一次结果)与[三类来源演示](bridges/policy/README.md#同一项要求的三类来源)检查[回放树](vscode-extension/src/replay.ts)。两者首个反例均为 `.0`，回归代表包均为 `.2`，旧版放行分别在第 3 和第 4 行。涉及归因时同时核对 [MoonBit 选包逻辑](bridges/policy/engine/project.mbt)、[路径复核](scripts/policy-review.mjs)和[违反来源统计](bridges/policy/engine/review.mbt)。
 
