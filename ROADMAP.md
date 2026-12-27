@@ -2,21 +2,22 @@
 
 [运行演示](README.md) · [开发交接](agent.md) · [兼容性实测](docs/compatibility.md) · [开发日志](docs/development-log.md)
 
-**[v0.8.0 已发布](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.8.0)，可在 VS Code 里直接比较两版规则，并按要求查看违反来源。**
+**[v0.9.0 已发布](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.9.0)，可在 VS Code 里按网段查看新增放行、收回放行和拒绝方式变化。**
 
-[发布提交的验收](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52051007457)通过了全部 20 个作业，包括 Windows、Ubuntu、macOS 的 VS Code 安装测试和第二台机器的离线复验。已匿名下载[完整试用包](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.8.0/Moon-Fwcheck-Playgrounds-0.8.0.zip)和单独的扩展，核对摘要并重开三套演示。
+[发布提交的验收](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52069795186)通过了全部 20 个作业，包括 Windows、Ubuntu、macOS 的 VS Code 安装测试和第二台机器的离线复验。已匿名下载[完整试用包](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.9.0/Moon-Fwcheck-Playgrounds-0.9.0.zip)和单独的扩展，核对摘要并重开三套演示。三个[可独立导入的 MoonBit 模块](README.md#社区包怎样协作)均已发布 0.1.0。
 
 ## 接下来做什么
 
 | 优先级 | 要解决的问题 | 完成或启动条件 |
 | --- | --- | --- |
-| P0 优先 · [公开案例](bridges/minimal-consumer/cases/) | 规则改动能否用可追溯的公开场景复现 | 首批 5 个项目、10 份规则、36 项查询已接入 Wasm、JS 和编辑器追踪。新增案例需固定出处、许可与改编说明，核对裁决、停止行和未裁决原因 |
-| P0 优先 · [独立评测](docs/holdout.md) | 如何避免把已经调试过的规则算进外部成绩 | 已接入主仓 M10 初筛和[真实内核对照](docs/kernel/)，包含双栈 INPUT 和 FORWARD。已见家族及改名副本排除。下一步由独立保管方复核同源关系和参考证据，预登记查询与失败口径后封存。暂无正式外部成绩 |
-| 优先 · [体验维护 #2](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/issues/2) | 首次使用者能否独立安装、定位、选基线和复验 | 两位未参与开发的使用者分别重做[样本与范围对照](README.md#直接比较两版规则)、[四地址回放](bridges/policy/README.md#首个反例和新增回归)和[两套基线复验](README.md#评审候选规则)。记录环境、耗时、首个卡点和所需提示，脱敏汇总 |
-| 已实现 · [P14](#p14-按网段解释放行变化) | 某项要求出现回归，是否真的新增或收回了放行 | 源码版 0.9.0 在两个策略入口按实际裁决对照，保留未知原因和验证前提 |
+| P0 · 50% · [独立评测与内核对照](docs/holdout.md) | 哪些查询有独立裁决依据 | [真实内核对照](docs/kernel/)覆盖公开查询中的 28/36 项，另有 5 项额外对照。已记录其余 8 项的排除原因。外评用主仓 M10 初筛排除已见家族和改名副本。下一步由独立保管方复核来源与参考证据，预登记查询和失败口径后封存。暂无正式外部成绩 |
+| P0 · 30% · [判断逻辑与误判修复](bridges/minimal-consumer/cases/) | 接口缺失、连接状态未知或默认策略不明确时，是否误报确定裁决 | 5 个项目的 10 份规则和 36 项查询已接入 Wasm、JS 和编辑器追踪。新增反例先固定来源、许可、入口和查询，再核对实际裁决、未裁决原因与停止行 |
+| P1 · 15% · [业务影响与 P14](#p14-按网段解释放行变化) | 某项要求出现回归，是否真的新增或收回了放行 | 扩展 0.9.0 已在两个策略入口按实际裁决对照。后续用代表包与范围结论不同的例子复测，保留未知原因和验证前提 |
+| P2 · 5% · 性能及其他功能 | 延迟或内存问题能否稳定复现 | 先记录输入、环境和测量结果。优化后用相同输入核对裁决、未裁决原因和停止行 |
+| 试用反馈 · [体验维护 #2](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/issues/2) | 首次使用者能否独立安装、定位、选基线和复验 | 两位未参与开发的使用者分别重做[样本与范围对照](README.md#直接比较两版规则)、[四地址回放](bridges/policy/README.md#首个反例和新增回归)和[两套基线复验](README.md#评审候选规则)。记录环境、耗时、首个卡点和所需提示，脱敏汇总 |
 | 条件触发 · [P11](#p11-是否提取公共包) | 哪段 MoonBit 逻辑值得单独维护 | [公共拓展包 #1](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/issues/1) 保留原编号，等第二个独立维护的调用方实际复用后再评估 |
 
-前两行的 P0 表示当前优先级，沿用原有里程碑编号。两位独立使用者的记录用于完成 #2。开发者鼠标复测和 CI 结果单独记录。试用中遇到的安装、定位或误判问题优先修复。
+表中百分比为计划投入的精力占比。P0、P1、P2 表示当前优先级，P11、P14 等沿用原有里程碑编号。两位独立使用者的记录用于完成 #2。开发者鼠标复测和 CI 结果单独记录。试用中遇到的安装、定位或误判问题优先修复。
 
 ## P14 按网段解释放行变化
 
@@ -66,7 +67,7 @@ Windows、Ubuntu 和 macOS 使用同一套离线规则模型。验收分三部�
 
 ## P13 按要求解释违反来源
 
-用扩展 0.8.0 打开 `policy.json` 或 `regressions.json`，[策略视图](vscode-extension/src/replay.ts)按每条要求解释**新版违反的地址从哪里来**。沿用 P7 的 IPv4 TCP 和 `filter/INPUT` 入口，固定目的地址、源端口和目的端口，使用[已校验的范围报告](scripts/policy-review.mjs)和 [与 P10 共用的集合运算](bridges/policy/engine/project.mbt)在本地计算。
+用扩展 0.9.0 打开 `policy.json` 或 `regressions.json`，[策略视图](vscode-extension/src/replay.ts)按每条要求解释**新版违反的地址从哪里来**。沿用 P7 的 IPv4 TCP 和 `filter/INPUT` 入口，固定目的地址、源端口和目的端口，使用[已校验的范围报告](scripts/policy-review.mjs)和 [与 P10 共用的集合运算](bridges/policy/engine/project.mbt)在本地计算。
 
 两组演示都要求 `192.0.2.0/30` 能访问 TCP 22，新版均在第 2 行默认丢弃。旧版规则不同，下面用地址的最后一段标记范围。
 
@@ -101,7 +102,7 @@ Windows、Ubuntu 和 macOS 使用同一套离线规则模型。验收分三部�
 
 ## P9 回放新增回归
 
-**哪个包能直接证明这次改动让原本符合的地址违反了要求？** [四地址样例](bridges/policy/README.md#首个反例和新增回归)的两版都违反同一条要求。P7 选出的新版首个反例 `.0` 一直被丢弃。IPSet 算出的回归范围是 `192.0.2.2/31`。运行 `python scripts/regressions.py` 后在扩展 0.8.0 打开 `_build/regressions/regressions.json`，点「回归代表包」查看 `.2`，可见旧版第 3 行放行、新版第 2 行默认丢弃。
+**哪个包能直接证明这次改动让原本符合的地址违反了要求？** [四地址样例](bridges/policy/README.md#首个反例和新增回归)的两版都违反同一条要求。P7 选出的新版首个反例 `.0` 一直被丢弃。IPSet 算出的回归范围是 `192.0.2.2/31`。运行 `python scripts/regressions.py` 后在扩展 0.9.0 打开 `_build/regressions/regressions.json`，点「回归代表包」查看 `.2`，可见旧版第 3 行放行、新版第 2 行默认丢弃。
 
 ### 实施顺序
 
@@ -149,4 +150,4 @@ P9.2 可用 `python scripts/check_regressions.py` 独立验收。沿用 [P7 输�
 
 等第二个独立维护的调用方实际复用同一段 MoonBit 逻辑，再评估提取成本。候选包括地址集合投影或离线查询转换。先用两个调用方的固定输入验证最小接口、错误语义和版本迁移，在 Wasm 和 JS 上对照原有结果。
 
-若复用只需少量适配，保留现有模块和样例即可。即使通过评估，也应单独决定是否发布到 Mooncakes。主仓继续保持零第三方依赖，任何精简建议都需先证明裁决、未知原因和审计证据得以保留。
+现有三个模块已可独立安装。P11 关注多个独立调用方需要的共享逻辑。若复用只需少量适配，保留现有模块和样例即可。即使通过评估，也应单独决定是否发布到 Mooncakes。主仓继续保持零第三方依赖，任何精简建议都需先证明裁决、未知原因和审计证据得以保留。

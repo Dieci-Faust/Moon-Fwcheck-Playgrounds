@@ -8,6 +8,8 @@
 
 三个 0.1.0 模块各自包含使用说明和 MIT 许可证。分别将打包内容解压至临时目录，独立可执行包按说明导入 P1 的 `/example`、P5 和 P14 的 `/engine`。Wasm 和 JS 的输出一致，分别得到两条 SARIF 记录、第 2 行默认 DROP、`192.0.2.2/31` 回归。
 
+正式发布后运行 `moon -C bridges/policy update`。在三个空白项目中分别用 `moon add` 从注册表安装 [fwcheck_policy](https://mooncakes.io/docs/Dieci-Faust/fwcheck_policy)、[fwcheck_vscode](https://mooncakes.io/docs/Dieci-Faust/fwcheck_vscode) 和 [fwcheck_consumer](https://mooncakes.io/docs/Dieci-Faust/fwcheck_consumer) 的 0.1.0 版。注册表索引、发布 ZIP 和下载缓存三方的 SHA-256 一致。按各自说明运行 Wasm 与 JS 示例，输出与上面的本地解包测试一致。
+
 ## 真实内核、初筛修复和放行变化
 
 2026-12-27 · [原始计数及离线复核](kernel/)使用 WSL2 Linux 6.18.54.1 与 iptables、ip6tables 1.8.10（nf_tables）。28 条公开查询、1 条补接口对照和 4 条放行变化查询的裁决、类型和终止行均与已发布根包一致。8 条原查询不适用，未计入内核测量。[上游模拟动作](../bridges/minimal-consumer/cases/README.md#来源与改编)另核对 Kubernetes 的 DROP、ACCEPT 和 REJECT 三项。未使用待封存样本。
@@ -18,7 +20,7 @@
 | 初筛与真实计数 | M10 初筛 16 项通过。一个 IPSet 家族变体和八个改名副本原来都待复核，修复后全部排除。内核离线检查 6 项通过，另逐一清零 94 个非 OUTPUT 命中计数均被拒绝 |
 | 编辑器 | 36 项公开查询在单查询导出和批量入口结果一致，另补 `br-off` 核对第 10 行。47 项 Node 测试、12 组预览与固定 CLI 对照通过 |
 | 策略 | [两地址示例](../bridges/policy/README.md#按网段核对放行变化)离线生成、复验均退出 4。VSIX 在两个入口打开 11 组报告，拒绝伪造派生字段和遗漏推定默认放行前提后重算摘要的报告。P6–P10 验收通过 |
-| 安装测试 | 开发版 VSIX 0.9.0 在 VS Code 1.151.1 的空窗口和已有工程安装通过，核对实际选区和过期跳转。公开下载仍为 0.8.0 |
+| 安装测试 | 发行版 VSIX 0.9.0 在 VS Code 1.151.1 的空窗口和已有工程安装通过，核对实际选区和过期跳转。[公开下载的 v0.9.0](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.9.0) 与本地验收件逐字节一致。三套演示中共 45 份文件与 v0.6.1、v0.8.0 相同 |
 
 ## 公开规则与外部初筛
 

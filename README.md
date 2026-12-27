@@ -1,10 +1,10 @@
 # Moon-Fwcheck-Playgrounds
 
-**[下载完整试用包 v0.8.0（ZIP）](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.8.0/Moon-Fwcheck-Playgrounds-0.8.0.zip)** · [仅下载 VS Code 扩展（VSIX）](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.8.0/Moon-Fwcheck-0.8.0.vsix) · [发布说明](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.8.0) · [SHA-256 校验清单](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.8.0/SHA256SUMS.txt)
+**[下载完整试用包 v0.9.0（ZIP）](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.9.0/Moon-Fwcheck-Playgrounds-0.9.0.zip)** · [仅下载 VS Code 扩展（VSIX）](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.9.0/Moon-Fwcheck-0.9.0.vsix) · [发布说明](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.9.0) · [SHA-256 校验清单](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.9.0/SHA256SUMS.txt)
 
 **改完防火墙规则，哪些流量的裁决变了？哪些地址刚刚失去访问权限？** 这里用 MoonBit 社区包把离线抓包、规则比较、策略验证和 VS Code 定位串起来。你可以从合成样例开始，也可以用自己的两版规则和脱敏输入，在本地复验同一份报告。
 
-**第一次使用选 ZIP**，无需登录 GitHub。包内有扩展、[中文上手说明](docs/quickstart.txt)和[三套演示](#选一个演示)。从 v0.6.1 升级时可只安装 VSIX，继续使用原来的演示文件夹。
+**第一次使用选 ZIP**，无需登录 GitHub。包内有扩展、[中文上手说明](docs/quickstart.txt)和[三套演示](#选一个演示)。从 v0.6.1 或 v0.8.0 升级时可只安装 VSIX，继续使用原来的演示文件夹。
 
 [比较两版规则](#直接比较两版规则) · [看懂未裁决](#为什么有时无法裁决) · [区分既有违反和新增回归](#区分既有违反和新增回归) · [复核判定依据](#怎样复核判定依据)
 
@@ -13,7 +13,7 @@
 只需要桌面版 VS Code 1.96 或更新版本。**不用打开终端，也不用安装 Python、Node.js 或 MoonBit。** 分析在本机完成，不发送数据包，也不修改防火墙。
 
 1. 把完整试用包 ZIP 解压到一个文件夹。找到 `moon-fwcheck.vsix`，保留旁边的三个演示文件夹。
-2. 打开 VS Code，点左侧「扩展」→ 右上角「…」→「从 VSIX 安装」，选择解压后的 `moon-fwcheck.vsix` 或单独下载的 `Moon-Fwcheck-0.8.0.vsix`。如果出现「重新加载窗口」，点它。
+2. 打开 VS Code，点左侧「扩展」→ 右上角「…」→「从 VSIX 安装」，选择解压后的 `moon-fwcheck.vsix` 或单独下载的 `Moon-Fwcheck-0.9.0.vsix`。如果出现「重新加载窗口」，点它。
 3. 点左侧的 **Moon-Fwcheck 盾牌** →「打开示例」。第 4 行先放行，因此第 5 行的丢弃不会生效。悬停在其中一行可以同时看到两条规则，点侧栏行号即可来回定位。
 4. 在侧栏搜索 `192.0.2.10 443`。第 4 行写的是 `192.0.2.0/24`，也会被找到。点「试用数据」看三条查询的结果，第一条由第 4 行放行。想看原因再展开「执行路径」。
 
@@ -23,7 +23,7 @@
 
 **删掉两条 DROP，为什么只有一条查询变了？** 打开[改编自 OpenStack Neutron 的前后两版](bridges/minimal-consumer/cases/)，用「打开规则」和「导入 JSON 追踪」各查一次。第 2 项 UDP 53 从第 6 行丢弃变成第 3 行默认放行。另一条被删的规则早已被第 4 行遮蔽。
 
-[公开案例库](bridges/minimal-consumer/cases/)收录 5 个项目、10 份规则和 36 条查询。另有 Moby 网桥隔离、Kubernetes 服务端口、Flannel 双栈转发和 go-iptables 地址配对。案例在[仓库源码](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/archive/refs/heads/main.zip)里，v0.8.0 试用包仍含原来的三套演示。
+[公开案例库](bridges/minimal-consumer/cases/)收录 5 个项目、10 份规则和 36 条查询。另有 Moby 网桥隔离、Kubernetes 服务端口、Flannel 双栈转发和 go-iptables 地址配对。案例在[仓库源码](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/archive/refs/heads/main.zip)里，v0.9.0 试用包仍含原来的三套演示。
 
 ## 为什么有时无法裁决
 
@@ -39,7 +39,7 @@
 
 ## 直接比较两版规则
 
-安装 0.8.0 后，点盾牌 →「比较两版」。依次选择旧版、新版和查询 JSON。可以用 `moon-fwcheck-replay` 里的 `before.v4`、`after.v4`、`packets.json`。筛选「仅路径变化」，展开保留原编号 `#4` 的查询，点「首次分歧」和「停止位置」。两侧都在第 6 行出现分歧，分别在第 6、8 行放行。
+安装 0.9.0 后，点盾牌 →「比较两版」。依次选择旧版、新版和查询 JSON。可以用 `moon-fwcheck-replay` 里的 `before.v4`、`after.v4`、`packets.json`。筛选「仅路径变化」，展开保留原编号 `#4` 的查询，点「首次分歧」和「停止位置」。两侧都在第 6 行出现分歧，分别在第 6、8 行放行。
 
 每批可比较 1–64 条同一地址族的 TCP 或 UDP 五元组，固定从 `filter/INPUT` 开始。预览会标明未保存的文件，编辑后点刷新重算。缺少链声明而推定的默认放行会单独标出，不计入新增或收回放行。[如何筛选和交换两版](vscode-extension/README.md#直接比较两版规则)。
 
@@ -52,7 +52,7 @@ Windows、Linux 和 macOS 上使用同一套离线 iptables 规则模型。请�
 **建议先看 SSH 权限变化。** 四条样本查询的结果都没变，但整个 `192.0.2.128/25` 网段失去了 SSH 访问权限。
 
 1. 在盾牌侧栏点「打开回放报告」，选择解压目录中的 `moon-fwcheck-policy/policy.json`。
-2. 展开第 1 项，点「停止位置」。左侧旧版第 8 行放行，右侧新版第 3 行默认丢弃。
+2. 展开第 1 项，找到「收回放行 · 192.0.2.128/25」。点「停止位置」。左侧旧版第 8 行放行，右侧新版第 3 行默认丢弃。
 
 | 你想核对什么 | 解压后的文件夹 | 打开的文件 | 先看这里 |
 | --- | --- | --- | --- |
@@ -64,7 +64,7 @@ Windows、Linux 和 macOS 上使用同一套离线 iptables 规则模型。请�
 
 ## 区分既有违反和新增回归
 
-在 0.8.0 中打开整包里的 `moon-fwcheck-policy/policy.json`，展开第 1 项。「新增回归」是旧版符合、新版违反的地址。点「代表包」核对其中一个地址的执行路径。
+在 0.9.0 中打开整包里的 `moon-fwcheck-policy/policy.json`，展开第 1 项。「新增回归」是旧版符合、新版违反的地址。点「代表包 · 新版首个反例」定位两侧的停止行。沿着下方的「旧版」和「新版」步骤核对这一个地址的执行路径。
 
 想在同一项要求下看到三类来源，按[三类来源演示](bridges/policy/README.md#同一项要求的三类来源)在本地生成报告，打开 `_build/p13-origins-demo/regressions.json`。这个演示需单独生成，保留清单旁的所有文件。
 
@@ -78,14 +78,14 @@ Windows、Linux 和 macOS 上使用同一套离线 iptables 规则模型。请�
 
 **新增回归一定意味着失去放行吗？** 取决于要求。规则从 `DROP` 改为 `REJECT` 时，精确要求 `DROP` 会出现回归，要求 `NO_ACCEPT` 仍然符合。两版都拒绝流量。
 
-**源码版 0.9.0** 在两种报告里单列新增放行、收回放行和拒绝方式变化。用[两个地址的 SSH 对照](bridges/policy/README.md#按网段核对放行变化)查看 `.0` 改为 REJECT、`.1` 新增放行的区别。未裁决或依赖推定默认放行的地址单列。上方下载的 v0.8.0 仍可查看三类违反来源。
+**扩展 0.9.0** 在两种报告里单列新增放行、收回放行和拒绝方式变化。用[两个地址的 SSH 对照](bridges/policy/README.md#按网段核对放行变化)查看 `.0` 改为 REJECT、`.1` 新增放行的区别。未裁决或依赖推定默认放行的地址单列。
 
 ## 怎样复核判定依据
 
 先看入口链、报文条件和停止行，再看查询覆盖了哪些地址。单包追踪解释这一次执行，策略报告按给定要求检查整个来源范围。两者都无法单独证明线上服务是否中断。
 
 - **公开回归。** [首批 36 条查询](bridges/minimal-consumer/cases/catalog.json)中，32 条有确定裁决，1 条缺入站接口，3 条涉及未建模的连接状态。[给第 5 项补上 `br-off`](#为什么有时无法裁决)是额外对照，不计入 36 条。查询与预期由本项目编写。
-- **跨平台复现。** [提交 `0918888` 的 20 项验收](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52064235015)全部通过，含 Wasm、JS、VS Code 定位和另一台机器上的离线复验。
+- **跨平台复现。** [发布提交 `7200d2b` 的 20 项验收](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52069795186)全部通过，含 Wasm、JS、VS Code 定位和另一台机器上的离线复验。
 - **真实内核对照。** [WSL2 隔离实测](docs/kernel/)覆盖原 36 项中的 28 项，INPUT、FORWARD 各 14 项。裁决、规则或默认策略类型和停止行均一致。缺接口、依赖连接状态或直接查子链的 8 项保留排除原因。另测 1 条补接口查询和 4 条 SSH 放行变化查询。在本仓根目录用 `python scripts/check_kernel.py` 离线复核计数。
 - **外部评测边界。** [主仓的内核对照](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/647faa3f88667149d45aecb4e528a66965894641/docs/baseline.md)另用 4 份样例检查了 13 条 `INPUT` 查询。[外部留出集](docs/holdout.md)尚未封存，不能用上述回归结果估算生产准确率。
 
@@ -106,7 +106,7 @@ python scripts/regressions.py
 python scripts/regressions.py --offline --verify _build/regressions
 ```
 
-两条命令都**预期退出 4**。点「新版首个反例」看 `192.0.2.0`，两版都在第 2 行丢弃。在 0.8.0 点「回归代表包」（v0.6.1 中为「新增回归」）看 `192.0.2.2`，旧版第 3 行放行，新版第 2 行丢弃。它是回归范围 `192.0.2.2/31` 中数值最小的源地址。这份演示在本地生成。
+两条命令都**预期退出 4**。点「新版首个反例」看 `192.0.2.0`，两版都在第 2 行丢弃。在 0.9.0 点「回归代表包」（v0.6.1 中为「新增回归」）看 `192.0.2.2`，旧版第 3 行放行，新版第 2 行丢弃。它是回归范围 `192.0.2.2/31` 中数值最小的源地址。这份演示在本地生成。
 
 **交给另一台机器复核**　[变更评审](docs/review.md)使用评审者提供的检查程序、旧规则和要求。以下命令运行内置四地址演示，均**预期退出 4**。若目录中已有旧版记录，请先看[如何复验旧记录](docs/review.md#复验旧记录)。
 
@@ -182,6 +182,16 @@ python scripts/review.py --baseline bridges/policy/fixtures --candidate bridges/
 [![Mooncakes integrations](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/workflows/minimal-consumer.yml/badge.svg?branch=main)](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/workflows/minimal-consumer.yml)
 
 各模块使用 `Dieci-Faust/moon_fwcheck@0.3.0`。规则语义由主仓提供，批量比较和范围验证调用校验过摘要的 CLI。各模块通过文件和标准输入交换证据。
+
+**在自己的 MoonBit 项目中使用**　以下三个模块已发布到 Mooncakes，均支持 Wasm 和 JS。模块版本与 VS Code 扩展版本分别维护。
+
+| 用途 | 安装命令 | 调用示例 |
+| --- | --- | --- |
+| [按来源网段计算回归和放行变化](https://mooncakes.io/docs/Dieci-Faust/fwcheck_policy) | `moon add Dieci-Faust/fwcheck_policy@0.1.0` | [导入 /engine](bridges/policy/MOONCAKES.md) |
+| [查询规则并定位到编辑器坐标](https://mooncakes.io/docs/Dieci-Faust/fwcheck_vscode) | `moon add Dieci-Faust/fwcheck_vscode@0.1.0` | [导入 /engine](bridges/vscode/MOONCAKES.md) |
+| [把示例规则的诊断和追踪转为 SARIF](https://mooncakes.io/docs/Dieci-Faust/fwcheck_consumer) | `moon add Dieci-Faust/fwcheck_consumer@0.1.0` | [导入 /example](bridges/minimal-consumer/MOONCAKES.md) |
+
+**在本仓运行实验**　从仓库根目录执行以下命令。
 
 | 独立实验 | 负责什么 | 复现命令 |
 | --- | --- | --- |

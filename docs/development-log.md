@@ -1,9 +1,12 @@
 # 开发日志
 
-## 2026-12-27 · 准备 v0.9.0 和三个 Mooncakes 模块
+## 2026-12-27 · 发布 v0.9.0 和三个 Mooncakes 模块
 
+- [附注标签 `v0.9.0`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.9.0)指向[提交 `7200d2b`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/commit/7200d2b92b3b1226608f5d58fc05ab33ace003b9)。[三平台验收](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52069795186)全部 20 个作业通过，包括在第二台机器上重建评审、离线复验并打开下载的报告。
+- 匿名下载完整 ZIP、独立 VSIX 和 [SHA256SUMS.txt](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.9.0/SHA256SUMS.txt) 均返回 HTTP 200。外部清单的 2 项摘要和包内清单的 48 项摘要均通过核验，内外 VSIX 逐字节一致。用下载的扩展复核三套演示、双版预览和四地址评审。
+- Mooncakes 已发布 [fwcheck_policy](https://mooncakes.io/docs/Dieci-Faust/fwcheck_policy)、[fwcheck_vscode](https://mooncakes.io/docs/Dieci-Faust/fwcheck_vscode) 和 [fwcheck_consumer](https://mooncakes.io/docs/Dieci-Faust/fwcheck_consumer)，版本均为 0.1.0。[独立下游安装和双后端验证](compatibility.md#mooncakes-下游导入)通过。
 - 为 [fwcheck_policy](../bridges/policy/MOONCAKES.md)、[fwcheck_vscode](../bridges/vscode/MOONCAKES.md)、[fwcheck_consumer](../bridges/minimal-consumer/MOONCAKES.md) 分别补充 0.1.0 注册表说明、来源、MIT 许可证和使用示例。扩展与模块独立编号。
-- [打包检查](../scripts/check_consumer.py)核对内置规则与文件一致。更新 P10 的两份模块摘要，依赖版本不变。发布前需再次核对最终提交的三平台验收和本地附件。
+- [打包检查](../scripts/check_consumer.py)核对内置规则与文件一致。更新 P10 的两份模块摘要，依赖版本不变。
 
 ## 2026-12-27 · 真实内核对照和 P14
 

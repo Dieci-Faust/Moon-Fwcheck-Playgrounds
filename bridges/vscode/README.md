@@ -4,11 +4,11 @@
 
 ## 安装和试用
 
-1. [下载完整试用包 v0.8.0（ZIP）](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.8.0/Moon-Fwcheck-Playgrounds-0.8.0.zip)并全部解压。从 v0.6.1 升级时也可以[只下载新版 VSIX](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.8.0/Moon-Fwcheck-0.8.0.vsix)，沿用原来的三套演示。
-2. 在 VS Code 桌面版打开「扩展」视图，点右上角 `…`，选择「从 VSIX 安装」，选中解压后的 `moon-fwcheck.vsix` 或单独下载的 `Moon-Fwcheck-0.8.0.vsix`。
+1. [下载完整试用包 v0.9.0（ZIP）](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.9.0/Moon-Fwcheck-Playgrounds-0.9.0.zip)并全部解压。从 v0.6.1 或 v0.8.0 升级时也可以[只下载新版 VSIX](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.9.0/Moon-Fwcheck-0.9.0.vsix)，沿用原来的三套演示。
+2. 在 VS Code 桌面版打开「扩展」视图，点右上角 `…`，选择「从 VSIX 安装」，选中解压后的 `moon-fwcheck.vsix` 或单独下载的 `Moon-Fwcheck-0.9.0.vsix`。
 3. 点左侧盾牌 →「打开示例」。悬停在第 4 或第 5 行对照两条规则，点击侧栏行号来回定位。搜 `192.0.2.10 443` 可找到两条关联规则，点「试用数据」可直接追踪。更多操作见[扩展使用说明](../../vscode-extension/README.md)。
 
-安装包内含分析器，运行时无需额外工具。安装包仅用于实验，未发布到 Marketplace。
+安装包内含分析器，运行时无需额外工具。安装包仅用于实验，未发布到 Marketplace。要在 MoonBit 中调用追踪和预览接口，见 [fwcheck_vscode 0.1.0](https://mooncakes.io/docs/Dieci-Faust/fwcheck_vscode) 和[调用示例](MOONCAKES.md)。
 
 完整试用包附带[三套演示](../../README.md#选一个演示)。点盾牌侧栏「打开回放报告」，选择 `moon-fwcheck-replay/replay.json` 对照两版规则的首次分歧和停止位置，选择 `moon-fwcheck-policy/policy.json` 核对[范围要求与反例](../policy/)，或选择 `moon-fwcheck-capture/capture.json` 按[原始记录号](../../docs/replay.md#p8-双栈演示)查看 IPv4、IPv6 与 TCP、UDP 混合回放。
 
@@ -18,7 +18,7 @@
 
 ## P12 直接比较两版规则
 
-扩展 0.8.0 在盾牌侧栏提供「比较两版」。在空窗口和已有工程里均可按[操作说明](../../vscode-extension/README.md#直接比较两版规则)依次选择旧版、新版、查询 JSON，也可复用当前已导入的查询。没有整包时，下面的样例可直接使用仓库中的文件。
+在扩展 0.9.0 的盾牌侧栏点「比较两版」。在空窗口和已有工程里均可按[操作说明](../../vscode-extension/README.md#直接比较两版规则)依次选择旧版、新版、查询 JSON，也可复用当前已导入的查询。没有整包时，下面的样例可直接使用仓库中的文件。
 
 | 两份规则（依次选 `before.v4`、`after.v4`） | 查询文件与操作 | 预期结果 |
 | --- | --- | --- |
@@ -39,7 +39,7 @@
 
 ## P14 查看放行变化
 
-源码版 0.9.0 在两个报告入口中列出新增放行、收回放行和拒绝方式变化。用[两地址对照](../policy/README.md#按网段核对放行变化)核对精确 DROP 和 NO_ACCEPT。两侧默认裁决和推定放行标记按规则快照复核。未裁决和推定默认放行的区间不计为确认的变化。
+扩展 0.9.0 在两个报告入口中列出新增放行、收回放行和拒绝方式变化。用[两地址对照](../policy/README.md#按网段核对放行变化)核对精确 DROP 和 NO_ACCEPT。两侧默认裁决和推定放行标记按规则快照复核。未裁决和推定默认放行的区间不计为确认的变化。
 
 ## 在仓库根目录构建
 

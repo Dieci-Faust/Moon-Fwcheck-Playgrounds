@@ -2,7 +2,7 @@
 
 ## 30 秒速览 · OpenStack 删除两条 DROP，哪条查询变了？
 
-下载[本仓库源码](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/archive/refs/heads/main.zip)，在 VS Code 桌面版安装 [Moon-Fwcheck 0.8.0](../../../vscode-extension/README.md#用现有-json-一次查多条)。以下文件都在 [fixtures/openstack-neutron](fixtures/openstack-neutron/)。
+下载[本仓库源码](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/archive/refs/heads/main.zip)，在 VS Code 桌面版安装 [Moon-Fwcheck 0.9.0](../../vscode/README.md#安装和试用)。以下文件都在 [fixtures/openstack-neutron](fixtures/openstack-neutron/)。
 
 1. 点左侧 Moon-Fwcheck 盾牌 →「打开规则」，选 [before.v4](fixtures/openstack-neutron/before.v4)。点「导入 JSON 追踪」，选 [before.json](fixtures/openstack-neutron/before.json)。
 2. 在第 2 项（`FORWARD`，UDP 53）点「停止位置」，找到第 6 行的 `DROP`。

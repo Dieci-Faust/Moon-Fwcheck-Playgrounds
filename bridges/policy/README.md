@@ -33,7 +33,7 @@ python scripts/policy.py --offline --verify _build/policy
 
 ## 按网段核对放行变化
 
-从源码[构建扩展 0.9.0](../vscode/README.md#在仓库根目录构建)后，用「打开回放报告」选择 `policy.json` 或 `regressions.json`。已发布的 0.8.0 只显示违反来源。下面的[两版 SSH 规则和要求](fixtures/access/)针对同一来源范围，各执行一次精确 DROP 和 NO_ACCEPT 验证。
+[安装扩展 0.9.0](../vscode/README.md#安装和试用)后，用「打开回放报告」选择 `policy.json` 或 `regressions.json`。下面的[两版 SSH 规则和要求](fixtures/access/)针对同一来源范围，各执行一次精确 DROP 和 NO_ACCEPT 验证。
 
 ```sh
 python scripts/regressions.py --before bridges/policy/fixtures/access/before.v4 --after bridges/policy/fixtures/access/after.v4 --requirements bridges/policy/fixtures/access/requirements.json --out _build/p14-access
@@ -50,6 +50,8 @@ python scripts/regressions.py --offline --verify _build/p14-access
 两项都显示 `.0/32`「拒绝方式变化」，都没有收回放行。第一项的代表包恰好没有获得放行。核对业务影响时，请看整个要求下的地址列表。另有[内核逐包对照](../../docs/kernel/)。
 
 [MoonBit 集合运算](engine/access.mbt)逐项比较两侧的实际裁决。只有明确的 ACCEPT 与 DROP 或 REJECT 互换才确认放行变化。未知和实际依赖推定默认放行的地址按版本单列，其他地址的显式匹配仍参与比较。多段地址可展开，只有已核对的代表包提供路径。扩展核对默认策略与规则原文，按报告中的区域计算集合。全范围重新验证仍用上面的 `--verify`。原 v1 文件、退出码及 P10 统计口径保持不变。
+
+要在自己的 MoonBit 项目中计算回归和放行变化，见 [fwcheck_policy 0.1.0](https://mooncakes.io/docs/Dieci-Faust/fwcheck_policy) 和[调用示例](MOONCAKES.md)。
 
 ## 自定义要求
 
@@ -118,7 +120,7 @@ python scripts/regressions.py --offline --verify _build/regressions
 | `192.0.2.0`、`.1` | 第 2 行默认 DROP | 第 2 行默认 DROP | 两版都违反 |
 | `192.0.2.2`、`.3` | 第 3 行 ACCEPT | 第 2 行默认 DROP | 这次新增的违反 |
 
-用扩展 0.8.0 的 `Moon-Fwcheck: Open Replay Report` 打开 **`_build/regressions/regressions.json`**，展开第 1 项。点「新版首个反例 · 192.0.2.0」会在两侧选中第 2 行 `:INPUT`。点「回归代表包 · 192.0.2.2」（v0.6.1 中为「新增回归」）会选中旧版第 3 行 `-A` 和新版第 2 行 `:INPUT`。用箭头分别展开两条路径，查看首次分歧和执行步骤。只打开同目录的 `policy.json` 仍可核对原有范围和代表包，缺少新增回放不能解释为没有回归。
+用扩展 0.9.0 的 `Moon-Fwcheck: Open Replay Report` 打开 **`_build/regressions/regressions.json`**，展开第 1 项。点「新版首个反例 · 192.0.2.0」会在两侧选中第 2 行 `:INPUT`。点「回归代表包 · 192.0.2.2」（v0.6.1 中为「新增回归」）会选中旧版第 3 行 `-A` 和新版第 2 行 `:INPUT`。用箭头分别展开两条路径，查看首次分歧和执行步骤。只打开同目录的 `policy.json` 仍可核对原有范围和代表包，缺少新增回放不能解释为没有回归。
 
 不用编辑器也能核对。根目录 `projection.json` 的 `packets[0].src` 为 `.0`，`checks[0].regressed` 为 `["192.0.2.2/31"]`。下表中的文件由 [P9 生成器](../../scripts/regressions.py)额外写入。
 
@@ -139,7 +141,7 @@ python scripts/regressions.py --before bridges/policy/fixtures/four/before-unkno
 python scripts/regressions.py --offline --verify _build/p13-origins-demo
 ```
 
-[安装 v0.8.0 扩展](../vscode/README.md#安装和试用)后，点「打开回放报告」，选择 `_build/p13-origins-demo/regressions.json`。新版默认丢弃全部四个地址，汇总仅记 **1 项违反**。
+[安装 v0.9.0 扩展](../vscode/README.md#安装和试用)后，点「打开回放报告」，选择 `_build/p13-origins-demo/regressions.json`。新版默认丢弃全部四个地址，汇总仅记 **1 项违反**。
 
 | 界面分组 | 源地址 | 旧版依据 |
 | --- | --- | --- |
