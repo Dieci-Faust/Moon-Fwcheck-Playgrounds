@@ -2,16 +2,15 @@
 
 [运行演示](README.md) · [开发交接](agent.md) · [兼容性实测](docs/compatibility.md) · [开发日志](docs/development-log.md)
 
-**建议下一个发布版本为 `v0.8.0`，先交付双版预览和违反来源分析，再扩展范围分析。**
+**[v0.8.0 已发布](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.8.0)，可在 VS Code 里直接比较两版规则，并按要求查看违反来源。**
 
-公开下载仍是 [v0.6.1](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.6.1)。开发版 0.8.0 已实现 P12、P12.1 和 P13。[P13 的验收](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52049472696)通过了全部 20 个作业，包括 Windows、Ubuntu、macOS 上的 VS Code 安装测试和第二台机器的离线复验。
+[发布提交的验收](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52051007457)通过了全部 20 个作业，包括 Windows、Ubuntu、macOS 的 VS Code 安装测试和第二台机器的离线复验。已匿名下载[完整试用包](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.8.0/Moon-Fwcheck-Playgrounds-0.8.0.zip)和单独的扩展，核对摘要并重开三套演示。
 
 ## 接下来做什么
 
 | 优先级 | 要解决的问题 | 完成或启动条件 |
 | --- | --- | --- |
-| 优先 · [准备 v0.8.0](agent.md#标签与公开试用包) | 让首次使用者无需开发工具即可比较两版、查看违反来源 | 在最终提交上复核三平台 CI 和包内说明。用同一份已验收的 VSIX 制作 ZIP 和单独附件，发版后匿名下载复测 |
-| 跟进 · [体验维护 #2](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/issues/2) | 首次使用者能否独立安装、定位、选基线和复验 | 两位未参与开发的使用者分别重做[样本与范围对照](README.md#直接比较两版规则)、[四地址回放](bridges/policy/README.md#首个反例和新增回归)和[两套基线复验](README.md#评审候选规则)。记录环境、耗时、首个卡点和所需提示，脱敏汇总 |
+| 优先 · [体验维护 #2](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/issues/2) | 首次使用者能否独立安装、定位、选基线和复验 | 两位未参与开发的使用者分别重做[样本与范围对照](README.md#直接比较两版规则)、[四地址回放](bridges/policy/README.md#首个反例和新增回归)和[两套基线复验](README.md#评审候选规则)。记录环境、耗时、首个卡点和所需提示，脱敏汇总 |
 | 候选 · [P14](#p14-按网段解释放行变化候选) | 某项要求出现回归，是否真的新增或收回了放行 | 先用现有报告对照实际裁决和要求结果，再决定界面如何显示。保留未知原因和验证前提 |
 | 条件触发 · [P11](#p11-是否提取公共包) | 哪段 MoonBit 逻辑值得单独维护 | [公共拓展包 #1](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/issues/1) 保留原编号，等第二个独立维护的调用方实际复用后再评估 |
 

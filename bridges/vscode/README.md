@@ -4,8 +4,8 @@
 
 ## 安装和试用
 
-1. [下载完整试用包 v0.6.1（ZIP）](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.6.1/Moon-Fwcheck-Playgrounds-0.6.1.zip)并全部解压。试用 **P12「比较两版」和 P13 违反来源** 请按[构建步骤](#在仓库根目录构建)生成并安装开发版 0.8.0 的 VSIX，可复用 v0.6.1 的三套演示。
-2. 在 VS Code 桌面版打开「扩展」视图，点右上角 `…`，选择「从 VSIX 安装」，选中 `moon-fwcheck.vsix`。
+1. [下载完整试用包 v0.8.0（ZIP）](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.8.0/Moon-Fwcheck-Playgrounds-0.8.0.zip)并全部解压。从 v0.6.1 升级时也可以[只下载新版 VSIX](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.8.0/Moon-Fwcheck-0.8.0.vsix)，沿用原来的三套演示。
+2. 在 VS Code 桌面版打开「扩展」视图，点右上角 `…`，选择「从 VSIX 安装」，选中解压后的 `moon-fwcheck.vsix` 或单独下载的 `Moon-Fwcheck-0.8.0.vsix`。
 3. 点左侧盾牌 →「打开示例」。悬停在第 4 或第 5 行对照两条规则，点击侧栏行号来回定位。搜 `192.0.2.10 443` 可找到两条关联规则，点「试用数据」可直接追踪。更多操作见[扩展使用说明](../../vscode-extension/README.md)。
 
 安装包内含分析器，运行时无需额外工具。安装包仅用于实验，未发布到 Marketplace。

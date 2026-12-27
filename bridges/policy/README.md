@@ -119,7 +119,7 @@ python scripts/regressions.py --before bridges/policy/fixtures/four/before-unkno
 python scripts/regressions.py --offline --verify _build/p13-origins-demo
 ```
 
-在 [0.8.0 开发版](../vscode/README.md#在仓库根目录构建)点「打开回放报告」，选择 `_build/p13-origins-demo/regressions.json`。新版默认丢弃全部四个地址，汇总仅记 **1 项违反**。
+[安装 v0.8.0 扩展](../vscode/README.md#安装和试用)后，点「打开回放报告」，选择 `_build/p13-origins-demo/regressions.json`。新版默认丢弃全部四个地址，汇总仅记 **1 项违反**。
 
 | 界面分组 | 源地址 | 旧版依据 |
 | --- | --- | --- |

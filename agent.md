@@ -2,7 +2,7 @@
 
 ## 从哪里开始
 
-当前已实现 **P0–P10、P12、P12.1、P13**，扩展开发版为 [0.8.0](vscode-extension/package.json)，公开试用包仍为 [v0.6.1](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.6.1)。维护目标是用已发布的 MoonBit 社区包组成可复现的应用。优先保证裁决、未裁决原因、报告和源码坐标准确，再评估精简主仓的可能性。开发在本仓完成，主仓独立、零第三方依赖。
+当前已实现 **P0–P10、P12、P12.1、P13**，[扩展版本](vscode-extension/package.json)与[公开试用包 v0.8.0](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.8.0)一致。维护目标是用已发布的 MoonBit 社区包组成可复现的应用。优先保证裁决、未裁决原因、报告和源码坐标准确，再评估精简主仓的可能性。开发在本仓完成，主仓独立、零第三方依赖。
 
 | 想了解什么 | 从这里看 |
 | --- | --- |
@@ -13,9 +13,8 @@
 
 ## 当前优先级
 
-1. **准备 `v0.8.0`。** [P13 的提交 `89da435`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52049472696)通过 20 个作业。修改扩展 README 会改变 VSIX，修改[上手说明](docs/quickstart.txt)会改变 ZIP。按[提交与交接](#提交与交接)复验最终提交，使用对应的附件和摘要。
-2. **跟进[体验维护 #2](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/issues/2)。** 记录两位独立使用者从下载、定位到[对照基线](README.md#评审候选规则)和离线复验的经历。分开记录 Actions 下载、本地生成、索引或工具版本问题。开发者操作和自动化不计入试用人数。
-3. **评估 [P14 放行变化](ROADMAP.md#p14-按网段解释放行变化候选)。** 先看 [P12 的放行判定](bridges/vscode/engine/preview.mbt)和[范围报告中的实际裁决](bridges/policy/engine/evidence.mbt)。用 `DROP → REJECT` 对照 `DROP` 与 `NO_ACCEPT`，检查能否区分要求回归和放行变化。P14 仍是候选。[P11](ROADMAP.md#p11-是否提取公共包)等第二个独立维护的调用方实际复用后再评估。
+1. **跟进[体验维护 #2](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/issues/2)。** 记录两位独立使用者从下载、定位到[对照基线](README.md#评审候选规则)和离线复验的经历。分开记录 Actions 下载、本地生成、索引或工具版本问题。开发者操作和自动化不计入试用人数。
+2. **评估 [P14 放行变化](ROADMAP.md#p14-按网段解释放行变化候选)。** 先看 [P12 的放行判定](bridges/vscode/engine/preview.mbt)和[范围报告中的实际裁决](bridges/policy/engine/evidence.mbt)。用 `DROP → REJECT` 对照 `DROP` 与 `NO_ACCEPT`，检查能否区分要求回归和放行变化。P14 仍是候选。[P11](ROADMAP.md#p11-是否提取公共包)等第二个独立维护的调用方实际复用后再评估。
 
 复测时先从[双版预览](vscode-extension/src/preview.ts)对照 [P6 四包和 P7 缩小 SSH 来源](ROADMAP.md#用哪些例子验收)。再用[标准四地址评审](docs/review.md#先看一次结果)与[三类来源演示](bridges/policy/README.md#同一项要求的三类来源)检查[回放树](vscode-extension/src/replay.ts)。两者首个反例均为 `.0`，回归代表包均为 `.2`，旧版放行分别在第 3 和第 4 行。涉及归因时同时核对 [MoonBit 选包逻辑](bridges/policy/engine/project.mbt)、[路径复核](scripts/policy-review.mjs)和[违反来源统计](bridges/policy/engine/review.mbt)。
 
@@ -157,6 +156,6 @@ SARIF 合并保留完整 run，外部对照不能覆盖原件。固定样例有�
 
 ### 标签与公开试用包
 
-- **选定提交。** 发布前核对远端同名标签、[扩展清单](vscode-extension/package.json)、锁文件、VSIX 清单和 ZIP 版本。建议给通过上述验收的最终提交打附注标签 `v0.8.0`。当前工作流只在主分支推送、拉取请求或手动触发时运行，推送标签不会触发验收或创建 Release。
-- **核对附件。** 选定同一份已验证的 VSIX，确保 ZIP 内的 `moon-fwcheck.vsix` 与单独提供的 `Moon-Fwcheck-0.8.0.vsix` 逐字节一致。检查包内 `先读我.txt` 和 VSIX 的 `extension/readme.md`，查询和抓包编号不能被转成 GitHub 议题链接。用最终 ZIP 和 VSIX 的字节生成外部 `SHA256SUMS.txt`。本地与 CI 的 SDK 可能不同，避免混用产物和摘要。
-- **核对下载。** 在 [GitHub Releases](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/latest) 发布后，匿名下载 ZIP、VSIX 和 `SHA256SUMS.txt`，核对外部摘要和包内 `SHA256SUMS`，再用下载的扩展打开三套演示。确认可用后同步 [README](README.md)、[安装说明](bridges/vscode/README.md#安装和试用)、[回放指南](docs/replay.md)和[评审指南](docs/review.md#连接性与自动验收)的公开下载链接。
+- **选定提交。** 发布前核对远端同名标签、[扩展清单](vscode-extension/package.json)、锁文件、VSIX 清单和 ZIP 版本。给通过上述验收的最终提交打附注标签。例如 `v0.8.0` 指向[提交 `9115f1c`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/commit/9115f1ca8ae85cbc165a2bb5f8e573d6b01f59a8)，对应[完整验收](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52051007457)。当前工作流只在主分支推送、拉取请求或手动触发时运行，推送标签不会触发验收或创建 Release。
+- **核对附件。** 选定同一份已验证的 VSIX，确保 ZIP 内的 `moon-fwcheck.vsix` 与单独提供的 `Moon-Fwcheck-0.8.0.vsix` 逐字节一致。修改扩展 README 会改变 VSIX，修改[上手说明](docs/quickstart.txt)会改变 ZIP。检查包内 `先读我.txt` 和 VSIX 的 `extension/readme.md`，查询和抓包编号不能被转成 GitHub 议题链接。用最终 ZIP 和 VSIX 的字节生成外部 `SHA256SUMS.txt`。本地与 CI 的 SDK 可能不同，避免混用产物和摘要。
+- **核对下载。** 在 [GitHub Releases](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/latest) 发布后，匿名下载 ZIP、VSIX 和 `SHA256SUMS.txt`，核对外部摘要和包内 `SHA256SUMS`，再用下载的扩展打开三套演示。确认可用后同步 [README](README.md)、[安装说明](bridges/vscode/README.md#安装和试用)、[策略指南](bridges/policy/README.md#同一项要求的三类来源)、[回放指南](docs/replay.md)和[评审指南](docs/review.md#连接性与自动验收)的公开下载链接。

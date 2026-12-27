@@ -1,26 +1,23 @@
 # Moon-Fwcheck-Playgrounds
 
-**[下载完整试用包 v0.6.1（ZIP）](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.6.1/Moon-Fwcheck-Playgrounds-0.6.1.zip)** · [仅下载 VS Code 扩展（VSIX）](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.6.1/Moon-Fwcheck-0.6.1.vsix) · [发布说明与校验清单](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.6.1)
+**[下载完整试用包 v0.8.0（ZIP）](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.8.0/Moon-Fwcheck-Playgrounds-0.8.0.zip)** · [仅下载 VS Code 扩展（VSIX）](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.8.0/Moon-Fwcheck-0.8.0.vsix) · [发布说明](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.8.0) · [SHA-256 校验清单](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.8.0/SHA256SUMS.txt)
 
 **改完防火墙规则，哪些流量的裁决变了？哪些地址刚刚失去访问权限？** 这里用 MoonBit 社区包把离线抓包、规则比较、策略验证和 VS Code 定位串起来。你可以从合成样例开始，也可以用自己的两版规则和脱敏输入，在本地复验同一份报告。
 
-| 想做什么 | 选择哪个版本 |
-| --- | --- |
-| 检查单份规则、追踪查询、打开[三套演示](#选一个演示) | **公开版 v0.6.1**。下载上方 ZIP 即可，内含安装包和[该版中文说明](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/blob/v0.6.1/docs/quickstart.txt)，无需登录 GitHub |
-| [直接比较两版规则](#直接比较两版规则)、[区分违反来源](#区分既有违反和新增回归) | **开发版 0.8.0**。登录 GitHub，在[主分支构建记录](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/workflows/minimal-consumer.yml?query=branch%3Amain+event%3Apush)中选最近一次成功的构建，从 Artifacts 下载 `moon-fwcheck-vsix`。也可[从源码构建](bridges/vscode/README.md#在仓库根目录构建) |
+**第一次使用选 ZIP**，无需登录 GitHub。包内有扩展、[中文上手说明](docs/quickstart.txt)和[三套演示](#选一个演示)。从 v0.6.1 升级时可只安装 VSIX，继续使用原来的演示文件夹。
 
-已装 v0.6.1 时看不到「比较两版」。安装后在扩展详情中核对版本。0.8.0 可以继续使用原来的三个演示文件夹。Actions 产物有保留期限。
+v0.8.0 支持[直接比较两版规则](#直接比较两版规则)，也能在策略报告中[区分既有违反和新增回归](#区分既有违反和新增回归)。
 
 ## 第一次用，先装 VS Code 扩展
 
 只需要桌面版 VS Code 1.96 或更新版本。**不用打开终端，也不用安装 Python、Node.js 或 MoonBit。** 分析在本机完成，不发送数据包，也不修改防火墙。
 
-1. 从上表选一个版本，把下载的 ZIP 全部解压到一个文件夹。找到 `moon-fwcheck.vsix`，保留旁边的三个演示文件夹。
-2. 打开 VS Code，点左侧「扩展」→ 右上角「…」→「从 VSIX 安装」，选择 `moon-fwcheck.vsix`。如果出现「重新加载窗口」，点它。
+1. 把完整试用包 ZIP 解压到一个文件夹。找到 `moon-fwcheck.vsix`，保留旁边的三个演示文件夹。
+2. 打开 VS Code，点左侧「扩展」→ 右上角「…」→「从 VSIX 安装」，选择解压后的 `moon-fwcheck.vsix` 或单独下载的 `Moon-Fwcheck-0.8.0.vsix`。如果出现「重新加载窗口」，点它。
 3. 点左侧的 **Moon-Fwcheck 盾牌** →「打开示例」。第 4 行先放行，因此第 5 行的丢弃不会生效。悬停在其中一行可以同时看到两条规则，点侧栏行号即可来回定位。
 4. 在侧栏搜索 `192.0.2.10 443`。第 4 行写的是 `192.0.2.0/24`，也会被找到。点「试用数据」看三条查询的结果，第一条由第 4 行放行。想看原因再展开「执行路径」。
 
-有自己的文件时，点「打开规则」选择 `.v4` 或 `.v6`，再点「导入 JSON 追踪」选择[这样的查询数组](bridges/mooncap/fixtures/packets.json)。每批最多 64 项，可以按 IP、端口或裁决筛选。[v0.6.1 使用说明](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/blob/v0.6.1/vscode-extension/README.md) · [开发版使用说明](vscode-extension/README.md)。
+有自己的文件时，点「打开规则」选择 `.v4` 或 `.v6`，再点「导入 JSON 追踪」选择[这样的查询数组](bridges/mooncap/fixtures/packets.json)。每批最多 64 项，可以按 IP、端口或裁决筛选。[扩展使用说明](vscode-extension/README.md)。
 
 ## 直接比较两版规则
 

@@ -1,5 +1,11 @@
 # 开发日志
 
+## 2026-12-26 · 发布 v0.8.0
+
+- [附注标签 `v0.8.0`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.8.0)指向[提交 `9115f1c`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/commit/9115f1ca8ae85cbc165a2bb5f8e573d6b01f59a8)。扩展支持直接比较两版规则、区分推定默认放行和实际命中、按要求查看违反来源。[三平台验收](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52051007457)的 20 个作业全部通过，接收端独立重建评审并离线复验。
+- 匿名下载完整 ZIP、独立 VSIX 和 [`SHA256SUMS.txt`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.8.0/SHA256SUMS.txt) 均返回 HTTP 200。两项外部摘要及包内 48 项摘要匹配，整包内外的 VSIX 逐字节一致。用下载的扩展复核四包回放、SSH 范围变化、双栈 66 条记录和本地四地址评审。
+- Release 使用同一套本地验收附件。CI 的 MoonBit SDK 不同，VSIX 摘要有差异。下载校验请使用本次 Release 的清单。三套演示与 CI 文件一致，四地址评审和三类来源演示需另行生成。
+
 ## 2026-12-26 · P13 按要求解释违反来源
 
 - 扩展开发版 0.8.0。[策略视图](../vscode-extension/src/replay.ts)列出每项要求的新增回归、既有违反和无法归因的网段，另列新版未裁决。单条要求自动展开。点「新版首个反例」或「回归代表包」定位对应的两侧规则。
