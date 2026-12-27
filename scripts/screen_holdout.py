@@ -23,6 +23,19 @@ CASES = Path("minimal-consumer/cases/fixtures")
 # its old family, including on removal or rename. Keep all prior entries.
 # Review changed paths and re-pin both hashes after extending the exclusions.
 HISTORY: dict[str, set[str]] = {
+    # nftcheck tests narrow input.nft's SSH source from /24 to /30 in memory.
+    "playgrounds-nftcheck": {
+        "fb0193d1c001433ae290698b1aae59a49ae05870fff4264785d449830a95b592",
+    },
+    # Moon-Nftcheck 93f2d96, fixtures. Its input.nft was reviewed separately.
+    # The remaining three rules are shared with the nftcheck and mooncap bridges.
+    "moon-nftcheck": {
+        # input.nft, multichain.nft, tied.nft, after.v4
+        "5ad40dccb0cfe6549cfe125948362ec5262f9470d76067c9cec59c018f96ca8c",
+        "8684a31d10b69858e10a635fd6245b36b9ce1b661d1cddf5c21b1a62d9c3ee2f",
+        "6ce0bc400ce0a07cbbee3b5dcfd23d45fd87f734778151b966c8abf016aa5154",
+        "a921d8867aa66ca01b526feb550a8b7dfbbfb642e77e1ee7f2276dcb7f4bf27d",
+    },
     # Moon-Netpol 5c3ea66, examples/playgrounds. Keep the six original
     # parser inputs, including the default DROP also used in playgrounds-policy.
     "moon-netpol": {
@@ -51,9 +64,9 @@ HISTORY: dict[str, set[str]] = {
         "ab3cdcc2b887577b897ac6f2b76618f14e6747d85c3ca703ef3b6fe722564e32",
     },
 }
-FILES_SHA256 = "9950c91979fc9ea4b04062aa9c8846a45d6711502058d36646b97dda48ff3a83"
+FILES_SHA256 = "8f78ab57217ca134e3e068bde4429a704de7a592650f3c9dfcd0440fee7e3b7e"
 IPSET_SOURCES_SHA256 = "4cfae05488dfc365c6462af80a95813cec4576da3a497cd37e64d71943fa4e25"
-INVENTORY_SHA256 = "782d6d002d44b04ce97352dcbb12c6e1c29310bb5460d9130f9d99f12c9c1a99"
+INVENTORY_SHA256 = "c0052fd85639da5bad1c29424fb091891a0fa48329654d1b065b648d7c2f1b13"
 
 
 class ScreenError(Exception):
@@ -84,7 +97,7 @@ def public_files(bridges):
                 raise ScreenError("Unexpected link in bridge sources.")
             if path.is_dir():
                 pending.append(path)
-            elif path.suffix in {".v4", ".v6"}:
+            elif path.suffix in {".v4", ".v6", ".nft"}:
                 files[path.relative_to(bridges).as_posix()] = sha256(normalized(path))
     return files
 

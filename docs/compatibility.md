@@ -2,6 +2,12 @@
 
 2026-12-26 · 基线为 [`Dieci-Faust/moon_fwcheck@0.3.0`](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0)。P1 的[模块清单](../bridges/minimal-consumer/moon.mod)只有这一项依赖。下面列出的其他包用于独立试验。
 
+## Moon-Nftcheck 联合回放
+
+2026-12-27 · Windows，MoonBit 0.1.20261126，Node.js 26.13.0。[下游模块](../bridges/nftcheck/moon.mod)直接导入 Moon-Nftcheck 0.1.0 和 Moon-Fwcheck 0.3.0 的注册表根包。Wasm 与 JS 各通过 9 项，三份规则的 12 条结果逐字节符合[手写预期](../bridges/nftcheck/fixtures/expected.txt)。另用 Wasm 命令核对文件、MoonCap 标准输入、BOM 和 CRLF。最后一条报文缺少接口或地址不合法时退出 2，标准输出为空。
+
+[共享验收脚本](../scripts/check_consumer.py)参与 P10 的检查程序摘要。用新目录重建和离线复验均通过。旧记录仍应使用原提交复验。此模块在本仓源码中嵌入相邻目录的共享样例，未作为 Mooncakes 库发布。
+
 ## Moon-Netpol 联合示例初筛
 
 2026-12-27 · 在 Windows 用固定的 M10 脚本运行 `python scripts/test_screen_holdout.py --fwcheck ../Moon-Fwcheck`，18 项通过。另从 [Moon-Netpol `5c3ea66`](https://github.com/Dieci-Faust/Moon-Netpol/tree/5c3ea66a9b2b76036e780f4f5cb64b3497c07e6d/examples/playgrounds) 复核 6 份实际输入，分别改名后均按 `seenContent` 排除。已见记录仅用于[避免评测样本重复](holdout.md)，未测量集群可达性。

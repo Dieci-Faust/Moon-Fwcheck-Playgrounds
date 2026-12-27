@@ -13,6 +13,7 @@ LIBRARY = "Dieci-Faust/moon_fwcheck"
 VERSION = "0.3.0"
 IPSET = "tc-adventureking/ipset"
 MOONCAP = "usagi-star/mooncap"
+NFTCHECK = "Dieci-Faust/moon_nftcheck"
 EXPERIMENTS = {
     "minimal-consumer": {LIBRARY: VERSION},
     "ipset": {LIBRARY: VERSION, IPSET: "0.3.4"},
@@ -20,6 +21,7 @@ EXPERIMENTS = {
     "sarif": {LIBRARY: VERSION, "bobzhang/jsonschema": "0.1.7"},
     "vscode": {LIBRARY: VERSION},
     "policy": {LIBRARY: VERSION, IPSET: "0.3.4"},
+    "nftcheck": {LIBRARY: VERSION, NFTCHECK: "0.1.0"},
 }
 
 
@@ -60,6 +62,8 @@ def check_backend(module, target, expected):
             continue
         if node["module"] == LIBRARY and node["rel"] not in public:
             raise SystemExit(f"Unexpected Moon-Fwcheck package: {node['rel']}")
+        if node["module"] == NFTCHECK and node["rel"]:
+            raise SystemExit(f"Unexpected Moon-Nftcheck package: {node['rel']}")
         if "source" in edge["kinds"]:
             imports.add(node["module"])
             if node["module"] == LIBRARY:
@@ -172,6 +176,17 @@ def main():
 
         check_filter(module, "queries", stdin_cases())
         check_replay(module, reports["wasm"], args.cli)
+    elif args.experiment == "nftcheck":
+        from check_nftcheck import check_replay
+
+        capture = BRIDGES / "mooncap"
+        check_dependencies(capture, EXPERIMENTS["mooncap"])
+        run("moon", "tree", "--package", "--target", "wasm", "--json", cwd=capture)
+        queries = run("moon", "run", ".", "--target", "wasm", "--release",
+                      "--frozen", "--deny-warn", cwd=capture)
+        run("moon", "build", "cmd/compare", "--target", "wasm", "--release",
+            "--frozen", "--deny-warn", cwd=module)
+        check_replay(module, reports["wasm"], queries)
     elif args.experiment == "sarif":
         from check_sarif import check_merge
 

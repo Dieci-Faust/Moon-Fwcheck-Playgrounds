@@ -18,6 +18,10 @@ else:
 FWCHECK = None
 BRIDGES = holdout.ROOT / "bridges"
 PUBLIC = {"openstack-neutron", "flannel", "moby", "kubernetes", "go-iptables"}
+NFTCHECK_SHARED = ("nftcheck/fixtures/multichain.nft", "nftcheck/fixtures/tied.nft",
+                   "mooncap/fixtures/after.v4")
+# Moon-Nftcheck 93f2d96, fixtures/input.nft. The bridge has its own version.
+UPSTREAM_INPUT = "5ad40dccb0cfe6549cfe125948362ec5262f9470d76067c9cec59c018f96ca8c"
 
 
 def candidate(label, family, digest):
@@ -52,6 +56,12 @@ def ipset_policies():
     yield policy("-A INPUT -j DROP")
 
 
+def nftcheck_narrowed():
+    """Match the bridge's replace_all on the embedded text, including its final LF."""
+    data = holdout.normalized(BRIDGES / "nftcheck/fixtures/input.nft")
+    return data.replace(b"192.0.2.0/24", b"192.0.2.0/30")
+
+
 def netpol_policies():
     """Moon-Netpol 5c3ea66, examples/playgrounds. The main literal has no final LF."""
     yield (b"*filter\n:INPUT DROP [0:0]\n"
@@ -69,8 +79,8 @@ class InventoryTests(unittest.TestCase):
     def test_public_inventory_and_catalog(self):
         families, digests = holdout.inventory(BRIDGES)
         files = holdout.public_files(BRIDGES)
-        self.assertEqual((len(files), len(set(files.values()))), (26, 22))
-        self.assertEqual((len(families), len(digests)), (12, 35))
+        self.assertEqual((len(files), len(set(files.values()))), (29, 25))
+        self.assertEqual((len(families), len(digests)), (14, 40))
         self.assertTrue(PUBLIC <= families)
         catalog = json.loads((BRIDGES / holdout.CASES.parent / "catalog.json").read_bytes())
         self.assertEqual(set(catalog), PUBLIC)
@@ -88,6 +98,18 @@ class InventoryTests(unittest.TestCase):
         self.assertIn("moon-netpol", families)
         self.assertTrue(expected <= holdout.HISTORY["moon-netpol"])
         self.assertTrue(expected <= digests)
+
+    def test_nftcheck_preserves_shared_and_distinct_rules(self):
+        families, digests = holdout.inventory(BRIDGES)
+        files = holdout.public_files(BRIDGES)
+        upstream = {files[path] for path in NFTCHECK_SHARED} | {UPSTREAM_INPUT}
+        self.assertTrue({"playgrounds-nftcheck", "moon-nftcheck"} <= families)
+        self.assertTrue(upstream <= holdout.HISTORY["moon-nftcheck"])
+        bridge = files["nftcheck/fixtures/input.nft"]
+        narrowed = holdout.sha256(nftcheck_narrowed())
+        self.assertIn(narrowed, holdout.HISTORY["playgrounds-nftcheck"])
+        self.assertEqual(len(upstream | {bridge, narrowed}), 6)
+        self.assertTrue(upstream | {bridge, narrowed} <= digests)
 
     def test_generated_policies_and_source_drift(self):
         families, digests = holdout.inventory(BRIDGES)
@@ -127,6 +149,8 @@ class InventoryTests(unittest.TestCase):
             sources = {
                 "policy/fixtures/four/before.v4": b"first\r\n",
                 "vscode/fixtures/second.v6": b"first\n",
+                "nftcheck/fixtures/input.nft": b"third\r\n",
+                "nftcheck/.mooncakes/other/ignored.nft": b"ignored",
                 "minimal-consumer/cases/fixtures/moby/first.v4": b"first\n",
                 "minimal-consumer/cases/fixtures/flannel/second.v6": b"second\r",
                 "policy/.mooncakes/other/ignored.v4": b"ignored",
@@ -137,8 +161,8 @@ class InventoryTests(unittest.TestCase):
                 (root / name).parent.mkdir(parents=True, exist_ok=True)
                 (root / name).write_bytes(data)
             self.assertEqual(holdout.exclusions(holdout.public_files(root), {}), (
-                {"playgrounds-policy", "playgrounds-vscode", "moby", "flannel"},
-                {holdout.sha256(b"first\n"), holdout.sha256(b"second\r")},
+                {"playgrounds-policy", "playgrounds-vscode", "playgrounds-nftcheck", "moby", "flannel"},
+                {holdout.sha256(b"first\n"), holdout.sha256(b"second\r"), holdout.sha256(b"third\n")},
             ))
 
     def test_late_overlap_keeps_order_and_m10_exclusions(self):
@@ -267,6 +291,25 @@ class IntegrationTests(unittest.TestCase):
         self.assertEqual([(g["ids"], g["reason"]) for g in report["groups"]], [
             (["edit"], "seenFamily"), (["related", "copy-0"], "seenContent"),
             (["other"], "needsReview"),
+            *[([f"copy-{i}"], "seenContent") for i in range(1, 6)],
+        ])
+
+    def test_nftcheck_families_aliases_and_unrelated_control(self):
+        rows = [candidate("bridge-edit", "playgrounds-nftcheck", "a" * 64),
+                candidate("upstream-edit", "moon-nftcheck", "b" * 64),
+                candidate("related", "alias-0", "c" * 64),
+                candidate("other", "independent-nftcheck", "d" * 64)]
+        paths = ("nftcheck/fixtures/input.nft", *NFTCHECK_SHARED)
+        copies = [holdout.sha256(holdout.normalized(BRIDGES / path)) for path in paths]
+        copies.extend([UPSTREAM_INPUT, holdout.sha256(nftcheck_narrowed())])
+        rows.extend(candidate(f"copy-{i}", f"alias-{i}", digest)
+                    for i, digest in enumerate(copies))
+        self.metadata.write_text(json.dumps(rows), encoding="utf-8")
+        report = holdout.screen(FWCHECK, self.metadata)
+        self.assertEqual((report["excluded"], report["pending"]), (9, 1))
+        self.assertEqual([(g["ids"], g["reason"]) for g in report["groups"]], [
+            (["bridge-edit"], "seenFamily"), (["upstream-edit"], "seenFamily"),
+            (["related", "copy-0"], "seenContent"), (["other"], "needsReview"),
             *[([f"copy-{i}"], "seenContent") for i in range(1, 6)],
         ])
 

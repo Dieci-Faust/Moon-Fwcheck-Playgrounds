@@ -1,0 +1,27 @@
+[input.nft]
+#1 tcp 203.0.113.9:42000 -> 198.51.100.20:6379 | INPUT DROP rule L7:1 | nft DROP (same)
+  0: inbound.gate DROP rule L5:9
+#2 tcp 203.0.113.9:42000 -> 198.51.100.20:443 | INPUT ACCEPT rule L6:1 | nft ACCEPT (same)
+  0: inbound.gate ACCEPT rule L4:9
+#3 tcp 203.0.113.9:42000 -> 198.51.100.20:22 | INPUT DROP policy L3:1 | nft DROP (same)
+  0: inbound.gate DROP policy L3:44
+#4 tcp 192.0.2.10:42000 -> 198.51.100.20:22 | INPUT ACCEPT rule L8:1 | nft ACCEPT (same)
+  0: inbound.gate ACCEPT rule L6:9
+[multichain.nft]
+#1 tcp 203.0.113.9:42000 -> 198.51.100.20:6379 | INPUT DROP rule L7:1 | nft DROP (same)
+  -10: entry.gate DROP rule L10:9
+#2 tcp 203.0.113.9:42000 -> 198.51.100.20:443 | INPUT ACCEPT rule L6:1 | nft DROP (different)
+  -10: entry.gate ACCEPT rule L11:9 -> 10: services.gate DROP policy L3:45
+#3 tcp 203.0.113.9:42000 -> 198.51.100.20:22 | INPUT DROP policy L3:1 | nft DROP (same)
+  -10: entry.gate ACCEPT policy L9:46 -> 10: services.gate DROP policy L3:45
+#4 tcp 192.0.2.10:42000 -> 198.51.100.20:22 | INPUT ACCEPT rule L8:1 | nft ACCEPT (same)
+  -10: entry.gate ACCEPT policy L9:46 -> 10: services.gate ACCEPT rule L4:9
+[tied.nft]
+#1 tcp 203.0.113.9:42000 -> 198.51.100.20:6379 | INPUT DROP rule L7:1 | nft DROP (same)
+  0 unordered: {possible edge.peers DROP rule L8:9, possible edge.web DROP rule L4:9}
+#2 tcp 203.0.113.9:42000 -> 198.51.100.20:443 | INPUT ACCEPT rule L6:1 | nft DROP (different)
+  0 unordered: {required edge.peers DROP rule L8:9, possible edge.web ACCEPT policy L3:44}
+#3 tcp 203.0.113.9:42000 -> 198.51.100.20:22 | INPUT DROP policy L3:1 | nft DROP (same)
+  0 unordered: {required edge.peers DROP rule L8:9, possible edge.web ACCEPT policy L3:44}
+#4 tcp 192.0.2.10:42000 -> 198.51.100.20:22 | INPUT ACCEPT rule L8:1 | nft ACCEPT (same)
+  0 unordered: {required edge.peers ACCEPT policy L7:49, required edge.web ACCEPT policy L3:44} -> 10: edge.audit ACCEPT policy L11:45

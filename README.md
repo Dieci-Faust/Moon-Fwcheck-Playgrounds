@@ -91,7 +91,7 @@ Windows、Linux 和 macOS 上使用同一套离线 iptables 规则模型。请�
 
 ## 项目与复验
 
-本仓是 [Moon-Fwcheck](https://github.com/Dieci-Faust/Moon-Fwcheck) 的下游实验仓。六个独立模块从 Mooncakes 引入已发布的包，主仓保持零第三方依赖。可以[自行构建 VSIX](bridges/vscode/README.md#在仓库根目录构建)，也可以用下面的命令复验报告。
+本仓是 [Moon-Fwcheck](https://github.com/Dieci-Faust/Moon-Fwcheck) 的下游实验仓。七个独立模块从 Mooncakes 引入已发布的包，主仓保持零第三方依赖。可以[自行构建 VSIX](bridges/vscode/README.md#在仓库根目录构建)，也可以用下面的命令复验报告。
 
 **P0–P10、P12、P12.1、P13、P14 已实现** · [跨机评审](docs/review.md) · [路线图与下一步](ROADMAP.md) · [开发交接](agent.md) · [兼容性实测](docs/compatibility.md) · [开发日志](docs/development-log.md)
 
@@ -181,7 +181,7 @@ python scripts/review.py --baseline bridges/policy/fixtures --candidate bridges/
 
 [![Mooncakes integrations](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/workflows/minimal-consumer.yml/badge.svg?branch=main)](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/workflows/minimal-consumer.yml)
 
-各模块使用 `Dieci-Faust/moon_fwcheck@0.3.0`。规则语义由主仓提供，批量比较和范围验证调用校验过摘要的 CLI。各模块通过文件和标准输入交换证据。
+各模块使用 `Dieci-Faust/moon_fwcheck@0.3.0`。iptables 规则语义由主仓提供，批量比较和范围验证调用校验过摘要的 CLI。各模块通过文件和标准输入交换证据。
 
 **在自己的 MoonBit 项目中使用**　以下三个模块已发布到 Mooncakes，均支持 Wasm 和 JS。模块版本与 VS Code 扩展版本分别维护。
 
@@ -202,14 +202,17 @@ python scripts/review.py --baseline bridges/policy/fixtures --candidate bridges/
 | [P4 SARIF 汇流](bridges/sarif/) | MoonBit 合并完整 run，`bobzhang/jsonschema@0.1.7` 校验结构，再与原件逐字段对照，检出丢失的路径 | `python scripts/check_consumer.py sarif` |
 | [P5/P12 VS Code](bridges/vscode/) | 双版预览对照 CLI，定位首次分歧、停止位置及解析错误，完整选中 `BAD🌙`。构建扩展需 npm | `python scripts/check_consumer.py vscode` |
 | [P7/P9/P10/P13/P14 策略验证](bridges/policy/) | 用 IPSet 计算回归并选包，按要求区分违反来源、放行和拒绝方式变化 | `python scripts/check_consumer.py policy` |
+| [Moon-Nftcheck 联合回放](bridges/nftcheck/) | 用 `Dieci-Faust/moon_nftcheck@0.1.0` 追踪 nftables 单链、多链和同优先级链，与 iptables INPUT 逐包对照 | `python scripts/check_consumer.py nftcheck` |
+
+**为什么 HTTPS 在入口链放行后仍被丢弃？** 运行 `moon -C bridges/nftcheck run . --target wasm`，查看 `multichain.nft` 的第 2 条查询。iptables 在第 6 行放行。nft 在第 11 行放行后继续到另一张表，被第 3 行的默认策略丢弃。[用自己的文件或 MoonCap 管道复现](bridges/nftcheck/README.md#用自己的文件)。这项离线实验随源码提供，v0.9.0 扩展仍只处理 iptables。
 
 只想运行 MoonBit 示例，可执行 `moon -C bridges/minimal-consumer run . --target wasm` 或替换为上表其他模块的目录。另有可读标准输入的 [地址归并](bridges/ipset/README.md#用自己的清单)、[查询转换](bridges/mooncap/README.md#复用离线转换器)和 [SARIF 合并与核对](bridges/sarif/README.md#合并与核对)命令。
 
-[三平台 CI](.github/workflows/minimal-consumer.yml) 检查六个模块的 Wasm 和 JS 输出，并运行 P6–P9 端到端验收。离线复核内核计数，并用打包后的 VSIX 打开 11 组策略与回归报告，核对违反来源与放行变化。每个平台都安装当前 VSIX，检查空窗口和已有工程里的实际选区、文件变化和刷新行为。主分支另用两台固定工具版本的 Ubuntu 机器重建 P10 评审，并实际下载四份产物，用下载的扩展复核演示。测试通过表示示例结果与预期一致，包含上面刻意保留的策略违反。完整命令见[接手说明](agent.md)。
+[三平台 CI](.github/workflows/minimal-consumer.yml) 检查七个模块的 Wasm 和 JS 输出，并运行 P6–P9 端到端验收。离线复核内核计数，并用打包后的 VSIX 打开 11 组策略与回归报告，核对违反来源与放行变化。每个平台都安装当前 VSIX，检查空窗口和已有工程里的实际选区、文件变化和刷新行为。主分支另用两台固定工具版本的 Ubuntu 机器重建 P10 评审，并实际下载四份产物，用下载的扩展复核演示。测试通过表示示例结果与预期一致，包含上面刻意保留的策略违反。完整命令见[接手说明](agent.md)。
 
 ## 后续工作与反馈
 
-- [独立评测初筛](docs/holdout.md)合并主仓 M10、本仓公开样例和 [Moon-Netpol 联合示例](https://github.com/Dieci-Faust/Moon-Netpol/tree/5c3ea66a9b2b76036e780f4f5cb64b3497c07e6d/examples/playgrounds)的已见规则。公开案例的查询和预期由本仓编写，只作回归测试。外部候选需另行复核与封存。
+- [独立评测初筛](docs/holdout.md)合并主仓 M10、本仓公开样例、[Moon-Nftcheck 回放](bridges/nftcheck/)和 [Moon-Netpol 联合示例](https://github.com/Dieci-Faust/Moon-Netpol/tree/5c3ea66a9b2b76036e780f4f5cb64b3497c07e6d/examples/playgrounds)的已见规则。公开案例的查询和预期由本仓编写，只作回归测试。外部候选需另行复核与封存。
 - [体验维护 #2](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/issues/2) 关注首次试用。欢迎记录安装、定位、[切换评审基线](#评审候选规则)和离线复验时第一次卡住的步骤、耗时和需要的提示。请只分享脱敏记录，勿上传真实规则、抓包、完整报告或本机路径。
 - [P11 公共拓展包 #1](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/issues/1) 等待第二个独立维护的调用方，届时再评估提取 MoonBit 公共包的收益。
 

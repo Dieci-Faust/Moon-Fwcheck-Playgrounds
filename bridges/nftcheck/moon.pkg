@@ -1,0 +1,77 @@
+import {
+  "Dieci-Faust/fwcheck_nftcheck/replay",
+  "Dieci-Faust/moon_nftcheck" @nft,
+  "moonbitlang/core/env",
+}
+
+import {
+  "moonbitlang/core/test",
+} for "wbtest"
+
+pkgtype(kind: "executable")
+
+rule(
+  name: "embed_single",
+  command: "moon tool embed --text -i $input -o $output --name single_text",
+)
+
+dev_build(
+  rule: "embed_single",
+  input: "fixtures/input.nft",
+  output: "single.generated.mbt",
+)
+
+rule(
+  name: "embed_multi",
+  command: "moon tool embed --text -i $input -o $output --name multi_text",
+)
+
+dev_build(
+  rule: "embed_multi",
+  input: "fixtures/multichain.nft",
+  output: "multi.generated.mbt",
+)
+
+rule(
+  name: "embed_tied",
+  command: "moon tool embed --text -i $input -o $output --name tied_text",
+)
+
+dev_build(
+  rule: "embed_tied",
+  input: "fixtures/tied.nft",
+  output: "tied.generated.mbt",
+)
+
+rule(
+  name: "embed_packets",
+  command: "moon tool embed --text -i $input -o $output --name packets_text",
+)
+
+dev_build(
+  rule: "embed_packets",
+  input: "../mooncap/fixtures/packets.json",
+  output: "packets.generated.mbt",
+)
+
+rule(
+  name: "embed_reference",
+  command: "moon tool embed --text -i $input -o $output --name reference_text",
+)
+
+dev_build(
+  rule: "embed_reference",
+  input: "../mooncap/fixtures/after.v4",
+  output: "reference.generated.mbt",
+)
+
+rule(
+  name: "embed_unknown",
+  command: "moon tool embed --text -i $input -o $output --name unknown_text",
+)
+
+dev_build(
+  rule: "embed_unknown",
+  input: "../policy/fixtures/four/before-unknown.v4",
+  output: "unknown_wbtest.mbt",
+)

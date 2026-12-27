@@ -18,7 +18,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-        experiment: [minimal-consumer, ipset, mooncap, sarif, vscode, policy]
+        experiment: [minimal-consumer, ipset, mooncap, sarif, vscode, policy, nftcheck]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     steps:

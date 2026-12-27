@@ -1,0 +1,13 @@
+table ip services {
+    chain gate {
+        type filter hook input priority 10; policy drop;
+        ip saddr 192.0.2.0/24 tcp dport 22 accept
+    }
+}
+table ip entry {
+    chain gate {
+        type filter hook input priority -10; policy accept;
+        tcp dport 6379 drop
+        tcp dport 443 accept
+    }
+}

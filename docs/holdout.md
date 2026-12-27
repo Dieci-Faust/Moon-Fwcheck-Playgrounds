@@ -42,9 +42,11 @@ python scripts/screen_holdout.py --fwcheck ../Moon-Fwcheck ../candidates.json
 
 ## 维护排除记录
 
-本仓共排除 **12 个家族、35 个不同的 LF 摘要**。五个公开项目按 [catalog.json](../bridges/minimal-consumer/cases/catalog.json) 的顶层名称归组，六个模块各用 `playgrounds-模块名` 归组。另用 `moon-netpol` 登记联合示例。
+本仓共排除 **14 个家族、40 个不同的 LF 摘要**。五个公开项目按 [catalog.json](../bridges/minimal-consumer/cases/catalog.json) 的顶层名称归组，七个模块各用 `playgrounds-模块名` 归组。另用 `moon-netpol` 和 `moon-nftcheck` 登记上游示例。
 
-- `bridges/` 下 26 条公开规则路径对应 22 个不同的摘要，含[放行变化的两版规则](../bridges/policy/fixtures/access/)。
+- `bridges/` 下 29 条公开规则路径对应 25 个不同的摘要，涵盖 `.v4`、`.v6` 和 `.nft`，含[放行变化的两版规则](../bridges/policy/fixtures/access/)。
+- 本仓测试在内存中把 [`input.nft`](../bridges/nftcheck/fixtures/input.nft) 的 SSH 来源从 `192.0.2.0/24` 缩至 `192.0.2.0/30`，保留末尾换行。该变体另计 1 个摘要，登记在 `HISTORY["playgrounds-nftcheck"]` 中。修改生成方式时，同步更新 `nftcheck_narrowed()` 并追加新摘要。
+- [本仓 nftables 示例](../bridges/nftcheck/fixtures/)与 [Moon-Nftcheck `93f2d96`](https://github.com/Dieci-Faust/Moon-Nftcheck/tree/93f2d96a88e1390951c3a6df82bae71cd0a964b3/fixtures)共用 `multichain.nft`、`tied.nft` 和 [`after.v4`](../bridges/mooncap/fixtures/after.v4)。两边的 `input.nft` 内容不同，除本仓文件外，另在 `HISTORY["moon-nftcheck"]` 保留上游四份摘要，净增 1 个不同摘要。变体按 `playgrounds-nftcheck` 或 `moon-nftcheck` 排除。初筛只核对家族和摘要，无需检出上游，也不解析 nftables 规则或评判裁决。共享的 `packets.json` 是查询输入，不计入规则摘要。
 - [IPSet 示例](../bridges/ipset/example/report.mbt)和[接口条件测试](../bridges/ipset/example/report_wbtest.mbt)在内存生成规则，没有独立的规则文件。另登记双栈归并前后 4 份、跨过丢弃规则的反例 2 份和接口条件测试 2 份。申报为 `playgrounds-ipset` 的变体和这些规则的改名副本都排除。其他内联和生成样例仍需人工复核。
 - [Moon-Netpol 联合示例 `5c3ea66`](https://github.com/Dieci-Faust/Moon-Netpol/tree/5c3ea66a9b2b76036e780f4f5cb64b3497c07e6d/examples/playgrounds)使用了 6 份内联 iptables 输入。主示例的多行字符串末尾没有换行，测试中的 5 份均保留末尾换行，包括规则片段和缺少 COMMIT 的反例。默认 DROP 与[已有规则](../bridges/policy/fixtures/access/before.v4)相同，因此新增 5 个不同摘要。后续增加或更改规则时，将实际输入的 LF 摘要追加到 `HISTORY["moon-netpol"]`，同步更新测试中的 `netpol_policies()`，保留原记录。初筛无需检出 Moon-Netpol。
 

@@ -2,7 +2,7 @@
 
 ## 从哪里开始
 
-当前已实现 **P0–P10、P12、P12.1、P13、P14**，[扩展源码](vscode-extension/package.json)为 0.9.0，[公开试用包为 v0.9.0](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.9.0)。维护目标是用已发布的 MoonBit 社区包组成可复现的应用。优先保证裁决、未裁决原因、报告和源码坐标准确，再评估精简主仓的可能性。开发在本仓完成，主仓独立、零第三方依赖。
+当前已实现 **P0–P10、P12、P12.1、P13、P14**，[扩展源码](vscode-extension/package.json)为 0.9.0，[公开试用包为 v0.9.0](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.9.0)。源码另含 [Moon-Nftcheck 联合回放](bridges/nftcheck/)，不随 v0.9.0 扩展分发。维护目标是用已发布的 MoonBit 社区包组成可复现的应用。优先保证裁决、未裁决原因、报告和源码坐标准确，再评估精简主仓的可能性。开发在本仓完成，主仓独立、零第三方依赖。
 
 | 想了解什么 | 从这里看 |
 | --- | --- |
@@ -50,11 +50,11 @@ npm --version
 python --version
 ```
 
-首次准备需要 Mooncakes 索引，可运行 `moon -C bridges/mooncap update`。每个实验有独立的 `moon.mod`，从注册表解析固定版本。若检查失败，核对是否存在上层 `moon.work`、本地路径替换或过期索引。CI 的六模块矩阵使用最新版 MoonBit，P10 使用[固定版本](.github/actions/review-tools/action.yml)。
+首次准备需要 Mooncakes 索引，可运行 `moon -C bridges/mooncap update`。每个实验有独立的 `moon.mod`，从注册表解析固定版本。若检查失败，核对是否存在上层 `moon.work`、本地路径替换或过期索引。CI 的七模块矩阵使用最新版 MoonBit，P10 使用[固定版本](.github/actions/review-tools/action.yml)。
 
 ### 1. 按模块验收
 
-改动时先选相关模块。完整验收使用以下六条命令。无参数只运行最小调用方。
+改动时先选相关模块。完整验收使用以下七条命令。无参数只运行最小调用方。
 
 ```sh
 python scripts/check_consumer.py
@@ -63,6 +63,7 @@ python scripts/check_consumer.py mooncap
 python scripts/check_consumer.py sarif
 python scripts/check_consumer.py vscode
 python scripts/check_consumer.py policy
+python scripts/check_consumer.py nftcheck
 ```
 
 公开案例和初筛另跑以下命令。最后两条分别需要主仓固定版本的 M10 文件和上一步生成的编辑器引擎。
@@ -75,7 +76,7 @@ python scripts/test_screen_holdout.py --fwcheck ../Moon-Fwcheck
 node scripts/check_case_editor.mjs
 ```
 
-模块验收检查包来源、导入边界、格式、Wasm 和 JS 测试，逐字节比较两个后端的发布构建输出。三个标准输入命令单独用 Wasm 验收。下表为当前测试基线。
+模块验收检查包来源、导入边界、格式、Wasm 和 JS 测试，逐字节比较两个后端的发布构建输出。四个标准输入命令单独用 Wasm 验收。下表为当前测试基线。
 
 | 模块 | 每后端测试数 | 重点复核 |
 | --- | ---: | --- |
@@ -85,6 +86,9 @@ node scripts/check_case_editor.mjs
 | [P4 SARIF](bridges/sarif/) | 11 | 3 个 run 各含 7、4、3 条结果，保留 8 条追踪和 4 处关联位置。删掉 `codeFlows` 仍符合 Schema，但合并工具 `--verify` 必须退出 1 |
 | [P5/P12 编辑器](bridges/vscode/) | 45 | `unicode.v6` 选中 `BAD🌙`，1800 行样例命中第 137、1671 行。另有 47 项 Node 测试、12 组双版 CLI 对照及跨平台结果摘要和 VSIX 打包检查 |
 | [P7/P9/P10/P13/P14 策略集合](bridges/policy/) | 32 | 确认回归为 `192.0.2.2/31`。核对最小地址、区域索引和追踪坐标。分开统计旧版已违反、符合或未知的部分 |
+| [Moon-Nftcheck](bridges/nftcheck/) | 9 | 复核 3 份 nft 规则 × 4 条查询的最终动作、路径和行列。第 2 条在多链中先放行再丢弃，同级链按必经和可能分别显示 |
+
+维护 [nft 对照](bridges/nftcheck/replay/replay.mbt)时先核对[手写预期](bridges/nftcheck/fixtures/expected.txt)。原始 JSON 先交给 Moon-Nftcheck 验证，禁止先解码再序列化。复测 `/30` 边界、重复报文、末条缺接口和端口被舍入的反例。`cmd/compare` 出错应退出 2 且标准输出为空。更新 `.nft` 或内存缩网变体时，按[排除记录](docs/holdout.md#维护排除记录)维护 `playgrounds-nftcheck` 和 `moon-nftcheck`。保留共享的 MoonCap 与策略输入路径，构建无需检出其他仓库。
 
 P3–P5 和端到端检查需要[固定 SHA-256 的主仓 CLI](scripts/fwcheck_cli.py)。首次会下载 v0.3.0 的 `main.wasm`，也可用 `--cli PATH` 指定本地附件。P4 的报告和规则位于 `bridges/sarif/_build/reports/`。P5 以 `npm ci --ignore-scripts` 重建锁定依赖，输出 `vscode-extension/_build/moon-fwcheck.vsix`。
 
@@ -180,7 +184,7 @@ SARIF 合并保留完整 run，外部对照不能覆盖原件。固定样例有�
 
 1. 功能或命令变化更新 README 和对应专题。规划与验收条件集中维护在 [ROADMAP.md](ROADMAP.md)，交接流程变化更新本文件。把已实测的差异写入兼容性记录，阶段交付记入开发日志。
 2. 检查 `git status --short --branch`、`git diff --check` 和暂存区差异。文档变更检查相对链接、锚点、命令与预期退出码。按既有约定，本地验收后推送本仓 `main`。
-3. 以 `git rev-parse HEAD` 的完整 SHA 核对 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/workflows/minimal-consumer.yml) 的 push 运行。主分支共 20 个作业，含六个模块 × Ubuntu、Windows、macOS 和两个 Ubuntu 评审作业。三个 `minimal-consumer` 作业均用合成元数据实跑 M10 初筛，并离线复核内核证据及其反例。三个 `vscode` 作业均执行公开案例坐标核对、P6–P9、P13/P14 共 11 组报告对照、12 组预览对照和 VSIX 真实宿主测试。Ubuntu 的 `sarif` 另跑 Microsoft `sarif-tools==3.0.5`，`vscode` 另跑 `dpkt==1.9.8` 对照。
+3. 以 `git rev-parse HEAD` 的完整 SHA 核对 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/workflows/minimal-consumer.yml) 的 push 运行。主分支共 23 个作业，含七个模块 × Ubuntu、Windows、macOS 和两个 Ubuntu 评审作业。三个 `nftcheck` 作业均核对 MoonCap 管道与文件入口。三个 `minimal-consumer` 作业均用合成元数据实跑 M10 初筛，并离线复核内核证据及其反例。三个 `vscode` 作业均执行公开案例坐标核对、P6–P9、P13/P14 共 11 组报告对照、12 组预览对照和 VSIX 真实宿主测试。Ubuntu 的 `sarif` 另跑 Microsoft `sarif-tools==3.0.5`，`vscode` 另跑 `dpkt==1.9.8` 对照。
 4. 核对 `review` 和 `reproduce` 在两台机器上生成相同记录，接收端成功离线复验。确认同次运行的 `moon-fwcheck-vsix`、`moon-fwcheck-replay`、`moon-fwcheck-policy`、`moon-fwcheck-capture` 均非空、未过期且有 SHA-256。检查接收作业成功下载四份产物并用其中的扩展[重新打开报告](scripts/check_artifacts.py)。
 
 ### Mooncakes 发布验收

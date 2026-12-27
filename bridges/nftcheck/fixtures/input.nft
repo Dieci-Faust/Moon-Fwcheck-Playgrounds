@@ -1,0 +1,8 @@
+table ip inbound {
+    chain gate {
+        type filter hook input priority 0; policy drop;
+        tcp dport 443 accept
+        tcp dport 6379 drop
+        ip saddr 192.0.2.0/24 tcp dport 22 accept
+    }
+}

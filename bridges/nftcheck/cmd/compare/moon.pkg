@@ -1,0 +1,12 @@
+import {
+  "Dieci-Faust/fwcheck_nftcheck/replay",
+  "Dieci-Faust/moon_nftcheck" @nft,
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/buffer",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+}
+
+supported_targets = "wasm"
+
+pkgtype(kind: "executable")
