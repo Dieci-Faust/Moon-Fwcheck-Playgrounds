@@ -162,7 +162,7 @@ fn checked_replay(
     )
   }
   let comparison = compare_report(before, after, packets, "json", family)
-  annotate_comparison(before, after, comparison)
+  annotate_comparison(before, after, comparison, family)
 }
 
 ///|
@@ -172,11 +172,14 @@ fn annotate_comparison(
   before : String,
   after : String,
   comparison : Json,
+  family : String,
   preview~ : Bool = false,
 ) -> Json raise ReviewError {
   guard comparison is { "summary": summary, "packets": Array(items), .. } else {
     raise InvalidLocation
   }
+  mark_assumptions(items, "left", before, family)
+  mark_assumptions(items, "right", after, family)
   let left : Document = {
     lines: @coordinates.index(before),
     bom: before.has_prefix("\u{feff}"),

@@ -1,0 +1,5 @@
+*filter
+:INPUT DROP [0:0]
+-A INPUT -s 192.0.2.1 -i lan0 -p tcp --dport 22 -j ACCEPT
+-A INPUT -s 192.0.2.2/31 -p tcp --dport 22 -j ACCEPT
+COMMIT

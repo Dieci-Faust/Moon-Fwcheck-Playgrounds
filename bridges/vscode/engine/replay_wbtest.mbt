@@ -290,6 +290,44 @@ test "v2 uses IPv6 parsing and source URIs on all three runs and maps the UDP ve
 }
 
 ///|
+test "a replay marks only packets that fall through to a synthesized ACCEPT" {
+  let before = "-A INPUT -p tcp --dport 22 -j ACCEPT"
+  let after = "*filter\n:INPUT ACCEPT\n" + before + "\nCOMMIT"
+  let ssh = https.replace_all(old="443", new="22")
+  let packets = "[\{ssh},\{https}]"
+  let log = expected_sarif(before, after, packets)
+  assert_true(
+    @json.parse(replay(before, after, packets, log))
+    is {
+      "packets": [
+        {
+          "left": {
+            "implicitDefaultAccept"? : None,
+            "outcome": { "kind": "ruleVerdict", "verdict": "ACCEPT", .. },
+            ..
+          },
+          ..
+        },
+        {
+          "left": {
+            "implicitDefaultAccept": True,
+            "stopRange": { "line": 0, .. },
+            ..
+          },
+          "right": {
+            "implicitDefaultAccept"? : None,
+            "outcome": { "kind": "defaultPolicy", "verdict": "ACCEPT", .. },
+            ..
+          },
+          ..
+        },
+      ],
+      ..
+    },
+  )
+}
+
+///|
 test "v2 admits mixed transports but keeps the 64 packet and five field limits" {
   let rules = "*filter\n:INPUT DROP [0:0]\n-A INPUT -p udp -j ACCEPT\nCOMMIT"
   let udp = https.replace_all(old="tcp", new="udp")

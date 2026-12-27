@@ -18,13 +18,19 @@ fn review_counts(
   for i, req in requests {
     let a = old[i]
     let b = current[i]
-    if !regressions(req.network, a.violated, a.undecided, b.violated).is_empty() {
+    let parts = violation_origins(
+      req.network,
+      a.violated,
+      a.undecided,
+      b.violated,
+    )
+    if !parts.regressed.is_empty() {
       regressed += 1
     }
-    if a.violated.overlaps(b.violated) {
+    if !parts.existing.is_empty() {
       existing += 1
     }
-    if a.undecided.overlaps(b.violated) {
+    if !parts.previously_unknown.is_empty() {
       previously_unknown += 1
     }
     if !b.undecided.is_empty() {

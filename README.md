@@ -6,7 +6,7 @@
 
 **第一次试用选 ZIP**，内含安装包、[中文上手说明](docs/quickstart.txt)和[三套演示](#选一个演示)，无需登录 GitHub。只想升级扩展时，选单独的 VSIX 即可。
 
-**想直接比较自己的两份规则？** [开发版 0.7.2](bridges/vscode/README.md#在仓库根目录构建)已支持[双版预览](#直接比较两版规则)。上方发布版 v0.6.1 可打开已有回放报告，其演示文件也可在开发版复用。
+**想直接比较自己的两份规则？** [开发版 0.8.0](bridges/vscode/README.md#在仓库根目录构建)已支持[双版预览](#直接比较两版规则)和[按要求查看违反来源](bridges/policy/README.md#同一项要求的三类来源)。上方发布版 v0.6.1 可打开已有回放报告，其演示文件也可在开发版复用。
 
 ## 第一次用，先装 VS Code 扩展
 
@@ -21,7 +21,7 @@
 
 ## 直接比较两版规则
 
-安装 [0.7.2 开发版 VSIX](bridges/vscode/README.md#在仓库根目录构建)，点盾牌 →「比较两版」。依次选择旧版、新版和查询 JSON。可以用 `moon-fwcheck-replay` 里的 `before.v4`、`after.v4`、`packets.json`。筛选「仅路径变化」，展开 #4，点「首次分歧」和「停止位置」。两侧都在第 6 行出现分歧，分别在第 6、8 行放行。
+安装 [0.8.0 开发版 VSIX](bridges/vscode/README.md#在仓库根目录构建)，点盾牌 →「比较两版」。依次选择旧版、新版和查询 JSON。可以用 `moon-fwcheck-replay` 里的 `before.v4`、`after.v4`、`packets.json`。筛选「仅路径变化」，展开 #4，点「首次分歧」和「停止位置」。两侧都在第 6 行出现分歧，分别在第 6、8 行放行。
 
 每批可比较 1–64 条同一地址族的 TCP 或 UDP 五元组，固定从 `filter/INPUT` 开始。预览会标明未保存的文件，编辑后点刷新重算。缺少链声明而推定的默认放行会单独标出，不计入新增或收回放行。[如何筛选和交换两版](vscode-extension/README.md#直接比较两版规则)。
 
@@ -44,11 +44,17 @@ Windows、Linux 和 macOS 上使用同一套离线 iptables 规则模型。请�
 
 换一套演示时，再点「打开回放报告」，选择对应文件夹**顶层**的清单。展开记录，点「首次分歧」和「停止位置」对照两侧源码。
 
+## 区分既有违反和新增回归
+
+用 [0.8.0 开发版](bridges/vscode/README.md#在仓库根目录构建)打开 `policy.json` 或 `regressions.json`，展开一项要求。**新增回归**表示旧版符合、新版违反。**既有违反**表示两版都违反。**无法归因**表示新版确认违反，旧版缺少判断依据。新版未裁决的范围另列。
+
+[三类来源演示](bridges/policy/README.md#同一项要求的三类来源)中，四个地址现在都无法通过 SSH 要求。只有 `192.0.2.2/31` 能确认是本次改动收回了放行。点「回归代表包」对照两版规则。这三类地址合计仍是 **1 项要求违反**。
+
 ## 项目与复验
 
 本仓是 [Moon-Fwcheck](https://github.com/Dieci-Faust/Moon-Fwcheck) 的下游实验仓。六个独立模块从 Mooncakes 引入已发布的包，主仓保持零第三方依赖。可以[自行构建 VSIX](bridges/vscode/README.md#在仓库根目录构建)，也可以用下面的命令复验报告。
 
-**P0–P10、P12 已实现** · [跨机评审](docs/review.md) · [路线图与下一步](ROADMAP.md) · [开发交接](agent.md) · [兼容性实测](docs/compatibility.md) · [开发日志](docs/development-log.md)
+**P0–P10、P12、P12.1、P13 已实现** · [跨机评审](docs/review.md) · [路线图与下一步](ROADMAP.md) · [开发交接](agent.md) · [兼容性实测](docs/compatibility.md) · [开发日志](docs/development-log.md)
 
 ### 在本地生成和复验
 
@@ -61,7 +67,7 @@ python scripts/regressions.py
 python scripts/regressions.py --offline --verify _build/regressions
 ```
 
-两条命令都**预期退出 4**。点「新版首个反例」看 `192.0.2.0`，两版都在第 2 行丢弃。点「新增回归」看 `192.0.2.2`，旧版第 3 行放行，新版第 2 行丢弃。它是回归范围 `192.0.2.2/31` 中数值最小的源地址。这份演示在本地生成。
+两条命令都**预期退出 4**。点「新版首个反例」看 `192.0.2.0`，两版都在第 2 行丢弃。在 0.8.0 点「回归代表包」（v0.6.1 中为「新增回归」）看 `192.0.2.2`，旧版第 3 行放行，新版第 2 行丢弃。它是回归范围 `192.0.2.2/31` 中数值最小的源地址。这份演示在本地生成。
 
 **交给另一台机器复核**　[变更评审](docs/review.md)使用评审者提供的检查程序、旧规则和要求。以下命令运行内置四地址演示，均**预期退出 4**。若目录中已有旧版记录，请先看[如何复验旧记录](docs/review.md#复验旧记录)。
 
@@ -136,15 +142,14 @@ python scripts/review.py --baseline bridges/policy/fixtures --candidate bridges/
 | [P3 MoonCap](bridges/mooncap/) | `usagi-star/mooncap@0.1.0` 解码离线记录，保留方向、顺序和重复项 | `python scripts/check_consumer.py mooncap` |
 | [P4 SARIF 汇流](bridges/sarif/) | MoonBit 合并完整 run，`bobzhang/jsonschema@0.1.7` 校验结构，再与原件逐字段对照，检出丢失的路径 | `python scripts/check_consumer.py sarif` |
 | [P5/P12 VS Code](bridges/vscode/) | 双版预览对照 CLI，定位首次分歧、停止位置及解析错误，完整选中 `BAD🌙`。构建扩展需 npm | `python scripts/check_consumer.py vscode` |
-| [P7/P9/P10 策略验证](bridges/policy/) | 用 IPSet 计算回归并选包，按要求区分已有违反、新增回归和旧版未知 | `python scripts/check_consumer.py policy` |
+| [P7/P9/P10/P13 策略验证](bridges/policy/) | 用 IPSet 计算回归并选包，按要求区分已有违反、新增回归和旧版未知 | `python scripts/check_consumer.py policy` |
 
 只想运行 MoonBit 示例，可执行 `moon -C bridges/minimal-consumer run . --target wasm` 或替换为上表其他模块的目录。另有可读标准输入的 [地址归并](bridges/ipset/README.md#用自己的清单)、[查询转换](bridges/mooncap/README.md#复用离线转换器)和 [SARIF 合并与核对](bridges/sarif/README.md#合并与核对)命令。
 
-[三平台 CI](.github/workflows/minimal-consumer.yml) 检查六个模块的 Wasm 和 JS 输出，并运行 P6–P9 端到端验收。每个平台都安装当前 VSIX，检查空窗口和已有工程里的实际选区、文件变化和刷新行为。主分支另用两台固定工具版本的 Ubuntu 机器重建 P10 评审，并实际下载四份产物，用下载的扩展复核演示。测试通过表示示例结果与预期一致，包含上面刻意保留的策略违反。完整命令见[接手说明](agent.md)。
+[三平台 CI](.github/workflows/minimal-consumer.yml) 检查六个模块的 Wasm 和 JS 输出，并运行 P6–P9 端到端验收。另用打包后的 VSIX 打开九组策略与回归报告，核对 P13 的各类来源。每个平台都安装当前 VSIX，检查空窗口和已有工程里的实际选区、文件变化和刷新行为。主分支另用两台固定工具版本的 Ubuntu 机器重建 P10 评审，并实际下载四份产物，用下载的扩展复核演示。测试通过表示示例结果与预期一致，包含上面刻意保留的策略违反。完整命令见[接手说明](agent.md)。
 
 ## 后续工作与反馈
 
-- [P13 候选方向](ROADMAP.md#p13-按要求解释违反来源) 在策略视图中区分既有违反、新增回归和因旧版未知而无法归因的网段。
 - [体验维护 #2](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/issues/2) 收集安装扩展、选择基线和离线复验时遇到的问题。反馈请附脱敏步骤、工具版本和预期结果。
 - [P11 公共拓展包 #1](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/issues/1) 等待第二个独立维护的调用方，届时再评估提取 MoonBit 公共包的收益。
 

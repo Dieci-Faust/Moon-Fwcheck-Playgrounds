@@ -4,7 +4,7 @@
 
 ## 安装和试用
 
-1. [下载完整试用包 v0.6.1（ZIP）](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.6.1/Moon-Fwcheck-Playgrounds-0.6.1.zip)并全部解压。试用 **P12「比较两版」** 请按[构建步骤](#在仓库根目录构建)生成并安装开发版 0.7.2 的 VSIX，可复用 v0.6.1 的三套演示。
+1. [下载完整试用包 v0.6.1（ZIP）](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.6.1/Moon-Fwcheck-Playgrounds-0.6.1.zip)并全部解压。试用 **P12「比较两版」和 P13 违反来源** 请按[构建步骤](#在仓库根目录构建)生成并安装开发版 0.8.0 的 VSIX，可复用 v0.6.1 的三套演示。
 2. 在 VS Code 桌面版打开「扩展」视图，点右上角 `…`，选择「从 VSIX 安装」，选中 `moon-fwcheck.vsix`。
 3. 点左侧盾牌 →「打开示例」。悬停在第 4 或第 5 行对照两条规则，点击侧栏行号来回定位。搜 `192.0.2.10 443` 可找到两条关联规则，点「试用数据」可直接追踪。更多操作见[扩展使用说明](../../vscode-extension/README.md)。
 
@@ -18,7 +18,7 @@
 
 ## P12 直接比较两版规则
 
-扩展 0.7.2 在盾牌侧栏提供「比较两版」。在空窗口和已有工程里均可按[操作说明](../../vscode-extension/README.md#直接比较两版规则)依次选择旧版、新版、查询 JSON，也可复用当前已导入的查询。没有整包时，下面的样例可直接使用仓库中的文件。
+扩展 0.8.0 在盾牌侧栏提供「比较两版」。在空窗口和已有工程里均可按[操作说明](../../vscode-extension/README.md#直接比较两版规则)依次选择旧版、新版、查询 JSON，也可复用当前已导入的查询。没有整包时，下面的样例可直接使用仓库中的文件。
 
 | 两份规则（依次选 `before.v4`、`after.v4`） | 查询文件与操作 | 预期结果 |
 | --- | --- | --- |
@@ -28,10 +28,14 @@
 
 [MoonBit 预览入口](engine/preview.mbt)接收两份同族本地规则（均为 `.v4` 或均为 `.v6`），以及单个五元组对象或 1–64 项数组。仅支持同族 `tcp`、`udp`，固定 `filter/INPUT`。原始 JSON 在转为数组前检查重复键和端口数字。多传接口、链名等字段会按项号报错，不截取部分结果。规则需要接口而查询未提供时，保留未裁决原因。双侧合计最多 30,000 步。
 
-- **放行依据**　[批量追踪](engine/batch.mbt)和预览仅在查询实际用到裸片段的推定默认 `ACCEPT` 时标记 `implicitDefaultAccept`。片段中的参考行用于定位，不能据此认定该行放行了查询。预览保留 CLI 的四类统计，另可筛选「含推定放行」。这类查询不计入「新增放行」或「收回放行」。明确匹配的规则和显式链默认策略照常判断。
+- **放行依据**　[批量追踪](engine/batch.mbt)、预览和回放仅在查询实际用到裸片段的推定默认 `ACCEPT` 时标记 `implicitDefaultAccept`。片段中的参考行用于定位，不能据此认定该行放行了查询。预览保留 CLI 的四类统计，另可筛选「含推定放行」。这类查询不计入「新增放行」或「收回放行」。明确匹配的规则和显式链默认策略照常判断。
 - **文件诊断**　预览分别保留两侧的解析错误。即使 `filter/INPUT` 的查询结果全部相同，其他表的解析错误也会显示在列表上方，筛选后仍可点击定位。所选表本身不完整时，查询保留未裁决原因。
 
 预览和[报告回放](engine/replay.mbt)共用主仓 `cmd/web` 比较和 UTF-16 坐标换算。预览只在内存中计算，[扩展](../../vscode-extension/src/preview.ts)标记未保存的输入，按原序号筛选。编辑任一输入会使原结果和跳转失效，点「用当前内容重新比较」即可刷新。筛选和跳转前也会核对三份文件的磁盘摘要与编辑器内容。原有「打开回放报告」仍要求完整报告包并复算证据。
+
+## P13 逐项查看违反来源
+
+用「打开回放报告」选择 `policy.json` 或 `regressions.json`。在[三类来源演示](../policy/README.md#同一项要求的三类来源)里，点「新版首个反例」核对两版都违反的地址，再点「回归代表包」定位新受影响的地址。旧版因缺少接口信息而未裁决的部分单列为「无法归因」。单独打开 `policy.json` 只提供第一条代表包路径。两种入口都复算归因，完整范围复验仍需对应脚本的 `--verify`。
 
 ## 在仓库根目录构建
 
@@ -52,11 +56,13 @@ python scripts/check_consumer.py vscode
 python scripts/check_replay.py
 python scripts/check_policy.py
 python scripts/check_capture.py
-python scripts/check_regressions.py
+python scripts/check_regressions.py --vsix vscode-extension/_build/moon-fwcheck.vsix
 npm --prefix vscode-extension run test:host
 ```
 
-上述检查通过后，在仓库根目录运行 `python scripts/package_playgrounds.py`。生成的 `_build/Moon-Fwcheck-Playgrounds-0.7.2.zip` 内含安装包、[上手说明](../../docs/quickstart.txt)、许可证、三套合成演示及 `SHA256SUMS`。打包时只收录指定文件，保留已有同名 ZIP。新增回归和完整评审目录留在本地。
+`--vsix` 仅传入刚构建的可信安装包。脚本从包内加载引擎，分别用 `policy.json` 和 `regressions.json` 打开九组报告，验证归因和回放，拒绝改写归因后重算摘要的副本。接收网络产物时另用独立提供的 SHA-256 [验收](../../scripts/check_artifacts.py)。
+
+上述检查通过后，在仓库根目录运行 `python scripts/package_playgrounds.py`。生成的 `_build/Moon-Fwcheck-Playgrounds-0.8.0.zip` 内含安装包、[上手说明](../../docs/quickstart.txt)、许可证、三套合成演示及 `SHA256SUMS`。打包时只收录指定文件，保留已有同名 ZIP。新增回归和完整评审目录留在本地。
 
 Linux 无桌面环境时在 npm 命令前加 `xvfb-run -a`。默认下载固定版 VS Code 1.151.1，也可将 `VSCODE_EXECUTABLE_PATH` 设为已有的 VS Code 可执行文件（Windows 为 `Code.exe`）。[测试程序](../../vscode-extension/test/run.cjs)用临时配置和独立扩展目录安装 VSIX，在空窗口和已有工程里分别启动[真实宿主测试](../../vscode-extension/test/host.cjs)。预览测试只给两份规则和查询，核对筛选、原编号、双侧实际选区、交换方向、未保存修改和过期跳转。另测诊断、跨批第 2 与第 66 条、两类策略证据和过期报告拒绝行为。不会安装到个人配置。
 

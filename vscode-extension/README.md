@@ -40,7 +40,7 @@
 
 ## 直接比较两版规则
 
-使用 **0.7.2 开发版**扩展。在空窗口或已有工程里都能试，安装 VSIX 后无需预先生成报告。可以沿用 0.6.1 整包里的演示文件。
+使用 **0.8.0 开发版**扩展。在空窗口或已有工程里都能试，安装 VSIX 后无需预先生成报告。可以沿用 0.6.1 整包里的演示文件。
 
 1. 点盾牌 →「比较两版」。依次选择 `moon-fwcheck-replay` 里的 `before.v4`（旧版）、`after.v4`（新版）和 `packets.json`。如果已经成功导入查询，可点「复用已导入的查询」，也可另选 JSON。
 2. 「双版预览」会显示 2 条裁决变化、1 条仅路径变化、1 条相同、0 条未裁决。点标题栏「筛选预览结果」→「仅路径变化」，保留原编号 **#4**。重复的查询也各有编号。
@@ -80,16 +80,28 @@
 
 ## 核对网段策略
 
+### 看哪些地址刚开始违反要求
+
+在 **0.8.0 开发版**打开 `policy.json` 或 `regressions.json`，在「策略核对」展开要求。只有一项要求时会自动展开。每个地址按旧版结果归入一类。
+
+| 新版已确定违反 | 旧版结果 | 如何处理 |
+| --- | --- | --- |
+| 新增回归 | 符合 | 优先核对本次修改影响了谁 |
+| 既有违反 | 违反 | 检查原有配置和要求 |
+| 无法归因 | 未裁决 | 查看旧版未裁决原因，例如缺少入站接口 |
+
+同一项可能同时包含三类，汇总只计一次。空类别不占行。多个网段可点箭头展开，悬停也能查看完整列表。**新版未裁决**另列，不能计入违反。范围行只列地址，点代表包或执行步骤才会跳到规则。
+
 ### 区分新版首个反例和新增回归
 
-扩展 0.5.0 起支持 `regressions.json`。在 [Playgrounds 源码目录](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds) 运行 `python scripts/regressions.py` 生成[四地址演示](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/tree/main/bridges/policy#首个反例和新增回归)，预期退出 `4`。执行 `Moon-Fwcheck: Open Replay Report`，选择 `_build/regressions/regressions.json`，在「策略核对」展开第 1 项。
+扩展 0.5.0 起支持 `regressions.json`。在 [Playgrounds 源码目录](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds) 运行 `python scripts/regressions.py` 生成[四地址演示](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/tree/main/bridges/policy#首个反例和新增回归)，预期退出 `4`。执行 `Moon-Fwcheck: Open Replay Report`，选择 `_build/regressions/regressions.json`，在「策略核对」查看第 1 项。
 
 | 点击的证据 | 旧版选区 | 新版选区 |
 | --- | --- | --- |
 | 新版首个反例 · `192.0.2.0` | 第 2 行 `:INPUT`，默认丢弃 | 第 2 行 `:INPUT`，默认丢弃 |
-| 新增回归 · `192.0.2.2` | 第 3 行 `-A`，匹配并放行 | 第 2 行 `:INPUT`，默认丢弃 |
+| 回归代表包 · `192.0.2.2` | 第 3 行 `-A`，匹配并放行 | 第 2 行 `:INPUT`，默认丢弃 |
 
-展开证据可查看首次分歧、停止位置和两侧步骤。扩展从范围报告重新选包，检查两组回放是否使用同一对规则快照，再从快照复算路径。任一侧证据被编辑后，跳转都会被阻止。要从头复验整个范围，运行 `python scripts/regressions.py --offline --verify _build/regressions`。
+这项要求的 `192.0.2.0/31` 属于既有违反，`192.0.2.2/31` 属于新增回归。展开证据可查看首次分歧、停止位置和两侧步骤。扩展从范围报告重新选包，检查两组回放是否使用同一对规则快照，再从快照复算路径。任一侧证据被编辑后，跳转都会被阻止。要从头复验整个范围，运行 `python scripts/regressions.py --offline --verify _build/regressions`。
 
 ### 单独打开策略报告
 

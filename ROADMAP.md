@@ -2,16 +2,15 @@
 
 [运行演示](README.md) · [开发交接](agent.md) · [兼容性实测](docs/compatibility.md) · [开发日志](docs/development-log.md)
 
-**开发版已实现 P12 双版预览和 P12.1 跨平台验收。下一步关注首次使用者能否独立定位权限变化，并分清样本查询和网段验证的覆盖范围。**
+**开发版已实现 P12 双版预览、P12.1 跨平台验收和 P13 逐项解释违反来源。下一步关注首次使用者能否独立定位权限变化，并分清样本查询和网段验证的覆盖范围。**
 
-主仓负责规则语义，Playgrounds 用已发布的 MoonBit 社区包把规则检查、变更评审和证据复验串起来。P0–P10 已实现。发布版 0.6.1 将扩展和三套演示合为[首个试用包](README.md#第一次用先装-vs-code-扩展)。[开发版 0.7.2](bridges/vscode/README.md#在仓库根目录构建)可直接比较本地规则，沿用已有报告格式。
+主仓负责规则语义，Playgrounds 用已发布的 MoonBit 社区包把规则检查、变更评审和证据复验串起来。P0–P10 已实现。发布版 0.6.1 将扩展和三套演示合为[首个试用包](README.md#第一次用先装-vs-code-扩展)。[开发版 0.8.0](bridges/vscode/README.md#在仓库根目录构建)可直接比较本地规则，也可在已有策略报告中查看[每项要求的违反来源](#p13-按要求解释违反来源)。
 
 ## 接下来做什么
 
 | 优先级 | 要解决的问题 | 完成或启动条件 |
 | --- | --- | --- |
 | 跟进 · [体验维护 #2](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/issues/2) | 首次使用者能否独立安装、定位、选基线和复验 | 按原议题请两位未参与开发的使用者独立试用，记录首次卡住的步骤，脱敏后汇总复测。自动化验收和首轮反馈不能替代独立试用 |
-| 候选 · [P13](#p13-按要求解释违反来源) | 评审者能否分清哪些地址原来就违反要求、哪些因本次改动才违反 | 用四地址样例复测。若使用者仍需人工比对网段才能解释归因，优先补这一环 |
 | 条件触发 · [P11](#p11-是否提取公共包) | 哪段 MoonBit 逻辑值得单独维护 | [公共拓展包 #1](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/issues/1) 保留原编号，等第二个独立维护的调用方实际复用后再评估 |
 
 ## P12 在 VS Code 直接比较两版规则
@@ -46,15 +45,15 @@ Windows、Ubuntu 和 macOS 使用同一套离线规则模型。验收分三部�
 
 ## P13 按要求解释违反来源
 
-[当前策略视图](vscode-extension/src/replay.ts)已经显示两版的违反、未知网段和确认回归。拟补充的是按每条要求解释**新版违反的地址从哪里来**。沿用 P7 的 IPv4 TCP 和 `filter/INPUT` 入口，固定目的地址、源端口和目的端口，使用[已校验的范围报告](scripts/policy-review.mjs)和 [P10 归因规则](bridges/policy/engine/review.mbt)在本地计算。
+用扩展 0.8.0 打开 `policy.json` 或 `regressions.json`，[策略视图](vscode-extension/src/replay.ts)按每条要求解释**新版违反的地址从哪里来**。沿用 P7 的 IPv4 TCP 和 `filter/INPUT` 入口，固定目的地址、源端口和目的端口，使用[已校验的范围报告](scripts/policy-review.mjs)和 [与 P10 共用的集合运算](bridges/policy/engine/project.mbt)在本地计算。
 
 | 旧版状态 | 新版确定违反的地址如何归类 | 复测样例 |
 | --- | --- | --- |
 | 已违反 | 既有违反 | [四地址样例](bridges/policy/fixtures/four/)中的 `192.0.2.0/31` |
 | 符合 | 确认新增回归 | 同一项要求中的 `192.0.2.2/31`，代表包 `.2` 由第 3 行放行变为第 2 行默认丢弃 |
-| 未裁决 | 旧版未知，无法归因 | [缺接口样例](scripts/check_review.py)中旧版无法判断，新版确认违反。新增回归为空，策略仍返回 `4` |
+| 未裁决 | 旧版未知，无法归因 | [带接口条件的旧版](bridges/policy/fixtures/four/before-unknown.v4)中 `.1` 缺少入站接口信息，新版确认违反 |
 
-每项要求内三类网段互不重叠，合起来恰好等于新版违反范围。新版未裁决另列。四地址样例只有 **1 项**违反，不能把两个来源加成 2 项。保持旧报告格式、退出码和脱敏摘要不变。生成与完整复验仍按[评审指南](docs/review.md)执行。
+每项要求内三类网段互不重叠，合起来恰好等于新版违反范围。新版未裁决另列。四地址样例只有 **1 项**违反，在[三类来源演示](bridges/policy/README.md#同一项要求的三类来源)中也只计 1 项。范围行可查看地址列表。仅有对应回放证据时才提供代表包和规则跳转。保持旧报告格式、退出码和脱敏摘要不变。生成与完整复验仍按[评审指南](docs/review.md)执行。
 
 ## 暂缓的方向
 
@@ -75,6 +74,7 @@ Windows、Ubuntu 和 macOS 使用同一套离线规则模型。验收分三部�
 | P9 新增回归回放 | 保留新版首个反例，另选每项要求中原本符合、新版违反的最小源地址，复算两侧路径 | [四地址演示](bridges/policy/README.md#首个反例和新增回归) · [P9 验收](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/51963992917) |
 | P10 可复现的变更评审 | 从可信输入独立重建，核对程序、工具和证据摘要。接收端用同次下载的 VSIX 打开演示 | [跨机评审](docs/review.md) · [首版验收](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/51966609435) |
 | P12 双版预览 | 从三份本地文件比较查询、筛选变化、交换方向、定位两侧规则。编辑后旧结果失效 | [操作样例](bridges/vscode/README.md#p12-直接比较两版规则) · [兼容性实测](docs/compatibility.md#p12-双版预览和鼠标复测) |
+| P13 违反来源 | 同一要求下区分既有违反、新增回归、旧版未知，单列新版未裁决。沿用 P7 和 P9 入口 | [三类来源演示](bridges/policy/README.md#同一项要求的三类来源) · [复核记录](docs/compatibility.md#p13-按要求解释违反来源) |
 
 ## P9 回放新增回归
 

@@ -24,7 +24,7 @@ python scripts/review.py --offline --verify _build/review
 
 计数单位是**要求**。重复的要求各计一次，同一项可以同时属于多个类别，不能把三种违反来源相加当作新版违反总数。`summary` 中符合、违反、未知互斥。已有确定违反的要求仍可能包含未裁决地址，`undecidedChecks` 统计新版含任意未知的要求。任一侧缺少 filter 表或含推定默认放行时，分别计入 `missingTableChecks`、`implicitDefaultAcceptChecks`。
 
-要定位规则，用 VS Code 扩展 0.5.0 打开 **`_build/review/regressions.json`**。新版首个反例 `.0` 两侧均停在第 2 行。新增回归 `.2` 停在旧版第 3 行和新版第 2 行。`review.json` 是复验记录，供命令行核对。同目录的 `policy.json` 仍可单独打开。
+要定位规则，用 VS Code 扩展 0.5.0 或更新版本打开 **`_build/review/regressions.json`**。新版首个反例 `.0` 两侧均停在第 2 行。新增回归 `.2` 停在旧版第 3 行和新版第 2 行。`review.json` 是复验记录，供命令行核对。同目录的 `policy.json` 仍可单独打开。开发版 0.8.0 在两个入口都可按要求查看[三类违反来源](../bridges/policy/README.md#同一项要求的三类来源)，具体网段仅在本地展开，评审摘要仍按要求计数。
 
 ## 可信输入与候选提交
 
@@ -52,7 +52,7 @@ python scripts/review.py --baseline bridges/policy/fixtures/four --candidate-com
 
 ### 复验旧记录
 
-评审脚本或参与复算的 MoonBit 引擎更新会改变 `checkerSha256`。扩展 0.7.1 增加了报告字段检查，仍能回放旧演示，P10 完整复验仍需匹配原检查程序。请保留旧报告目录，在生成时的提交和工具版本下，用原基线与候选参数复验。首版 P10 对应[提交 `ceb3396`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/commit/ceb3396f03a721fd9ebb6af332123567feed2758)，当时省略基线会使用四地址样例。
+评审脚本或参与复算的 MoonBit 引擎更新会改变 `checkerSha256`。0.8.0 的归因和回放引擎有更新，仍能直接打开旧版的 `policy.json` 和 `regressions.json`。P10 完整复验须匹配原检查程序。请保留旧报告目录，在生成时的提交和工具版本下，用原基线与候选参数复验。首版 P10 对应[提交 `ceb3396`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/commit/ceb3396f03a721fd9ebb6af332123567feed2758)，当时省略基线会使用四地址样例。
 
 用新版重评候选时，显式选择基线并用 `--out` 指定新目录。重跑内置演示可执行 `python scripts/review.py --out _build/review-new`，复验时用 `--offline --verify _build/review-new`。
 

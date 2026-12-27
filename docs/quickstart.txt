@@ -10,7 +10,7 @@ Moon-Fwcheck Playgrounds · 先试一次规则检查
 3. 搜索 192.0.2.10 443，看看哪些规则提到了这个地址和端口。
    点「试用数据」查看三条查询的实际结果。第一条由第 4 行放行。
 
-直接比较两版规则（扩展 0.7.2 开发版）
+直接比较两版规则（扩展 0.8.0 开发版）
 
 1. 点盾牌侧栏「比较两版」。在 moon-fwcheck-replay 文件夹中依次选择
    before.v4（旧版）、after.v4（新版）、packets.json（查询）。
@@ -42,9 +42,13 @@ Moon-Fwcheck Playgrounds · 先试一次规则检查
   moon-fwcheck-replay/replay.json
     展开第 4 个包，点「停止位置」。两版都放行，依据从第 6 行变为第 8 行。
   moon-fwcheck-policy/policy.json
-    展开第 1 项。新版缩小了 SSH 放行范围，192.0.2.128/25 失去访问权限。
+    展开第 1 项。「新增回归」指出 192.0.2.128/25 失去 SSH 访问权限。
+    点代表包对照旧版第 8 行放行和新版第 3 行默认丢弃。
   moon-fwcheck-capture/capture.json
     66 条合成记录中，第 2 条从放行变为丢弃，第 66 条放行依据改变。
+
+在自己的策略报告中，「既有违反」表示两版都违反要求。「无法归因」表示
+新版确认违反，但旧版信息不足。新版未裁决的地址另列。同一项要求只计一次。
 
 Playgrounds 与扩展采用 MIT 许可证。各演示有独立的 LICENSE。
 使用说明见 https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds

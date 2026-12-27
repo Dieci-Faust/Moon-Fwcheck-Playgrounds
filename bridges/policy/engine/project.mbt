@@ -171,15 +171,27 @@ fn report(
 }
 
 ///|
-/// Only previously satisfied addresses can be confirmed regressions.
-fn regressions(
+priv struct ViolationOrigins {
+  existing : @ip.IpSet
+  regressed : @ip.IpSet
+  previously_unknown : @ip.IpSet
+}
+
+///|
+/// Partition only the new violations by the old result for this requirement.
+/// Both reports have already been checked for disjoint, exhaustive coverage.
+fn violation_origins(
   network : @ip.IpSet,
   old_violated : @ip.IpSet,
   old_undecided : @ip.IpSet,
   new_violated : @ip.IpSet,
-) -> @ip.IpSet {
+) -> ViolationOrigins {
   let satisfied = network.difference(old_violated.union(old_undecided))
-  satisfied.intersection(new_violated)
+  {
+    existing: old_violated.intersection(new_violated),
+    regressed: satisfied.intersection(new_violated),
+    previously_unknown: old_undecided.intersection(new_violated),
+  }
 }
 
 ///|
@@ -217,25 +229,39 @@ fn checked_reports(
 }
 
 ///|
+#derive(Eq)
+priv enum ProjectionMode {
+  Policy
+  Regressions
+  Editor
+}
+
+///|
 fn checked(
   requirements : String,
   before : String,
   after : String,
-  regressions_only~ : Bool,
+  mode : ProjectionMode,
 ) -> Json raise PolicyError {
   let (requests, old, current, summary) = checked_reports(
     requirements, before, after,
   )
   let checks : Array[Json] = []
   let packets : Array[Json] = []
+  let origins : Array[Json] = []
   for i, req in requests {
     let a = old[i]
     let b = current[i]
-    let lost = regressions(req.network, a.violated, a.undecided, b.violated)
-    if regressions_only {
+    let parts = violation_origins(
+      req.network,
+      a.violated,
+      a.undecided,
+      b.violated,
+    )
+    if mode == Regressions {
       // IPSet intervals are in numeric order. The selected address may
       // fall inside an original region on either side of the comparison.
-      guard lost.intervals() is [first, ..] else { continue }
+      guard parts.regressed.intervals() is [first, ..] else { continue }
       let source = first.first()
       packets.push(query(req.packet(source.to_string())))
       checks.push({
@@ -245,6 +271,15 @@ fn checked(
       })
       continue
     }
+    let regressed = cidrs(parts.regressed)
+    if mode == Editor {
+      origins.push({
+        "index": i,
+        "existing": cidrs(parts.existing),
+        "regressed": regressed,
+        "previouslyUnknown": cidrs(parts.previously_unknown),
+      })
+    }
     packets.push(query(b.packet))
     checks.push({
       "index": i,
@@ -252,22 +287,40 @@ fn checked(
       "src": req.src,
       "before": a.describe(),
       "after": b.describe(),
-      "regressed": cidrs(lost),
+      "regressed": regressed,
       "beforeRegionIndex": a.containing(b.regions[b.selected].first()),
       "regionIndex": b.selected,
     })
   }
-  if regressions_only {
+  if mode == Regressions {
     return {
       "packets": Json::array(packets),
       "selections": Json::array(checks),
     }
   }
-  {
+  let projection : Json = {
     "packets": Json::array(packets),
     "checks": Json::array(checks),
     "summary": summary,
   }
+  if mode == Editor {
+    { "projection": projection, "origins": Json::array(origins) }
+  } else {
+    projection
+  }
+}
+
+///|
+fn render_projection(
+  requirements : String,
+  before : String,
+  after : String,
+  mode : ProjectionMode,
+) -> String {
+  let result : Json = checked(requirements, before, after, mode) catch {
+    Invalid(message) => { "error": Json::string(message) }
+  }
+  result.stringify()
 }
 
 ///|
@@ -279,15 +332,19 @@ pub fn project(
   beforeReport : String,
   afterReport : String,
 ) -> String {
-  let result : Json = checked(
-    requirements,
-    beforeReport,
-    afterReport,
-    regressions_only=false,
-  ) catch {
-    Invalid(message) => { "error": Json::string(message) }
-  }
-  result.stringify()
+  render_projection(requirements, beforeReport, afterReport, Policy)
+}
+
+///|
+/// Keep the v1 projection byte-for-byte comparable with the saved file.
+/// The adjacent origins are only for local display, never the review log.
+#export_name("projectForEditor")
+pub fn project_for_editor(
+  requirements : String,
+  beforeReport : String,
+  afterReport : String,
+) -> String {
+  render_projection(requirements, beforeReport, afterReport, Editor)
 }
 
 ///|
@@ -299,15 +356,7 @@ pub fn select_regressions(
   beforeReport : String,
   afterReport : String,
 ) -> String {
-  let result : Json = checked(
-    requirements,
-    beforeReport,
-    afterReport,
-    regressions_only=true,
-  ) catch {
-    Invalid(message) => { "error": Json::string(message) }
-  }
-  result.stringify()
+  render_projection(requirements, beforeReport, afterReport, Regressions)
 }
 
 ///|
@@ -319,12 +368,12 @@ pub fn example() -> Json {
   }
   {
     "regressed": cidrs(
-      regressions(
+      violation_origins(
         one("192.0.2.0/29"),
         one("192.0.2.0/32"),
         one("192.0.2.1/32"),
         one("192.0.2.0/30"),
-      ),
+      ).regressed,
     ),
   }
 }

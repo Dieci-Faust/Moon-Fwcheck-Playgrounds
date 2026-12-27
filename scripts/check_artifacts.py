@@ -38,12 +38,12 @@ def unpack(vsix, expected, work):
         raise ValueError("VSIX identity differs from the checkout")
     for name in package["files"]:
         (work / Path(name).name).write_bytes(files["extension/" + name])
-    print("PASS downloaded VSIX", package["version"], expected, flush=True)
+    print("PASS VSIX", package["version"], expected, flush=True)
 
 
-# Use only the worker and its dependencies from the downloaded package. Check
+# Use only the worker and its dependencies from the unpacked VSIX. Check
 # both opening the report and the fingerprint recheck performed before a jump.
-CHECK = r"""
+WORKER = r"""
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { readFile } from "node:fs/promises";
@@ -65,6 +65,36 @@ async function open(name, folder = join(dir, "moon-fwcheck-" + name)) {
   return result;
 }
 
+// The new breakdown belongs only to the editor. Removing it must recover
+// the entire saved P7 projection, including the original regression sets.
+async function checkOrigins(folder, expected, extended = true) {
+  const projection = JSON.parse(await readFile(join(folder, "projection.json"), "utf8"));
+  const plain = await open("policy", folder);
+  const checks = plain.policy.checks.map(({ origins, ...check }, index) => {
+    assert.equal(check.index, index);
+    assert.deepEqual(origins, { index, existing: [], regressed: [], previouslyUnknown: [], ...expected[index] });
+    assert.deepEqual(check.regressed, origins.regressed);
+    return check;
+  });
+  assert.equal(checks.length, expected.length);
+  assert.deepEqual({ ...plain.policy, checks }, projection);
+  if (!extended) return plain;
+
+  const report = await open("regressions", folder);
+  const { regressions, ...policy } = report.policy;
+  assert.deepEqual(policy, plain.policy);
+  assert.deepEqual(report.packets, plain.packets);
+  const selected = checks.filter(check => check.regressed.length);
+  assert.deepEqual(regressions.map(r => [r.index, r.localIndex, r.left.packet.sourceIp]),
+    selected.map((r, i) => [r.index, i, r.regressed[0].split("/")[0]]));
+  return report;
+}
+
+const fourAddresses = [{ existing: ["192.0.2.0/31"], regressed: ["192.0.2.2/31"] }];
+"""
+
+
+CHECK = WORKER + r"""
 function stops(report, pair) {
   const source = report.sources[pair.batch ?? 0];
   return [pair.left, pair.right].map((trace, i) => {
@@ -81,9 +111,10 @@ assert.equal(replay.packets[3].classification, "pathChanged");
 assert.deepEqual(stops(replay, replay.packets[3]), ssh);
 console.log("PASS downloaded replay: four packets, #4 ACCEPT L6 -> ACCEPT L8");
 
-const policy = await open("policy");
+const policy = await checkOrigins(join(dir, "moon-fwcheck-policy"), [
+  { regressed: ["192.0.2.128/25"] }, {}, {},
+], false);
 assert.deepEqual(policy.policy.summary, { proven: 2, violated: 1, unknown: 0 });
-assert.deepEqual(policy.policy.checks[0].regressed, ["192.0.2.128/25"]);
 assert.equal(policy.packets[0].left.packet.sourceIp, "192.0.2.128");
 assert.deepEqual(stops(policy, policy.packets[0]), [["ACCEPT", 8, "-A"], ["DROP", 3, ":INPUT"]]);
 console.log("PASS downloaded policy: three requirements, #1 ACCEPT L8 -> DROP L3");
@@ -122,9 +153,8 @@ assert.deepEqual(stops(capture, last), ssh);
 console.log("PASS downloaded capture: 66 records, #2 IPv6/UDP and #66 IPv4/TCP");
 
 if (extra) {
-  const report = await open("regressions", extra);
+  const report = await checkOrigins(extra, fourAddresses);
   assert.deepEqual(report.policy.summary, { proven: 0, violated: 1, unknown: 0 });
-  assert.deepEqual(report.policy.checks[0].regressed, ["192.0.2.2/31"]);
   assert.equal(report.policy.regressions.length, 1);
   const first = report.packets[0], regression = report.policy.regressions[0];
   assert.deepEqual([first.index, first.left.packet.sourceIp], [0, "192.0.2.0"]);

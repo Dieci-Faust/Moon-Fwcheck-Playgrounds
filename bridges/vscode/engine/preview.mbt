@@ -99,13 +99,17 @@ fn checked_preview(
     "json",
     family,
   )
-  let result = annotate_comparison(before, after, comparison, preview=true)
+  let result = annotate_comparison(
+    before,
+    after,
+    comparison,
+    family,
+    preview=true,
+  )
   guard result is { "packets": Array(pairs), .. } &&
     pairs.length() == queries.length() else {
     raise InvalidLocation
   }
-  mark_assumptions(pairs, "left", before, family)
-  mark_assumptions(pairs, "right", after, family)
   for pair in pairs {
     mark_access(pair)
   }

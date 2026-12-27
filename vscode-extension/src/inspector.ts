@@ -65,11 +65,16 @@ export function reveal(editor: vs.TextEditor, position: Position) {
 
 const verdicts: Record<string, string> = { ACCEPT: "允许通过", DROP: "丢弃", REJECT: "拒绝" };
 const unknown: Record<string, string> = {
+  incompletePolicy: "规则表不完整",
   noDefaultPolicy: "入口链没有默认策略", missingTable: "找不到规则表", missingEntryChain: "找不到入口链",
   familyMismatch: "地址与规则的地址族不同", missingTarget: "找不到目标链", invalidTarget: "不能跳到内置链",
   unmodeledTarget: "暂不支持此目标", loop: "链跳转形成循环", stepLimit: "已达到追踪步数上限",
   missingInputInterface: "缺少入站接口", missingOutputInterface: "缺少出站接口", unmodeledMatch: "存在不支持的条件",
 };
+
+export function reasonLabel(code: string) {
+  return unknown[code] ?? code;
+}
 
 export function summary({ outcome, steps, implicitDefaultAccept }: Trace) {
   if (implicitDefaultAccept) return "片段缺少链声明，推定默认放行。参考行不是放行规则。";
@@ -81,7 +86,7 @@ export function summary({ outcome, steps, implicitDefaultAccept }: Trace) {
   let detail = unknown[kind] ?? outcome.message;
   if (kind === "incompletePolicy") detail = reason === "missingCommit" ? "规则表缺少 COMMIT" : "规则表含解析错误";
   if (kind === "uncertainMatch") {
-    detail = steps.at(-1)?.event.reasons?.map(r => unknown[r.kind] ?? r.kind).join("、") || "规则是否匹配尚不确定";
+    detail = steps.at(-1)?.event.reasons?.map(r => reasonLabel(r.kind)).join("、") || "规则是否匹配尚不确定";
   }
   return "未裁决 · " + detail + (target ? " " + target : "");
 }

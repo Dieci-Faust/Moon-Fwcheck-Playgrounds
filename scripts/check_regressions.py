@@ -110,7 +110,7 @@ def check_changes(run, tmp, first, mixed):
     print("PASS rehashed omissions, order, indices, source, replay and forged range/SARIF coordinates rejected")
 
 
-def check_custom(run, tmp):
+def check_custom(run, tmp, vsix=None):
     a, b, accept, drop, deny = mixed_inputs(tmp)
 
     def generate(name, before, after, requests, code):
@@ -142,6 +142,11 @@ def check_custom(run, tmp):
         check_selection(folder, [])
         run(status, "--verify", folder)
 
+    if vsix:
+        # Three origins inside one new violation: .0 was denied, .1 needed
+        # an interface, .2 and .3 were allowed. The new policy drops all.
+        generate("origins", FOUR / "before-unknown.v4", FOUR / "after.v4", [accept], 4)
+
     a.write_bytes(b"-A INPUT -p udp -j DROP\n")
     b.write_bytes(b"*filter\n:INPUT ACCEPT [0:0]\n-A INPUT -s 192.0.2.10 -j DROP\n"
                   b"-A INPUT -s 192.0.2.2 -j DROP\nCOMMIT\n")
@@ -155,13 +160,60 @@ def check_custom(run, tmp):
     b.write_bytes(("*filter\n:INPUT DROP [0:0]\n" + rules + "COMMIT\n").encode())
     generate("budget", a, b, [requirement("192.0.2.0/23")], 2)
     print("PASS #1 and #4 select .2, both interval interiors, .2 before .10, unknowns, assumptions and budget")
+    if vsix:
+        check_worker(vsix, tmp)
     return mixed
+
+
+def check_worker(vsix, tmp):
+    # Opt in only for a trusted local build. Standalone P9 needs no VSIX or npm.
+    from check_artifacts import WORKER, unpack
+
+    work = tmp / "worker"
+    work.mkdir()
+    unpack(vsix, digest(vsix), work)
+    forged = shutil.copytree(tmp / "first", tmp / "forged")
+    projection = read(forged, "projection.json")
+    projection["checks"][0]["origins"] = dict(index=0, existing=["192.0.2.0/30"],
+                                              regressed=[], previouslyUnknown=[])
+    write(forged, "projection.json", projection)
+    rehash(forged, "policy.json")
+    rehash(forged, "regressions.json")
+    script = WORKER + r"""
+const lower = ["192.0.2.0/31"], upper = ["192.0.2.2/31"];
+const lost = { regressed: upper, previouslyUnknown: lower };
+const cases = {
+  first: fourAddresses,
+  mixed: [lost, { existing: upper, previouslyUnknown: lower }, {}, lost],
+  partial: [{ regressed: upper }, {}],
+  existing: [{ existing: ["192.0.2.0/30"] }],
+  unknown: [{}], proven: [{}],
+  "old-unknown": [{ previouslyUnknown: lower }],
+  origins: [{ existing: ["192.0.2.0/32"], regressed: upper, previouslyUnknown: ["192.0.2.1/32"] }],
+  numeric: [{ regressed: ["192.0.2.2/32", "192.0.2.10/32"] }],
+};
+for (const [name, expected] of Object.entries(cases)) {
+  const report = await checkOrigins(join(dir, name), expected);
+  if (name === "numeric") {
+    assert.equal(report.packets[0].left.implicitDefaultAccept, true);
+    assert.equal(report.policy.regressions[0].left.implicitDefaultAccept, true);
+  }
+  console.log("PASS VSIX policy and regression origins", name);
+}
+for (const name of ["policy", "regressions"]) {
+  await assert.rejects(open(name, join(dir, "forged")), /策略报告与复算的地址集合或代表包不一致/);
+}
+console.log("PASS both VSIX entry points reject rehashed origin fields");
+"""
+    subprocess.run(["node", "--input-type=module", "-", str(tmp.resolve(strict=True))],
+                   input=script.encode(), cwd=work, check=True, timeout=180)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cli", type=Path, help="local Moon-Fwcheck v0.3.0 main.wasm")
     parser.add_argument("--demo", type=Path, default=ROOT / "_build/regressions-demo")
+    parser.add_argument("--vsix", type=Path, help="also open the generated reports with a trusted local VSIX")
     args = parser.parse_args()
     cli = verified_cli(ROOT, args.cli)
     command = [sys.executable, ROOT / "scripts/regressions.py", "--cli", cli]
@@ -203,7 +255,7 @@ def main():
                         f"{name} changed across directories or policy import")
         run(4, "--verify", demo)
         print("PASS independent policy import and reproducible first regression .2 ACCEPT L3 -> DROP L2")
-        mixed = check_custom(run, tmp)
+        mixed = check_custom(run, tmp, args.vsix)
         check_changes(run, tmp, first, mixed)
     print("PASS regression demo", demo)
 

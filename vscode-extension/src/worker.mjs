@@ -40,9 +40,9 @@ async function openReplay({ manifest, fingerprint }) {
   const bundle = extended?.bundle ?? await loadBundle(manifest);
   const result = reproduce(bundle);
   if (bundle.policy) {
-    const { project, selectRegressions } = await import("./policy.mjs");
+    const { projectForEditor, selectRegressions } = await import("./policy.mjs");
     const { verifyPolicy, verifyRegressions } = await import("./policy-review.mjs");
-    result.policy = verifyPolicy(bundle.policy, result, project);
+    result.policy = verifyPolicy(bundle.policy, result, projectForEditor);
     if (extended) {
       const { selection, regression } = extended;
       const replayed = regression && reproduce(regression);

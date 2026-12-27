@@ -1,6 +1,6 @@
-# P7 / P9 · 从策略要求定位反例和新增回归
+# P7 / P9 / P13 · 从策略要求定位反例和新增回归
 
-想直接核对一次改动收回了谁的权限，可以从[四地址演示](#首个反例和新增回归)开始。已有 P7 报告可以[复验并生成新包](#从已有报告生成新增回归回放)。要独立提供可信基线、从提交读取候选或跨机器重建，见 [P10 评审](../../docs/review.md)。
+想直接核对一次改动收回了谁的权限，可以从[四地址演示](#首个反例和新增回归)开始。想区分已有问题和新出现的问题，可看[同一项要求的三类来源](#同一项要求的三类来源)。已有 P7 报告可以[复验并生成新包](#从已有报告生成新增回归回放)。要独立提供可信基线、从提交读取候选或跨机器重建，见 [P10 评审](../../docs/review.md)。
 
 管理网的 SSH 放行来源从 [第 8 行的 `/24`](fixtures/before.v4#L8) 变成了 [`/25`](fixtures/after.v4#L8)。[原来的四个包](../mooncap/fixtures/packets.json)仍走相同路径，唯一的管理网样本 `192.0.2.10` 落在保留的一半。为了检查另一半，单独写下[三条要求](fixtures/requirements.json)。
 
@@ -98,7 +98,7 @@ python scripts/regressions.py --offline --verify _build/regressions
 | `192.0.2.0`、`.1` | 第 2 行默认 DROP | 第 2 行默认 DROP | 两版都违反 |
 | `192.0.2.2`、`.3` | 第 3 行 ACCEPT | 第 2 行默认 DROP | 这次新增的违反 |
 
-用扩展 0.5.0 的 `Moon-Fwcheck: Open Replay Report` 打开 **`_build/regressions/regressions.json`**，展开第 1 项。点「新版首个反例 · 192.0.2.0」会在两侧选中第 2 行 `:INPUT`。点「新增回归 · 192.0.2.2」会选中旧版第 3 行 `-A` 和新版第 2 行 `:INPUT`。用箭头分别展开两条路径，查看首次分歧和执行步骤。只打开同目录的 `policy.json` 仍可核对原有范围和代表包，缺少新增回放不能解释为没有回归。
+用扩展 0.8.0 的 `Moon-Fwcheck: Open Replay Report` 打开 **`_build/regressions/regressions.json`**，展开第 1 项。点「新版首个反例 · 192.0.2.0」会在两侧选中第 2 行 `:INPUT`。点「回归代表包 · 192.0.2.2」（v0.6.1 中为「新增回归」）会选中旧版第 3 行 `-A` 和新版第 2 行 `:INPUT`。用箭头分别展开两条路径，查看首次分歧和执行步骤。只打开同目录的 `policy.json` 仍可核对原有范围和代表包，缺少新增回放不能解释为没有回归。
 
 不用编辑器也能核对。根目录 `projection.json` 的 `packets[0].src` 为 `.0`，`checks[0].regressed` 为 `["192.0.2.2/31"]`。下表中的文件由 [P9 生成器](../../scripts/regressions.py)额外写入。
 
@@ -109,6 +109,27 @@ python scripts/regressions.py --offline --verify _build/regressions
 | `regressions.json` | `moon-fwcheck-regressions/v1` 清单，绑定 `policy.json`、`selection.json` 和有回放时的 `regression/replay.json` 摘要 |
 
 每项要求只在已确认的回归集合中按 IPv4 数值取最小地址，`.2` 排在 `.10` 前面。保留原顺序和重复要求。集合为空的要求跳过，所有集合都为空时两个数组均为空，不生成 `regression/`。当新版首个反例恰好也是首个新增回归时，两条证据会选到同一地址。控制台只列序号、结论和行号等摘要，具体地址见报告。
+
+## 同一项要求的三类来源
+
+把旧版换成[带接口条件的规则](fixtures/four/before-unknown.v4)，其他条件不变。在仓库根目录运行，生成和离线复验均预期退出 `4`。
+
+```sh
+python scripts/regressions.py --before bridges/policy/fixtures/four/before-unknown.v4 --after bridges/policy/fixtures/four/after.v4 --requirements bridges/policy/fixtures/four/requirements.json --out _build/p13-origins-demo
+python scripts/regressions.py --offline --verify _build/p13-origins-demo
+```
+
+在 [0.8.0 开发版](../vscode/README.md#在仓库根目录构建)点「打开回放报告」，选择 `_build/p13-origins-demo/regressions.json`。新版默认丢弃全部四个地址，汇总仅记 **1 项违反**。
+
+| 界面分组 | 源地址 | 旧版依据 |
+| --- | --- | --- |
+| 新增回归 | `192.0.2.2/31` | 第 4 行放行。点「回归代表包」对照 `.2` 在新版第 2 行被默认丢弃 |
+| 既有违反 | `192.0.2.0/32` | 第 2 行默认丢弃。点「新版首个反例」看 `.0` 的两版路径 |
+| 无法归因 | `192.0.2.1/32` | 第 3 行要求入站接口 `lan0`，范围查询未提供接口。无法确定旧版是否放行 |
+
+三类地址互不重叠，合起来等于新版违反范围。**新版未裁决**另列。展开多段范围可看各个 CIDR，只有代表包有对应的执行路径。单独打开同目录的 `policy.json` 也能看三类来源，只回放新版代表包。回放中的「推定默认放行」说明片段缺少链声明，标出的参考行不能当作放行规则。
+
+[MoonBit 引擎](engine/project.mbt)与 [P10 统计](engine/review.mbt)共用集合运算。扩展核对原投影、查询和所选路径后，在内存里展示归因。原有报告无需改写，清单和脱敏统计不增加地址字段。
 
 ## 从已有报告生成新增回归回放
 
@@ -130,6 +151,6 @@ python scripts/check_regressions.py
 python scripts/check_review.py
 ```
 
-四条验收命令成功时都返回 0。第一条在 Wasm 和 JS 核对集合运算、选包、脱敏统计和错误输入。第二条对照三组各 256 个地址和四地址逐项预期，第三条复核两组路径、重复要求、空集、预算不足和更新摘要后的改写。第四条检查候选隔离、输入变动与独立重建。真实宿主步骤见[扩展构建](../vscode/README.md#在仓库根目录构建)。
+四条验收命令成功时都返回 0。第一条在 Wasm 和 JS 核对集合运算、选包、脱敏统计和错误输入。第二条对照三组各 256 个地址和四地址逐项预期，第三条复核两组路径、重复要求、空集、预算不足和更新摘要后的改写。第四条检查候选隔离、输入变动与独立重建。用本地构建的可信扩展加测两个入口时，运行 `python scripts/check_regressions.py --vsix vscode-extension/_build/moon-fwcheck.vsix`。真实宿主步骤见[扩展构建](../vscode/README.md#在仓库根目录构建)。
 
 [旧版规则](fixtures/before.v4)来自主仓 [v0.3.0 的 after.v4](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/v0.3.0/examples/compare/after.v4)，新版在此基础上缩小 SSH 来源并标明改动，适用 [Apache-2.0](fixtures/LICENSE)。

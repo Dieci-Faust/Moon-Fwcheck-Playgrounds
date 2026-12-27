@@ -13,7 +13,7 @@ if (output.error) {
 } else {
   const regressions = process.argv[2] === "--regressions";
   if (regressions || process.argv[2] === "--policy") {
-    const { project, selectRegressions } = await import("../bridges/policy/_build/js/release/build/engine/engine.js");
+    const { projectForEditor, selectRegressions } = await import("../bridges/policy/_build/js/release/build/engine/engine.js");
     const { verifyPolicy, verifyRegressions } = await import("./policy-review.mjs");
     const read = name => readFileSync((regressions ? "../" : "") + name, "utf8");
     const names = ["requirements.json", "before.verify.json", "after.verify.json"];
@@ -25,7 +25,7 @@ if (output.error) {
         }
         verifyRegressions(files, read("selection.json"), args[2], output, selectRegressions);
       } else {
-        verifyPolicy({ ...files, "projection.json": read("projection.json"), "packets.json": args[2] }, output, project);
+        verifyPolicy({ ...files, "projection.json": read("projection.json"), "packets.json": args[2] }, output, projectForEditor);
       }
     } catch (error) {
       console.error("Replay: " + error.message);

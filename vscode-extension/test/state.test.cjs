@@ -43,6 +43,9 @@ const window = {
 module.exports = {
   __esModule: true, workspace, window, Uri: { file }, FileType: { File: 1 }, FileSystemError: class {},
   EventEmitter: class { fire() {} }, RelativePattern: class {}, Selection: class {},
+  TreeItem: class { constructor(label) { this.label = label; } },
+  ThemeIcon: class { constructor(id) { this.id = id; } },
+  TreeItemCollapsibleState: { Collapsed: 1, Expanded: 2 },
   ProgressLocation: {}, ViewColumn: { One: 1, Two: 2 }, TextEditorRevealType: {},
   commands: {
     registerCommand(name, fn) { command[name.slice("moon-fwcheck.".length)] = fn; },
@@ -203,4 +206,148 @@ test("replay checks a changed companion after showing editors and before selecti
   assert.equal(await command.replayJump(0, "stop"), false);
   assert.ok(injected);
   assert.equal(selected, 2, "neither selection may change");
+});
+
+// Supply independent worker results, then inspect the same rows and command
+// arguments that the compiled provider hands to VS Code.
+function policyTree(t) {
+  const view = {};
+  let children, result;
+  t.mock.method(window, "createTreeView", (_, { treeDataProvider }) => {
+    children = treeDataProvider.getChildren;
+    return view;
+  });
+  const rule = ":INPUT DROP";
+  t.mock.method(workspace, "openTextDocument", async uri => ({
+    uri, getText: () => rule, lineCount: 1, lineAt: () => ({ text: rule }),
+  }));
+  t.mock.method(window, "showTextDocument", async document => ({ document, revealRange() {} }));
+  registerReplay({ subscriptions: [] }, async ({ fingerprint }) => fingerprint ? { verified: true } : result);
+  async function open(checks, packets, summary, regressions) {
+    const fingerprint = regressions ? "p9" : "p7";
+    result = { fingerprint, packets, sources: [{ before: rule, after: rule, family: "ipv4" }],
+      policy: { checks, summary, regressions } };
+    assert.equal(await command.replay(file(path.resolve(regressions ? "regressions.json" : "policy.json"))), true);
+    return children();
+  }
+  return { view, open, children };
+}
+
+const low = "192.0.2.0/31", high = "192.0.2.2/31", all = "192.0.2.0/30";
+const bounds = (violated = [], undecided = []) => ({
+  status: violated.length ? "VIOLATED" : undecided.length ? "UNKNOWN" : "PROVEN", violated, undecided,
+});
+const four = index => ({
+  index, src: all, expect: "ACCEPT", before: bounds([low]), after: bounds([all]),
+  origins: { index, existing: [low], regressed: [high], previouslyUnknown: [] },
+  beforeRegionIndex: 0, regionIndex: 0,
+});
+function pair(index, regression = false) {
+  const trace = verdict => ({ outcome: { verdict, message: verdict }, steps: [], stopRange: { line: 0, start: 0, end: 6 } });
+  const packet = { sourceIp: regression ? "192.0.2.2" : "192.0.2.0", sourcePort: 42000,
+    destinationIp: "198.51.100.20", destinationPort: 22 };
+  return { index, left: { ...trace(regression ? "ACCEPT" : "DROP"), packet }, right: trace("DROP"),
+    beforeRegionIndex: regression ? 1 : 0, regionIndex: 0 };
+}
+
+test("one violation expands into two origins, with independent representative and regression paths", async t => {
+  const { open, children, view } = policyTree(t);
+  const summary = { proven: 0, violated: 1, unknown: 0 };
+  const [root] = await open([four(0)], [pair(0)], summary, [pair(0, true)]);
+  assert.equal(root.collapsibleState, module.exports.TreeItemCollapsibleState.Expanded);
+  assert.equal(view.message, "新版要求 · 符合 0 · 违反 1 · 未知 0");
+  assert.equal(view.description, "回归路径 1 条");
+  assert.match(root.description, /有新增回归/);
+  const [added, existing, first, regression] = children(root);
+  assert.deepEqual([added.label, existing.label], ["新增回归 · " + high, "既有违反 · " + low]);
+  assert.ok(!added.command && !existing.command);
+  assert.equal(first.label, "新版首个反例 · 192.0.2.0");
+  assert.equal(regression.label, "回归代表包 · 192.0.2.2");
+  assert.equal(regression.description, "ACCEPT → DROP");
+  assert.match(regression.tooltip, /旧版区域 #2 → 新版区域 #1/);
+  for (const [row, witness] of [[first, "representative"], [regression, "regression"]]) {
+    assert.deepEqual(row.command.arguments, [0, "stop", undefined, "p9", witness]);
+    assert.deepEqual(children(row)[0].command, row.command);
+    assert.equal(await command.replayJump(...row.command.arguments), true);
+  }
+  const [plain] = await open([four(0)], [pair(0)], summary);
+  assert.equal(view.description, "仅回放代表包");
+  assert.deepEqual(children(root), []);
+  assert.equal(await command.replayJump(...first.command.arguments), false);
+  assert.equal(await command.replayJump(0, "stop", undefined, "p7", "regression"), false);
+  assert.equal(children(plain)[0].label, added.label);
+  assert.ok(!children(plain).some(row => row.witness === "regression"));
+});
+
+test("old uncertainty is distinct from new undecided addresses and missing coordinates never link", async t => {
+  const { open, children, view } = policyTree(t);
+  const mixed = { ...four(0), before: bounds([], [low]),
+    after: { ...bounds([low], [high]), reasons: ["missingInputInterface"] },
+    origins: { index: 0, existing: [], regressed: [], previouslyUnknown: [low] } };
+  const absent = { ...four(1), before: bounds([], [all]), after: bounds([], [all]),
+    origins: { index: 1, existing: [], regressed: [], previouslyUnknown: [] } };
+  const uncertain = pair(0), missing = pair(1);
+  uncertain.left.outcome = { kind: "uncertainMatch", message: "缺少入站接口" };
+  for (const trace of [missing.left, missing.right]) {
+    trace.outcome = { kind: "missingTable", message: "缺表" };
+    delete trace.stopRange;
+  }
+  const [a, b] = await open([mixed, absent], [uncertain, missing], { proven: 0, violated: 1, unknown: 1 }, []);
+  assert.equal(view.description, "回归路径 0 条");
+  assert.equal(children(a).find(r => r.witness === "representative").description, "未裁决 → DROP");
+  assert.deepEqual(children(a).slice(0, 2).map(r => r.label), ["无法归因 · " + low, "新版未裁决 · " + high]);
+  assert.match(children(a).find(r => r.label === "新版未裁决原因").description, /缺少入站接口 .*missingInputInterface/);
+  const witness = children(b).find(r => r.witness === "representative");
+  assert.ok(!witness.command && !children(witness).some(r => r.command));
+});
+
+test("duplicate checks keep sparse requirement indices and multi-range rows cannot jump", async t => {
+  const { open, children } = policyTree(t);
+  const ranges = ["192.0.2.2/32", "192.0.2.10/32"];
+  const checks = [ranges, [], [], ranges].map((regressed, index) => ({
+    ...four(index), src: "192.0.2.0/28", expect: regressed.length ? "ACCEPT" : "NO_ACCEPT",
+    before: bounds(), after: bounds(regressed), origins: { index, existing: [], regressed, previouslyUnknown: [] },
+  }));
+  const regressions = [0, 3].map((i, localIndex) => ({ ...pair(i, true), localIndex }));
+  const packets = checks.map(c => pair(c.index, !!c.origins.regressed.length));
+  const roots = await open(checks, packets, { proven: 2, violated: 2, unknown: 0 }, regressions);
+  assert.ok(roots.every(r => r.collapsibleState === module.exports.TreeItemCollapsibleState.Collapsed));
+  const rows = roots.map(r => children(r).find(item => item.witness === "regression"));
+  assert.deepEqual(rows.map(r => r?.command.arguments[0]), [0, undefined, undefined, 3]);
+  assert.deepEqual(children(rows[3])[0].command.arguments, [3, "stop", undefined, "p9", "regression"]);
+  const group = children(roots[3])[0];
+  assert.equal(group.label, "新增回归 · 2 段");
+  assert.deepEqual(children(group).map(r => r.label), ranges);
+  assert.ok(!group.command && !children(group).some(r => r.command));
+});
+
+test("only inferred INPUT defaults mark witness stops and chain ends as reference locations", async t => {
+  const { open, children } = policyTree(t);
+  for (const implicit of [true, false]) {
+    const check = { ...four(0), before: bounds(), after: bounds([high]),
+      origins: { index: 0, existing: [], regressed: [high], previouslyUnknown: [] } };
+    const witness = pair(0, true);
+    if (implicit) {
+      check.before.assumptions = ["implicitDefaultAccept"];
+      witness.left.implicitDefaultAccept = true;
+    }
+    witness.left.outcome.kind = "defaultPolicy";
+    // The skipped rule can share the reference line with the inferred default.
+    witness.left.steps = ["skipped", "endOfChain"].map(kind => ({
+      chain: "INPUT", range: witness.left.stopRange, event: { kind },
+    }));
+    const [root] = await open([check], [witness], { proven: 0, violated: 1, unknown: 0 }, [structuredClone(witness)]);
+    const rows = children(root).filter(row => row.witness);
+    assert.deepEqual(rows.map(row => row.witness), ["representative", "regression"]);
+    for (const row of rows) {
+      assert.equal(row.description, implicit ? "推定放行 → DROP" : "ACCEPT → DROP");
+      assert.match(row.tooltip, implicit ? /旧版 推定默认放行 · 参考 L1/ : /旧版 ACCEPT · L1/);
+      const steps = children(row);
+      const stop = steps.find(step => step.label === "停止位置");
+      assert.equal(stop.description, implicit ? "参考 L1 → L1" : "L1 → L1");
+      const [skip, end] = steps.filter(step => step.command?.arguments[1] === "left");
+      assert.doesNotMatch(skip.label, /参考/);
+      assert.equal(end.label, implicit ? "旧版 2 · 参考 L1 · INPUT" : "旧版 2 · L1 · INPUT");
+    }
+  }
 });

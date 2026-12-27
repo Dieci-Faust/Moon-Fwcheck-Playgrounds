@@ -2,6 +2,7 @@ import * as vs from "vscode";
 import { basename, dirname, join } from "node:path";
 import { batchName, bundleFiles, sameBuffer, suffix, type Family } from "./bundle";
 import { dirtyAliases, diskIdentity } from "./input";
+import { reasonLabel } from "./inspector";
 import type { Position, Trace } from "./extension";
 
 export const names = {
@@ -35,6 +36,7 @@ type Check = {
   before: Bounds;
   after: Bounds;
   regressed: string[];
+  origins: { index: number; existing: string[]; regressed: string[]; previouslyUnknown: string[] };
   beforeRegionIndex: number;
   regionIndex: number;
 };
@@ -54,7 +56,7 @@ type Replay = {
 };
 type Session = Replay & { manifest: string };
 type Witness = "representative" | "regression";
-export type Row = vs.TreeItem & { pair?: Pair; witness?: Witness };
+export type Row = vs.TreeItem & { pair?: Pair; witness?: Witness; ranges?: string[] };
 export type Target = "first" | "stop" | Side;
 const line = (p?: Position) => p ? `L${p.line + 1}` : "无位置";
 
@@ -75,7 +77,7 @@ export function packetRow(pair: Pair, mode: Replay["mode"] | "preview"): Row {
   const prefix = mode === "batch" ? "批内 " : "";
   const transport = `${ipv6 ? "IPv6" : "IPv4"} ${p.protocol.toUpperCase()} ${p.destinationPort}`;
   const label = `${prefix}#${pair.index + 1}  ${transport} · ${names[classification]}`;
-  const item = row(pair, label, `${left.outcome.message} → ${right.outcome.message}`);
+  const item = row(pair, label, `${outcomeLabel(left)} → ${outcomeLabel(right)}`);
   item.pair = pair;
   const origin = pair.batch !== undefined && pair.localIndex !== undefined
     ? `原始记录 #${pair.index + 1} · ${batchName(pair.batch)} 批内 #${pair.localIndex + 1}\n` : "";
@@ -88,28 +90,58 @@ export function packetRow(pair: Pair, mode: Replay["mode"] | "preview"): Row {
   return item;
 }
 
-function policyRow(pair: Pair, check: Check): Row {
+function policyRow(pair: Pair, check: Check, single: boolean): Row {
   const { before, after, src, expect } = check;
   const p = pair.left.packet;
   const title = `#${check.index + 1}  ${statuses[before.status]} → ${statuses[after.status]} · ${src}`;
   const warning = before.assumptions || after.assumptions ? " · 含推定策略" : "";
-  const item = row(pair, title, `TCP ${p.destinationPort} · 预期 ${expect}${warning}`);
+  const change = check.origins.regressed.length ? "有新增回归 · " : "";
+  const item = row(pair, title, `${change}TCP ${p.destinationPort} · 预期 ${expect}${warning}`);
   item.pair = pair;
-  item.collapsibleState = vs.TreeItemCollapsibleState.Collapsed;
+  item.collapsibleState = single ? vs.TreeItemCollapsibleState.Expanded : vs.TreeItemCollapsibleState.Collapsed;
   item.iconPath = new vs.ThemeIcon({ PROVEN: "pass", VIOLATED: "error", UNKNOWN: "question" }[after.status]);
-  item.tooltip = `${title} · 预期 ${expect}\n旧版 ${before.status} → 新版 ${after.status}\n` +
-    `代表包 ${p.sourceIp}:${p.sourcePort} → ${p.destinationIp}:${p.destinationPort}`;
+  item.tooltip = `${title} · 预期 ${expect}${warning}\n旧版 ${before.status} → 新版 ${after.status}\n` +
+    (after.violated.length ? originGroups(check).map(([name, values]) =>
+      name + "  " + (values.join("、") || "无")).join("\n") + "\n" : "") +
+    (after.undecided.length ? "新版未裁决  " + after.undecided.join("、") + "\n" : "") +
+    `代表包 ${p.sourceIp}:${p.sourcePort} → ${p.destinationIp}:${p.destinationPort}\n` +
+    "每项要求只计一次。完整范围请用 --verify 复验。";
+  return item;
+}
+
+function originGroups({ origins }: Check) {
+  return [
+    ["新增回归", origins.regressed, "旧版符合，新版违反", "diff-added"],
+    ["既有违反", origins.existing, "两版均违反", "history"],
+    ["无法归因", origins.previouslyUnknown, "旧版未知，新版违反", "question"],
+  ] as const;
+}
+
+// Address groups describe a set. Only the separately verified witness rows
+// below have a particular packet, trace and jump target.
+function addressRow(pair: Pair, name: string, values: string[], note: string, icon: string): Row {
+  const label = values.length === 1 ? values[0] : `${values.length} 段`;
+  const item = row(pair, `${name} · ${label}`, note);
+  item.iconPath = new vs.ThemeIcon(icon);
+  item.tooltip = [name + " · " + note, ...values].join("\n");
+  if (values.length > 1) {
+    item.pair = pair;
+    item.ranges = values;
+    item.collapsibleState = vs.TreeItemCollapsibleState.Collapsed;
+  }
   return item;
 }
 
 function witnessRow(pair: Pair, regions: Regions, label: string, witness?: Witness): Row {
   const p = pair.left.packet;
+  const action = (trace: Trace) => trace.implicitDefaultAccept ? "推定放行" : trace.outcome.verdict ?? "未裁决";
   const item = row(pair, `${label} · ${p.sourceIp}`,
-    `${pair.left.outcome.message} → ${pair.right.outcome.message}`, "stop");
+    `${action(pair.left)} → ${action(pair.right)}`,
+    pair.left.stopRange || pair.right.stopRange ? "stop" : undefined);
   item.tooltip = `旧版区域 #${regions.beforeRegionIndex + 1} → 新版区域 #${regions.regionIndex + 1}\n` +
     `${p.sourceIp}:${p.sourcePort} → ${p.destinationIp}:${p.destinationPort}\n` +
-    `旧版 ${pair.left.outcome.message} · ${line(pair.left.stopRange)}\n` +
-    `新版 ${pair.right.outcome.message} · ${line(pair.right.stopRange)}`;
+    `旧版 ${outcomeLabel(pair.left)} · ${stopLabel(pair.left)}\n` +
+    `新版 ${outcomeLabel(pair.right)} · ${stopLabel(pair.right)}`;
   if (witness) {
     item.witness = witness;
     item.pair = pair;
@@ -126,22 +158,28 @@ function policyDetails(pair: Pair, check: Check, regressions?: Regression[]): Ro
     item.tooltip = [label, ...values].join("\n");
     rows.push(item);
   }
-  details("旧版符合、新版违反", check.regressed);
-  for (const [label, result] of [["旧版", check.before], ["新版", check.after]] as const) {
-    rows.push(row(pair, `${label}范围 · ${result.status}`, `预期 ${check.expect}`));
-    if (result.assumptions) details(label + "假设", ["规则片段推定默认 ACCEPT"]);
-    details(label + "违反", result.violated);
-    details(label + "未知", result.undecided);
-    if (result.reasons) details(label + "未裁决原因", result.reasons);
+  for (const [name, values, note, icon] of originGroups(check)) {
+    if (values.length) rows.push(addressRow(pair, name, values, note, icon));
+  }
+  if (check.after.undecided.length) {
+    rows.push(addressRow(pair, "新版未裁决", check.after.undecided, "不计入违反范围", "question"));
   }
   const kind = { PROVEN: "新版符合示例", VIOLATED: "新版首个反例", UNKNOWN: "新版未裁决示例" }[check.after.status];
   if (regressions) {
     rows.push(witnessRow(pair, check, kind, "representative"));
     const selected = regressions.find(r => r.index === check.index);
-    if (selected) rows.push(witnessRow(selected, selected, "新增回归", "regression"));
+    if (selected) rows.push(witnessRow(selected, selected, "回归代表包", "regression"));
   } else {
-    rows.push(witnessRow(pair, check, "代表包 · " + kind), ...steps(pair));
+    rows.push(witnessRow(pair, check, "代表包 · " + kind));
   }
+  for (const [label, result] of [["旧版", check.before], ["新版", check.after]] as const) {
+    rows.push(row(pair, `${label}范围 · ${statuses[result.status]}`, `预期 ${check.expect}`));
+    if (result.assumptions) details(label + "假设", ["规则片段推定默认 ACCEPT"]);
+    details(label + "违反", result.violated);
+    if (label === "旧版") details("旧版未裁决", result.undecided);
+    if (result.reasons) details(label + "未裁决原因", result.reasons.map(code => `${reasonLabel(code)} (${code})`));
+  }
+  if (!regressions) rows.push(...steps(pair));
   return rows;
 }
 
@@ -161,7 +199,8 @@ export function steps(pair: Pair) {
     const detail = diff.left.kind === diff.right.kind ? label("left") : `${label("left")} → ${label("right")}`;
     const at = (side: Side) => {
       const trace = pair[side];
-      const end = diff[side].kind === "stop" || trace.steps[diff.index]?.event.kind === "endOfChain";
+      const step = trace.steps[diff.index];
+      const end = diff[side].kind === "stop" || (step?.chain === "INPUT" && step.event.kind === "endOfChain");
       return (end && trace.implicitDefaultAccept ? "参考 " : "") + line(diff[side].range);
     };
     rows.push(row(pair, `首次分歧 · ${detail}`, `${at("left")} → ${at("right")}`,
@@ -180,7 +219,8 @@ export function steps(pair: Pair) {
       const action = event.action;
       const status = event.kind === "matched" ? "匹配" : event.kind === "skipped" ? "跳过" :
         event.kind === "uncertain" ? "不确定" : event.kind === "endOfChain" ? "链末尾" : event.kind;
-      const item = row(pair, `${name} ${i + 1} · ${line(range)} · ${chain}`,
+      const reference = trace.implicitDefaultAccept && chain === "INPUT" && event.kind === "endOfChain";
+      const item = row(pair, `${name} ${i + 1} · ${reference ? "参考 " : ""}${line(range)} · ${chain}`,
         [status, action?.kind.toUpperCase(), action?.target].filter(Boolean).join(" "), side, i);
       item.tooltip = event.reasons?.map(r => [r.kind, ...(r.conditions ?? [])].join(" ")).join(", ");
       rows.push(item);
@@ -285,9 +325,10 @@ export function registerReplay(
         const policy = active.policy;
         const mode = active.mode;
         if (!item) return active.packets.map(pair => policy
-          ? policyRow(pair, policy.checks[pair.index]!) : packetRow(pair, mode));
+          ? policyRow(pair, policy.checks[pair.index]!, policy.checks.length === 1) : packetRow(pair, mode));
         const pair = item.pair;
         if (!pair || resolvePair(active, pair.index, item.witness) !== pair) return [];
+        if (item.ranges) return item.ranges.map(cidr => new vs.TreeItem(cidr));
         const children = policy && !item.witness
           ? policyDetails(pair, policy.checks[pair.index]!, policy.regressions)
           : steps(pair);
@@ -308,6 +349,7 @@ export function registerReplay(
     generation++;
     active = undefined;
     view.title = "Moon-Fwcheck · 双版回放";
+    view.description = undefined;
     view.message = undefined;
     changed.fire();
     return vs.commands.executeCommand("setContext", "moon-fwcheck.hasReplay", false);
@@ -329,6 +371,7 @@ export function registerReplay(
     // An old tree must not cancel an in-flight open or route its packet
     // index into the next report.
     active = undefined;
+    view.description = undefined;
     view.message = undefined;
     changed.fire();
     try {
@@ -342,9 +385,8 @@ export function registerReplay(
       if (result.policy) {
         const { summary: s, regressions } = result.policy;
         view.title = "Moon-Fwcheck · 策略核对";
-        view.message = `新版范围（CLI 报告）\n符合 ${s.proven} · 违反 ${s.violated} · 未知 ${s.unknown}\n` +
-          (regressions ? `已复算代表包和 ${regressions.length} 项新增回归的路径。` :
-            "仅复算代表包，未加载新增回归回放。") + "完整范围请用 --verify 复核。";
+        view.description = regressions ? `回归路径 ${regressions.length} 条` : "仅回放代表包";
+        view.message = `新版要求 · 符合 ${s.proven} · 违反 ${s.violated} · 未知 ${s.unknown}`;
       } else {
         const s = result.summary;
         view.title = result.mode === "capture" ? "Moon-Fwcheck · 抓包回放" : "Moon-Fwcheck · 双版回放";

@@ -326,7 +326,9 @@ test "only an actual default from a bare chain is assumed, even after insert and
   assert_true(
     @json.parse(replay(rules, drop, packets, sarif))
     is {
-      "packets": [{ "left": { "implicitDefaultAccept"? : None, .. }, .. }],
+      "packets": [
+        { "left": { "implicitDefaultAccept": True, .. }, "access"? : None, .. },
+      ],
       ..
     },
   )

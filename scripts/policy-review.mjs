@@ -10,7 +10,7 @@ export function projectReports(files, project) {
   return value;
 }
 
-function originalTrace({ stopRange, steps, ...trace }) {
+function originalTrace({ stopRange, implicitDefaultAccept, steps, ...trace }) {
   return { ...trace, steps: steps.map(({ range, ...step }) => step) };
 }
 
@@ -21,28 +21,40 @@ function verifyPaths(files, replay, queries, selections) {
   // regression, and identical requirements still have distinct indices.
   for (const [i, { index, beforeRegionIndex, regionIndex }] of selections.entries()) {
     const { index: packetIndex, left, right } = replay.packets[i];
-    function expected(report, region) {
-      const trace = report.checks[index].regions[region].trace;
+    function matches(actual, report, region) {
+      const check = report.checks[index];
+      const trace = check.regions[region].trace;
+      // A check can cover both explicit rule hits and an assumed default.
+      const assumed = trace.outcome.kind === "defaultPolicy" && trace.outcome.verdict === "ACCEPT" &&
+        check.assumptions?.includes("implicitDefaultAccept") === true;
+      if ((actual.implicitDefaultAccept === true) !== assumed) return false;
       // Either interval can start earlier. MoonBit checks both lower bounds
       // and membership. Compare every other field without editing the report.
-      return { ...trace, packet: { ...trace.packet, sourceIp: queries[i].src } };
+      return isDeepStrictEqual(originalTrace(actual),
+        { ...trace, packet: { ...trace.packet, sourceIp: queries[i].src } });
     }
     if (packetIndex !== i ||
-        !isDeepStrictEqual(originalTrace(left), expected(before, beforeRegionIndex)) ||
-        !isDeepStrictEqual(originalTrace(right), expected(after, regionIndex))) {
+        !matches(left, before, beforeRegionIndex) || !matches(right, after, regionIndex)) {
       throw new Error("要求 #" + (index + 1) + " 的范围追踪与双版回放不一致");
     }
   }
 }
 
-export function verifyPolicy(files, replay, project) {
-  const value = projectReports(files, project);
+export function verifyPolicy(files, replay, projectForEditor) {
+  const { projection: value, origins } = projectReports(files, projectForEditor);
   if (files["projection.json"] !== JSON.stringify(value) + "\n" ||
       files["packets.json"] !== JSON.stringify(value.packets) + "\n" ||
       replay.packets.length !== value.checks.length) {
     throw new Error("策略报告与复算的地址集合或代表包不一致");
   }
   verifyPaths(files, replay, value.packets, value.checks);
+  // Attach the local explanation only after checking the unmodified v1
+  // projection. Identical requests remain distinct by their original index.
+  if (origins.length !== value.checks.length || origins.some((part, i) =>
+    part.index !== value.checks[i].index || !isDeepStrictEqual(part.regressed, value.checks[i].regressed))) {
+    throw new Error("违反来源与复算的要求或新增回归不一致");
+  }
+  for (const part of origins) value.checks[part.index].origins = part;
   return value;
 }
 
