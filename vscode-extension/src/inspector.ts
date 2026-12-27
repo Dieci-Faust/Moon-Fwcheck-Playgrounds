@@ -1,8 +1,8 @@
 import * as vs from "vscode";
-import { basename, dirname, join } from "node:path";
+import { basename, join } from "node:path";
 import { readFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
-import { diskIdentity, limitedText, matches, readInput, unchanged, type Input } from "./input";
+import { diskIdentity, limitedText, matches, readInput, unchanged, watchInputs, type Input } from "./input";
 import { panelHtml } from "./panel";
 import type { Position, Snapshot, Trace } from "./extension";
 
@@ -101,7 +101,7 @@ export class Inspector implements vs.WebviewViewProvider {
   private batchId = 0;
   private batch?: Batch;
   private input?: Input;
-  private watchers: vs.FileSystemWatcher[] = [];
+  private watcher?: vs.Disposable;
   private hits?: { query: string; positions: Position[]; error?: string };
 
   constructor(
@@ -231,19 +231,13 @@ export class Inspector implements vs.WebviewViewProvider {
   }
 
   private setInput(input?: Input) {
-    for (const watcher of this.watchers.splice(0)) watcher.dispose();
+    this.watcher?.dispose();
+    this.watcher = undefined;
     this.input = input;
     if (!input) return;
-    const check = (uri: vs.Uri) => {
-      if (this.input === input && matches(input, uri)) void this.inputCurrent();
-    };
-    for (const folder of new Set([dirname(input.uri.fsPath), dirname(input.resolved.fsPath)])) {
-      const watcher = vs.workspace.createFileSystemWatcher(new vs.RelativePattern(vs.Uri.file(folder), "*"));
-      this.watchers.push(watcher);
-      watcher.onDidChange(check);
-      watcher.onDidCreate(check);
-      watcher.onDidDelete(check);
-    }
+    this.watcher = watchInputs([input], () => {
+      if (this.input === input) void this.inputCurrent();
+    });
   }
 
   private inputEdited(uri: vs.Uri) {

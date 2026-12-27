@@ -4,7 +4,7 @@
 
 ## 安装和试用
 
-1. [下载完整试用包 v0.6.1（ZIP）](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.6.1/Moon-Fwcheck-Playgrounds-0.6.1.zip)并全部解压。试用 **P12「比较两版」** 请按[构建步骤](#在仓库根目录构建)生成并安装开发版 0.7.1 的 VSIX，可复用 v0.6.1 的三套演示。
+1. [下载完整试用包 v0.6.1（ZIP）](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.6.1/Moon-Fwcheck-Playgrounds-0.6.1.zip)并全部解压。试用 **P12「比较两版」** 请按[构建步骤](#在仓库根目录构建)生成并安装开发版 0.7.2 的 VSIX，可复用 v0.6.1 的三套演示。
 2. 在 VS Code 桌面版打开「扩展」视图，点右上角 `…`，选择「从 VSIX 安装」，选中 `moon-fwcheck.vsix`。
 3. 点左侧盾牌 →「打开示例」。悬停在第 4 或第 5 行对照两条规则，点击侧栏行号来回定位。搜 `192.0.2.10 443` 可找到两条关联规则，点「试用数据」可直接追踪。更多操作见[扩展使用说明](../../vscode-extension/README.md)。
 
@@ -18,7 +18,7 @@
 
 ## P12 直接比较两版规则
 
-扩展 0.7.1 在盾牌侧栏提供「比较两版」。在空窗口和已有工程里均可按[操作说明](../../vscode-extension/README.md#直接比较两版规则)依次选择旧版、新版、查询 JSON，也可复用当前已导入的查询。没有整包时，下面的样例可直接使用仓库中的文件。
+扩展 0.7.2 在盾牌侧栏提供「比较两版」。在空窗口和已有工程里均可按[操作说明](../../vscode-extension/README.md#直接比较两版规则)依次选择旧版、新版、查询 JSON，也可复用当前已导入的查询。没有整包时，下面的样例可直接使用仓库中的文件。
 
 | 两份规则（依次选 `before.v4`、`after.v4`） | 查询文件与操作 | 预期结果 |
 | --- | --- | --- |
@@ -56,7 +56,7 @@ python scripts/check_regressions.py
 npm --prefix vscode-extension run test:host
 ```
 
-上述检查通过后，在仓库根目录运行 `python scripts/package_playgrounds.py`。生成的 `_build/Moon-Fwcheck-Playgrounds-0.7.1.zip` 内含安装包、[上手说明](../../docs/quickstart.txt)、许可证、三套合成演示及 `SHA256SUMS`。打包时只收录指定文件，保留已有同名 ZIP。新增回归和完整评审目录留在本地。
+上述检查通过后，在仓库根目录运行 `python scripts/package_playgrounds.py`。生成的 `_build/Moon-Fwcheck-Playgrounds-0.7.2.zip` 内含安装包、[上手说明](../../docs/quickstart.txt)、许可证、三套合成演示及 `SHA256SUMS`。打包时只收录指定文件，保留已有同名 ZIP。新增回归和完整评审目录留在本地。
 
 Linux 无桌面环境时在 npm 命令前加 `xvfb-run -a`。默认下载固定版 VS Code 1.151.1，也可将 `VSCODE_EXECUTABLE_PATH` 设为已有的 VS Code 可执行文件（Windows 为 `Code.exe`）。[测试程序](../../vscode-extension/test/run.cjs)用临时配置和独立扩展目录安装 VSIX，在空窗口和已有工程里分别启动[真实宿主测试](../../vscode-extension/test/host.cjs)。预览测试只给两份规则和查询，核对筛选、原编号、双侧实际选区、交换方向、未保存修改和过期跳转。另测诊断、跨批第 2 与第 66 条、两类策略证据和过期报告拒绝行为。不会安装到个人配置。
 

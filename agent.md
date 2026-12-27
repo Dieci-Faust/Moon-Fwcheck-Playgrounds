@@ -2,7 +2,7 @@
 
 ## 从哪里开始
 
-当前已实现 **P0–P10、P12、P12.1**，扩展开发版为 [0.7.1](vscode-extension/package.json)，公开试用包仍为 [v0.6.1](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.6.1)。维护目标是用已发布的 MoonBit 社区包组成可复现的应用。优先保证裁决、未裁决原因、报告和源码坐标准确，再评估精简主仓的可能性。开发在本仓完成，主仓独立、零第三方依赖。
+当前已实现 **P0–P10、P12、P12.1**，扩展开发版为 [0.7.2](vscode-extension/package.json)，公开试用包仍为 [v0.6.1](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.6.1)。维护目标是用已发布的 MoonBit 社区包组成可复现的应用。优先保证裁决、未裁决原因、报告和源码坐标准确，再评估精简主仓的可能性。开发在本仓完成，主仓独立、零第三方依赖。
 
 | 想了解什么 | 从这里看 |
 | --- | --- |
@@ -43,7 +43,7 @@ python scripts/check_consumer.py vscode
 python scripts/check_consumer.py policy
 ```
 
-每项检查包来源、导入边界、格式、Wasm 和 JS 测试，逐字节比较两个后端的发布构建输出。三个标准输入命令单独用 Wasm 验收。下表为扩展 0.7.1 时的测试基线。
+每项检查包来源、导入边界、格式、Wasm 和 JS 测试，逐字节比较两个后端的发布构建输出。三个标准输入命令单独用 Wasm 验收。下表为扩展 0.7.2 时的测试基线。
 
 | 模块 | 每后端测试数 | 重点复核 |
 | --- | ---: | --- |
@@ -51,7 +51,7 @@ python scripts/check_consumer.py policy
 | [P2 IPSet](bridges/ipset/) | 6 | 每族 6 项变 3 项、20 次裁决一致、步数 112 → 63。跨过例外规则合并的反例必须改变裁决 |
 | [P3/P8 MoonCap](bridges/mooncap/) | 21 | 四包比较有 2 个裁决变化、1 个路径变化和 1 个相同。第 4 项从第 6 行分歧，新版第 8 行放行 |
 | [P4 SARIF](bridges/sarif/) | 11 | 3 个 run 各含 7、4、3 条结果，保留 8 条追踪和 4 处关联位置。删掉 `codeFlows` 仍符合 Schema，但合并工具 `--verify` 必须退出 1 |
-| [P5/P12 编辑器](bridges/vscode/) | 43 | `unicode.v6` 选中 `BAD🌙`，1800 行样例命中第 137、1671 行。另有 39 项 Node 测试、12 组双版 CLI 对照及跨平台结果摘要和 VSIX 打包检查 |
+| [P5/P12 编辑器](bridges/vscode/) | 43 | `unicode.v6` 选中 `BAD🌙`，1800 行样例命中第 137、1671 行。另有 41 项 Node 测试、12 组双版 CLI 对照及跨平台结果摘要和 VSIX 打包检查 |
 | [P7/P9/P10 策略集合](bridges/policy/) | 20 | 确认回归为 `192.0.2.2/31`。核对最小地址、区域索引和追踪坐标。分开统计旧版已违反、符合或未知的部分 |
 
 P3–P5 和端到端检查需要[固定 SHA-256 的主仓 CLI](scripts/fwcheck_cli.py)。首次会下载 v0.3.0 的 `main.wasm`，也可用 `--cli PATH` 指定本地附件。P4 的报告和规则位于 `bridges/sarif/_build/reports/`。P5 以 `npm ci --ignore-scripts` 重建锁定依赖，输出 `vscode-extension/_build/moon-fwcheck.vsix`。

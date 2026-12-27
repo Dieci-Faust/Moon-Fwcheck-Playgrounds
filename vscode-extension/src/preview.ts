@@ -1,7 +1,7 @@
 import * as vs from "vscode";
 import { basename, dirname, extname, sep } from "node:path";
 import { sameBuffer } from "./bundle";
-import { diskIdentity, matches, readInput, sameFile, unchanged, type Input } from "./input";
+import { diskIdentity, matches, readInput, sameFile, unchanged, watchInputs, type Input } from "./input";
 import type { Finding, Trace } from "./extension";
 import { summary, type Run } from "./inspector";
 import { names, packetRow, revealPair, selectionsFor, steps, type Pair, type Row, type Side, type Target } from "./replay";
@@ -107,7 +107,7 @@ export function registerPreview(context: vs.ExtensionContext, run: Run, imported
   let watched: Input[] = [];
   let changes = 0;
   let serial = 0, navigation = 0, picker = 0;
-  const watchers: vs.Disposable[] = [];
+  let watcher: vs.Disposable | undefined;
   const changed = new vs.EventEmitter<void>();
   const view = vs.window.createTreeView<Row>("moon-fwcheck.preview", {
     treeDataProvider: {
@@ -131,7 +131,8 @@ export function registerPreview(context: vs.ExtensionContext, run: Run, imported
     active = undefined;
     watched = [];
     void vs.commands.executeCommand("setContext", "moon-fwcheck.previewReady", false);
-    for (const watcher of watchers.splice(0)) watcher.dispose();
+    watcher?.dispose();
+    watcher = undefined;
     view.description = undefined;
     view.message = message;
     changed.fire();
@@ -164,19 +165,13 @@ export function registerPreview(context: vs.ExtensionContext, run: Run, imported
 
   function watch(inputs: Input[]) {
     watched = inputs;
-    const paths = inputs.flatMap(input => [input.uri, input.resolved]);
-    for (const folder of new Set(paths.map(f => dirname(f.fsPath)))) {
-      const watcher = vs.workspace.createFileSystemWatcher(new vs.RelativePattern(vs.Uri.file(folder), "*"));
-      // A delayed file event may describe a write that preceded this comparison.
-      const check = (uri: vs.Uri) => {
-        if (watched !== inputs || !inputs.some(input => matches(input, uri))) return;
-        changes++;
-        const session = active;
-        if (!session) return;
-        void validate(session.inputs).catch(() => { if (active === session) reset(stale); });
-      };
-      watchers.push(watcher, watcher.onDidChange(check), watcher.onDidCreate(check), watcher.onDidDelete(check));
-    }
+    watcher = watchInputs(inputs, () => {
+      if (watched !== inputs) return;
+      changes++;
+      const session = active;
+      if (!session) return;
+      void validate(session.inputs).catch(() => { if (active === session) reset(stale); });
+    });
   }
 
   function present(session: Session) {
@@ -365,7 +360,7 @@ export function registerPreview(context: vs.ExtensionContext, run: Run, imported
   }
 
   context.subscriptions.push(
-    view, changed, { dispose: () => { job?.abort(); watchers.forEach(w => w.dispose()); } },
+    view, changed, { dispose: () => { job?.abort(); watcher?.dispose(); } },
     vs.workspace.onDidChangeTextDocument(e => { if (e.contentChanges.length) invalidate(e.document.uri); }),
     vs.workspace.onDidSaveTextDocument(doc => invalidate(doc.uri)),
     vs.workspace.onDidCloseTextDocument(doc => {

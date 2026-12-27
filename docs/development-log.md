@@ -7,6 +7,10 @@
 - [三平台 CI](../.github/workflows/minimal-consumer.yml)增加 Windows 和 macOS 安装宿主，保留 Ubuntu 的 Xvfb。安装后核对构建文件，12 组 CLI 对照共用一份结果摘要。
 - [Windows 本地验收](compatibility.md#p121-跨平台兼容性与可靠性)通过六模块双后端、P6–P10、Node 24 和 26、隔离安装及解包复验。公开下载仍为 v0.6.1。
 
+### 0.7.2 宿主复测修正
+
+[首次运行](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52045927579)暴露了 Windows 短路径和 Linux 新目录监听问题。测试入口展开临时目录短名，提前创建监听目录并验证真实通知。单文件导入和双版预览共用文件监听，在目录事件缺失时仍会按文件状态复核。新增外部硬链接写入后无需点击就作废预览的测试。文件事件注册中途失败时释放已建立的监听。
+
 ## 2026-12-26 · P12 双版预览与交互复测
 
 - 扩展开发版 0.7.0 新增[比较两版](../vscode-extension/README.md#直接比较两版规则)。[MoonBit](../bridges/vscode/engine/preview.mbt)保留查询顺序、重复项、未裁决原因和 UTF-16 位置。双版预览只读本地规则和查询，支持未保存编辑。已保存报告继续复算验证。

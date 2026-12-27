@@ -197,10 +197,8 @@ async function externalChange(watcher, file, write) {
 }
 
 async function checkPreviewFiles(opened) {
-  const parent = await fs.mkdtemp(path.join(process.env.FWCHECK_TEST_WORKSPACE, "别名 # "));
-  const dir = path.join(parent, "local");
-  await fs.mkdir(dir);
-  const alias = path.join(parent, "alias");
+  const dir = process.env.FWCHECK_WATCH_DIR;
+  const alias = path.join(path.dirname(dir), "alias");
   await fs.symlink(dir, alias, "junction"); // Directory symlink on POSIX.
   const uri = name => vscode.Uri.file(path.join(dir, name));
   const before = uri("rules.v4"), after = uri("after.v4"), packets = uri("query.json");
@@ -247,6 +245,9 @@ async function checkPreviewFiles(opened) {
   try {
     const fresh = await compare();
     assert.equal(fresh.summary.verdictChanged, 1, "reverting an alias removes the conflict");
+    // Establish that the directory is being observed before the one rename.
+    const probe = uri("probe.txt").fsPath;
+    await externalChange(watcher, probe, () => fs.writeFile(probe, "ready"));
     await externalChange(watcher, packets.fsPath, () => fs.rename(replacement, packets.fsPath));
     const marker = uri("barrier.txt").fsPath;
     await externalChange(watcher, marker, () => fs.writeFile(marker, "ready"));

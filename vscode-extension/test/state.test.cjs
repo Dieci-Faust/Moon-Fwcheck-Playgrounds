@@ -1,6 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const { execFileSync } = require("node:child_process");
 const { createHash } = require("node:crypto");
 const fs = require("node:fs/promises");
 const { registerHooks } = require("node:module");
@@ -60,6 +61,8 @@ hooks.deregister();
 
 async function fixture(t) {
   const dir = await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()), "state # "));
+  let close;
+  t.after(() => close?.());
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
   const at = name => file(path.join(dir, name));
   const before = "-A INPUT -j DROP", after = "-A INPUT -j ACCEPT";
@@ -68,11 +71,30 @@ async function fixture(t) {
   const compare = data => JSON.parse(preview(data.before, data.after, data.packets, "ipv4"));
   const files = { "before.v4": before, "after.v4": after, "packets.json": packets };
   for (const [name, text] of Object.entries(files)) await fs.writeFile(at(name).fsPath, text);
-  return { at, files, compare };
+  function openPreview(run = compare) {
+    registerPreview({ subscriptions: [] }, async data => run(data), () => undefined);
+    close = command.closePreview;
+  }
+  return { at, files, compare, openPreview };
 }
 
+test("partially registered watchers are released if a subscription fails", t => {
+  let live = 0;
+  function acquire() {
+    live++;
+    return { dispose() { live--; } };
+  }
+  t.mock.method(workspace, "createFileSystemWatcher", () => ({
+    ...acquire(), onDidChange: acquire, onDidCreate: acquire,
+    onDidDelete() { throw new Error("subscription failed"); },
+  }));
+  const uri = file(path.join(os.tmpdir(), "input.v4"));
+  assert.throws(() => input.watchInputs([{ uri, resolved: uri }], () => {}), /subscription failed/);
+  assert.equal(live, 0);
+});
+
 test("a watcher event during final preview validation cannot publish an outdated verdict", async t => {
-  const { at, compare } = await fixture(t);
+  const { at, compare, openPreview } = await fixture(t);
   const before = at("before.v4"), after = at("after.v4"), queries = at("packets.json");
   let changed, validating = false, injected = false;
   t.mock.method(workspace, "createFileSystemWatcher", () => watcher(fn => { changed = fn; }));
@@ -86,10 +108,10 @@ test("a watcher event during final preview validation cannot publish an outdated
     }
     return snapshot;
   });
-  registerPreview({ subscriptions: [] }, async data => {
+  openPreview(data => {
     validating = true;
     return compare(data);
-  }, () => undefined);
+  });
   const result = await command.compare(before, after, queries);
   assert.ok(injected);
   assert.equal(result, false);
@@ -97,8 +119,32 @@ test("a watcher event during final preview validation cannot publish an outdated
   assert.equal((await command.refreshPreview()).summary.same, 1);
 });
 
+test("an external hard-link edit invalidates the idle preview without VS Code file events", async t => {
+  const { at, files, openPreview } = await fixture(t);
+  const before = at("before.v4"), link = at("other/linked.v4");
+  await fs.mkdir(path.dirname(link.fsPath));
+  await fs.link(before.fsPath, link.fsPath);
+  const view = {};
+  t.mock.method(window, "createTreeView", () => view);
+  openPreview();
+  const result = await command.compare(before, at("after.v4"), at("packets.json"));
+  assert.equal(result.summary.verdictChanged, 1);
+  assert.ok(view.description);
+
+  // The VS Code watcher stub emits nothing. Observe only the displayed state:
+  // filtering, jumping or refreshing would independently re-read the inputs.
+  execFileSync(process.execPath, ["-e", "require('node:fs').writeFileSync(process.argv[1], process.argv[2])",
+    link.fsPath, files["after.v4"]]);
+  assert.equal(await fs.readFile(before.fsPath, "utf8"), files["after.v4"]);
+  await t.waitFor(() => {
+    assert.equal(view.description, undefined);
+    assert.match(view.message, /已失效/);
+  }, { timeout: 8000 });
+  assert.equal((await command.refreshPreview()).summary.same, 1);
+});
+
 test("a clean editor returned through the canonical path must still match the preview", async t => {
-  const { at, compare } = await fixture(t);
+  const { at, openPreview } = await fixture(t);
   await fs.mkdir(at("rules").fsPath);
   await fs.symlink(at("rules").fsPath, at("alias").fsPath, "junction");
   const canonical = at("rules/before.v4"), alias = at("alias/before.v4");
@@ -112,7 +158,7 @@ test("a clean editor returned through the canonical path must still match the pr
   t.mock.method(workspace, "openTextDocument", uri => uri.fsPath === alias.fsPath ? doc : open(uri));
   t.mock.method(window, "showTextDocument", async document =>
     ({ document, set selection(_) { selected++; }, revealRange() {} }));
-  registerPreview({ subscriptions: [] }, async data => compare(data), () => undefined);
+  openPreview();
   const result = await command.compare(alias, at("after.v4"), at("packets.json"));
   assert.equal(result.summary.verdictChanged, 1);
   const jump = () => command.previewJump(0, "stop", undefined, result.id);

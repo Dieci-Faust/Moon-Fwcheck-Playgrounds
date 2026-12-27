@@ -1,7 +1,8 @@
 import * as vs from "vscode";
 import { createHash } from "node:crypto";
 import { realpath, stat } from "node:fs/promises";
-import type { BigIntStats } from "node:fs";
+import { unwatchFile, watchFile, type BigIntStats } from "node:fs";
+import { dirname } from "node:path";
 import { sameBuffer } from "./bundle";
 
 export type Input = {
@@ -36,6 +37,37 @@ export async function dirtyAliases(except?: vs.Uri) {
 
 export function matches(input: Input, uri: vs.Uri) {
   return sameFile(input.uri, uri) || sameFile(input.resolved, uri);
+}
+
+// VS Code's recursive workspace watcher can miss a newly created subtree.
+// A write through another hard link may also have no event at this path.
+// Poll only metadata for the selected files. The caller rechecks the actual
+// snapshot on changes, so delayed or duplicate notifications are harmless.
+export function watchInputs(inputs: Input[], changed: () => void): vs.Disposable {
+  const paths = inputs.flatMap(input => [input.uri, input.resolved]);
+  const watchers: vs.Disposable[] = [];
+  const check = (uri: vs.Uri) => {
+    if (inputs.some(input => matches(input, uri))) changed();
+  };
+  const dispose = () => { for (const watcher of watchers.splice(0)) watcher.dispose(); };
+  try {
+    for (const folder of new Set(paths.map(uri => dirname(uri.fsPath)))) {
+      const watcher = vs.workspace.createFileSystemWatcher(new vs.RelativePattern(vs.Uri.file(folder), "*"));
+      // Keep each handle available to dispose even if the next registration fails.
+      watchers.push(watcher);
+      watchers.push(watcher.onDidChange(check));
+      watchers.push(watcher.onDidCreate(check));
+      watchers.push(watcher.onDidDelete(check));
+    }
+    for (const { uri } of inputs) {
+      watchFile(uri.fsPath, { persistent: false, interval: 1000 }, changed);
+      watchers.push({ dispose: () => unwatchFile(uri.fsPath, changed) });
+    }
+    return { dispose };
+  } catch (error) {
+    dispose();
+    throw error;
+  }
 }
 
 function checkBOM(text: string) {
