@@ -54,7 +54,8 @@ test("empty window offers comparison and verified replay as separate actions", (
   assert.equal(fields.workspace.hidden, true);
   fields.compare.click();
   fields.replay.click();
-  assert.deepEqual(sent, [{ type: "compare", revision: 2 }, { type: "replay", revision: 2 }]);
+  fields.rangeReport.click();
+  assert.deepEqual(sent, ["compare", "replay", "rangeReport"].map(type => ({ type, revision: 2 })));
 });
 
 test("sidebar binds both rule locations and ignores stale searches after an edit", () => {

@@ -2,6 +2,21 @@
 
 2026-12-26 · 基线为 [`Dieci-Faust/moon_fwcheck@0.3.0`](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0)。P1 的[模块清单](../bridges/minimal-consumer/moon.mod)只有这一项依赖。下面列出的其他包用于独立试验。
 
+## P15 外部范围比较报告
+
+2026-12-29 · Windows x64，MoonBit 0.1.20261218、moonc 1.0.0-rc3、Node.js 26.13.0、Python 3.12.6、VS Code 1.151.1。扩展源码 0.10.0 沿用 Moon-Fwcheck 0.3.0 注册表依赖和原有 npm 开发依赖。M18 的输入格式固定在[上游 `386e411`](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/386e411c9cdebaacb054f087d2387673b885abc1/docs/m18.md)，无需本地 M18 可执行文件。
+
+| 复测 | 本地结果 |
+| --- | --- |
+| [引擎](../bridges/vscode/engine/range_wbtest.mbt)和[后台读取](../vscode-extension/test/range.test.cjs) | 编辑器 Wasm、JS 各 51 项，Node 共 62 项。11 个原始报告与预期逐项吻合。另测两侧地址与端口均取完整闭区间，未知组合数为 2 的 288 次方 |
+| [真实宿主](../vscode-extension/test/host.cjs) | 空窗口和已有工程均成功安装并打开单份报告。改动磁盘字节、通过硬链接编辑未保存时旧页过期。Windows 本次未获创建文件符号链接的系统权限，目录联接分支已实跑 |
+| P12、P13、P14 | 12 组预览的固定摘要未变。11 组策略报告在两个入口均通过，伪造字段和删除推定前提后重算摘要的副本仍被拒绝 |
+| 三套演示和四地址评审 | 用本地 ZIP 中的 VSIX 重新打开。四包第 4 项两侧均放行，停止在第 6、8 行。SSH 收回 `192.0.2.128/25`。66 条抓包记录有 33 个裁决变化、17 个路径变化、16 个相同。四地址反例为 `.0`，回归代表包为 `.2` |
+
+另做一次本地兼容性抽查。用上游 Native CLI 在全局、局部分区下切换入口、用户链、四轴范围和预算，358 份 JSON 中有 132 份不同、16 份等价、176 份未知和 34 份仅诊断。逐格用 Python 地址整数与闭区间长度核对四项统计，未见差异。另有 4 次非法接口请求只产生标准错误。此项只对照输出结构和汇总，不能验证上游的规则语义。常规自动化固定使用[仓内样例](../vscode-extension/test/fixtures/m18/)。
+
+P10 检查程序摘要覆盖编辑器引擎源文件，因此本次有变化。用新目录运行 `python scripts/check_review.py --demo _build/p15-review-demo` 通过，保留[旧版本复验方式](review.md#复验旧记录)。
+
 ## Moon-Nftcheck 联合回放
 
 2026-12-27 · Windows，MoonBit 0.1.20261126，Node.js 26.13.0。[下游模块](../bridges/nftcheck/moon.mod)直接导入 Moon-Nftcheck 0.1.0 和 Moon-Fwcheck 0.3.0 的注册表根包。Wasm 与 JS 各通过 9 项，三份规则的 12 条结果逐字节符合[手写预期](../bridges/nftcheck/fixtures/expected.txt)。另用 Wasm 命令核对文件、MoonCap 标准输入、BOM 和 CRLF。最后一条报文缺少接口或地址不合法时退出 2，标准输出为空。

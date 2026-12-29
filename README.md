@@ -6,7 +6,7 @@
 
 **第一次使用选 ZIP**，无需登录 GitHub。包内有扩展、[中文上手说明](docs/quickstart.txt)和[三套演示](#选一个演示)。从 v0.6.1 或 v0.8.0 升级时可只安装 VSIX，继续使用原来的演示文件夹。
 
-[比较两版规则](#直接比较两版规则) · [看懂未裁决](#为什么有时无法裁决) · [区分既有违反和新增回归](#区分既有违反和新增回归) · [复核判定依据](#怎样复核判定依据)
+[比较两版规则](#直接比较两版规则) · [打开范围比较报告（源码版）](#打开范围比较报告) · [看懂未裁决](#为什么有时无法裁决) · [区分既有违反和新增回归](#区分既有违反和新增回归) · [复核判定依据](#怎样复核判定依据)
 
 ## 第一次用，先装 VS Code 扩展
 
@@ -62,6 +62,18 @@ Windows、Linux 和 macOS 上使用同一套离线 iptables 规则模型。请�
 
 换一套演示时，再点「打开回放报告」，选择对应文件夹**顶层**的清单。展开记录，点「首次分歧」和「停止位置」对照两侧源码。
 
+## 打开范围比较报告
+
+**源码版 0.10.0 新增，公开试用包 v0.9.0 尚未包含。** [构建并安装 VSIX](bridges/vscode/README.md#在仓库根目录构建)后，点盾牌侧栏「打开范围比较报告」，选择 [05-budget-7/report.json](vscode-extension/test/fixtures/m18/05-budget-7/report.json)。只需这一个文件，无需安装生成报告的 CLI。
+
+在 `filter/FORWARD`，IPv6 UDP 从 `lan0` 转到 `wan0`。总共只给了 7 步。目的端口 53 从第 7 行放行变为第 4 行默认丢弃，54 仍然未知。勾选「动作未变」可查看 52，两边都丢弃。格号沿用原报告，从 0 开始。
+
+![VS Code 范围比较报告，格 1 收回放行，格 2 仍未知](docs/range-report.png)
+
+再试 [10-ssh](vscode-extension/test/fixtures/m18/10-ssh/)。用「比较两版」选择该目录的两份规则和 `packets.json`，四条查询全相同。再打开同目录的 `report.json`，固定 TCP 22 等条件，256 个来源只有 `192.0.2.10` 保留放行，其余 255 个收回放行。这个样例和试用包中缩到 `/25` 的策略演示使用了不同的新版规则。
+
+**外部报告，未复算。** [查看器](vscode-extension/README.md#打开范围比较报告)检查单份 JSON 内的区域覆盖、步数和结论。四项统计按地址和端口组合计数，无法据此推算实际流量或服务可达性。行号只供核对，不从报告中的 URI 打开源码。[全部 11 组样例与来源](vscode-extension/test/fixtures/m18/)。
+
 ## 区分既有违反和新增回归
 
 在 0.9.0 中打开整包里的 `moon-fwcheck-policy/policy.json`，展开第 1 项。「新增回归」是旧版符合、新版违反的地址。点「代表包 · 新版首个反例」定位两侧的停止行。沿着下方的「旧版」和「新版」步骤核对这一个地址的执行路径。
@@ -93,7 +105,7 @@ Windows、Linux 和 macOS 上使用同一套离线 iptables 规则模型。请�
 
 本仓是 [Moon-Fwcheck](https://github.com/Dieci-Faust/Moon-Fwcheck) 的下游实验仓。七个独立模块从 Mooncakes 引入已发布的包，主仓保持零第三方依赖。可以[自行构建 VSIX](bridges/vscode/README.md#在仓库根目录构建)，也可以用下面的命令复验报告。
 
-**P0–P10、P12、P12.1、P13、P14 已实现** · [跨机评审](docs/review.md) · [路线图与下一步](ROADMAP.md) · [开发交接](agent.md) · [兼容性实测](docs/compatibility.md) · [开发日志](docs/development-log.md)
+**P0–P10、P12、P12.1、P13、P14、P15 已实现** · [跨机评审](docs/review.md) · [路线图与下一步](ROADMAP.md) · [开发交接](agent.md) · [兼容性实测](docs/compatibility.md) · [开发日志](docs/development-log.md)
 
 ### 在本地生成和复验
 
@@ -200,7 +212,7 @@ python scripts/review.py --baseline bridges/policy/fixtures --candidate bridges/
 | [P2 IPSet](bridges/ipset/) | `tc-adventureking/ipset@0.3.4` 归并地址清单。12 项变 6 项，40 个样例裁决一致，另有跨规则归并改变裁决的反例 | `python scripts/check_consumer.py ipset` |
 | [P3 MoonCap](bridges/mooncap/) | `usagi-star/mooncap@0.1.0` 解码离线记录，保留方向、顺序和重复项 | `python scripts/check_consumer.py mooncap` |
 | [P4 SARIF 汇流](bridges/sarif/) | MoonBit 合并完整 run，`bobzhang/jsonschema@0.1.7` 校验结构，再与原件逐字段对照，检出丢失的路径 | `python scripts/check_consumer.py sarif` |
-| [P5/P12 VS Code](bridges/vscode/) | 双版预览对照 CLI，定位首次分歧、停止位置及解析错误，完整选中 `BAD🌙`。构建扩展需 npm | `python scripts/check_consumer.py vscode` |
+| [P5/P12/P15 VS Code](bridges/vscode/) | 双版预览对照 CLI，定位首次分歧、停止位置及解析错误，完整选中 `BAD🌙`。核对 11 份范围比较报告。构建扩展需 npm | `python scripts/check_consumer.py vscode` |
 | [P7/P9/P10/P13/P14 策略验证](bridges/policy/) | 用 IPSet 计算回归并选包，按要求区分违反来源、放行和拒绝方式变化 | `python scripts/check_consumer.py policy` |
 | [Moon-Nftcheck 联合回放](bridges/nftcheck/) | 用 `Dieci-Faust/moon_nftcheck@0.1.0` 追踪 nftables 单链、多链和同优先级链，与 iptables INPUT 逐包对照 | `python scripts/check_consumer.py nftcheck` |
 

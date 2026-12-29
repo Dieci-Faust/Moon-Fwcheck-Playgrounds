@@ -42,7 +42,7 @@ function exactKeys(value: unknown, keys: readonly string[]) {
     Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
 }
 
-// Only names from the fixed layout are passed here. Check the opened file
+// Only direct children of a checked directory are passed here. Check the opened file
 // against the directory entry and never read beyond its advertised size + 1.
 async function readFile(dir: string, name: string, limit: number) {
   const file = join(dir, name);
@@ -170,10 +170,26 @@ function checkReports(files: Record<string, string>) {
   }
 }
 
+export function localPath(path: string) {
+  return typeof path === "string" && isAbsolute(path) && !path.split(/[\\/]/).includes("..") &&
+    (process.platform !== "win32" || /^[a-z]:[\\/][^:]+$/i.test(path));
+}
+
+// The selected JSON is the only input. Neither source URI from the report
+// participates in path resolution, including when checking a stale snapshot.
+export async function readRangeReport(path: string, expected?: string) {
+  if (!localPath(path) || !/\.json$/i.test(path)) throw new Error("请选择本地范围比较报告 JSON");
+  const bytes = await readFile(dirname(path), basename(path), 16 << 20);
+  const fingerprint = digest(bytes);
+  if (expected !== undefined) {
+    if (expected !== fingerprint) throw new Error("范围比较报告已变化，请重新打开");
+    return { verified: true };
+  }
+  return { fingerprint, raw: decode(bytes, "范围比较报告") };
+}
+
 async function localDirectory(manifestPath: string, allowed: string[]) {
-  if (!isAbsolute(manifestPath) || !allowed.includes(basename(manifestPath)) ||
-      manifestPath.split(/[\\/]/).includes("..") ||
-      (process.platform === "win32" && !/^[a-z]:[\\/]/i.test(manifestPath))) {
+  if (!localPath(manifestPath) || !allowed.includes(basename(manifestPath))) {
     throw new Error("请选择本地目录中的 replay.json、policy.json、regressions.json 或 capture.json");
   }
   const dir = dirname(manifestPath);

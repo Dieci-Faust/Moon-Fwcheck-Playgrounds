@@ -2,7 +2,7 @@
 
 ## 从哪里开始
 
-当前已实现 **P0–P10、P12、P12.1、P13、P14**，[扩展源码](vscode-extension/package.json)为 0.9.0，[公开试用包为 v0.9.0](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.9.0)。源码另含 [Moon-Nftcheck 联合回放](bridges/nftcheck/)，不随 v0.9.0 扩展分发。维护目标是用已发布的 MoonBit 社区包组成可复现的应用。优先保证裁决、未裁决原因、报告和源码坐标准确，再评估精简主仓的可能性。开发在本仓完成，主仓独立、零第三方依赖。
+当前已实现 **P0–P10、P12、P12.1、P13、P14、P15**，[扩展源码](vscode-extension/package.json)为 0.10.0，[公开试用包为 v0.9.0](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.9.0)。[P15 范围比较报告](#p15-外部范围报告)和 [Moon-Nftcheck 联合回放](bridges/nftcheck/)均未随 v0.9.0 扩展分发。维护目标是用已发布的 MoonBit 社区包组成可复现的应用。优先保证裁决、未裁决原因、报告和源码坐标准确，再评估精简主仓的可能性。开发在本仓完成，主仓独立、零第三方依赖。
 
 | 想了解什么 | 从这里看 |
 | --- | --- |
@@ -68,7 +68,7 @@ python scripts/check_consumer.py policy
 python scripts/check_consumer.py nftcheck
 ```
 
-公开案例和初筛另跑以下命令。最后两条分别需要主仓固定版本的 M10 文件和上一步生成的编辑器引擎。
+公开案例和初筛另跑以下命令。最后两条分别需要[主仓固定版本的 M10 文件](docs/holdout.md#离线试跑)和上一步生成的编辑器引擎。主仓当前工作树的 `seen.json` 可能比固定版更新。可将 `647faa3` 的三份文件按原目录取到 `_build/m10-source`，把 `--fwcheck` 改指该目录，保留摘要校验。
 
 ```sh
 python scripts/check_cases.py
@@ -86,7 +86,7 @@ node scripts/check_case_editor.mjs
 | [P2 IPSet](bridges/ipset/) | 6 | 每族 6 项变 3 项、20 次裁决一致、步数 112 → 63。跨过例外规则合并的反例必须改变裁决 |
 | [P3/P8 MoonCap](bridges/mooncap/) | 21 | 四包比较有 2 个裁决变化、1 个路径变化和 1 个相同。第 4 项从第 6 行分歧，新版第 8 行放行 |
 | [P4 SARIF](bridges/sarif/) | 11 | 3 个 run 各含 7、4、3 条结果，保留 8 条追踪和 4 处关联位置。删掉 `codeFlows` 仍符合 Schema，但合并工具 `--verify` 必须退出 1 |
-| [P5/P12 编辑器](bridges/vscode/) | 45 | `unicode.v6` 选中 `BAD🌙`，1800 行样例命中第 137、1671 行。另有 47 项 Node 测试、12 组双版 CLI 对照及跨平台结果摘要和 VSIX 打包检查 |
+| [P5/P12/P15 编辑器](bridges/vscode/) | 51 | `unicode.v6` 选中 `BAD🌙`，1800 行样例命中第 137、1671 行。另有 62 项 Node 测试、12 组双版 CLI 对照、11 份 M18 范围报告、跨平台摘要和 VSIX 打包检查 |
 | [P7/P9/P10/P13/P14 策略集合](bridges/policy/) | 32 | 确认回归为 `192.0.2.2/31`。核对最小地址、区域索引和追踪坐标。分开统计旧版已违反、符合或未知的部分 |
 | [Moon-Nftcheck](bridges/nftcheck/) | 9 | 复核 3 份 nft 规则 × 4 条查询的最终动作、路径和行列。第 2 条在多链中先放行再丢弃，同级链按必经和可能分别显示 |
 
@@ -179,6 +179,12 @@ SARIF 合并保留完整 run，外部对照不能覆盖原件。固定样例有�
 用[带接口条件的旧版](bridges/policy/fixtures/four/before-unknown.v4)生成报告。打开 `regressions.json` 后，同一项内 `.0` 为既有违反，`.1` 缺少入站接口、无法归因，`.2/31` 为新增回归。点首个反例两侧均到第 2 行，点回归代表包选中旧版第 4 行、新版第 2 行。打开同目录 `policy.json` 仍能看三类地址，只显示原代表包的路径。两种入口都应拒绝在投影中写入额外归因字段后重算摘要的副本。
 
 改动 [MoonBit 集合运算](bridges/policy/engine/project.mbt)时同步核对 P7 投影、P9 选包和 P10 计数。逐项检查三类互斥且并集为新版违反，新版未裁决另列。复测多段展开、重复项、稀疏索引、切换报告、推定默认放行及没有坐标的路径。范围列表不跳转，不能用某个代表包替代全网段的路径。
+
+### P15 外部范围报告
+
+从盾牌点「打开范围比较报告」。[后台读取器](vscode-extension/src/worker.mjs)只接收用户选择的本地 JSON。[MoonBit](bridges/vscode/engine/range.mbt)在原始文本上检查重复键、整数、闭区间、覆盖、预算和结论，[路径检查](bridges/vscode/engine/range_trace.mbt)保留入口与停止链的区别。没有原规则和准入证据，始终标明「外部报告，未复算」。不要解析报告中的 URI 为文件，不提供跳转。检查目录链接、硬链接下的未保存编辑、换文件和读取期间变动。
+
+用 [11 组样例](vscode-extension/test/fixtures/m18/)按[验收表](ROADMAP.md#p15-打开范围比较报告)复测。[格号](vscode-extension/src/rangeView.ts)从 0 起，`firstDifference` 是首差格，和回放的路径分歧分开。四个计数保留十进制字符串。复测 [05 的实际窗口](docs/range-report.png)、06 缺出接口、10 的四包全同与 255 个来源收回放行，以及 11 的超大计数。原件保留交接字节，改动时同步核对许可、清单和[已见排除](docs/holdout.md#维护排除记录)。运行期不依赖 M18 CLI。修改引擎后 P10 检查程序摘要会变化，使用新的 `--demo` 目录。
 
 ### P10 可信输入与复验
 

@@ -35,7 +35,9 @@ export async function dirtyAliases(except?: vs.Uri) {
   return new Set(await Promise.all(docs.map(doc => diskIdentity(doc.uri.fsPath))));
 }
 
-export function matches(input: Input, uri: vs.Uri) {
+type WatchedFile = Pick<Input, "uri" | "resolved">;
+
+export function matches(input: WatchedFile, uri: vs.Uri) {
   return sameFile(input.uri, uri) || sameFile(input.resolved, uri);
 }
 
@@ -43,8 +45,8 @@ export function matches(input: Input, uri: vs.Uri) {
 // A write through another hard link may also have no event at this path.
 // Poll only metadata for the selected files. The caller rechecks the actual
 // snapshot on changes, so delayed or duplicate notifications are harmless.
-export function watchInputs(inputs: Input[], changed: () => void): vs.Disposable {
-  const paths = inputs.flatMap(input => [input.uri, input.resolved]);
+export function watchInputs(inputs: WatchedFile[], changed: () => void): vs.Disposable {
+  const paths = inputs.flatMap(({ uri, resolved }) => sameFile(uri, resolved) ? [uri] : [uri, resolved]);
   const watchers: vs.Disposable[] = [];
   const check = (uri: vs.Uri) => {
     if (inputs.some(input => matches(input, uri))) changed();

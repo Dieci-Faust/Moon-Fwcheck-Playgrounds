@@ -1,7 +1,8 @@
 import { parentPort, workerData } from "node:worker_threads";
 import { basename } from "node:path";
-import { review, replay, replayBatch, preview, searchRules, traceBatch } from "./engine.mjs";
-import { loadBundle, loadCapture, loadRegressions } from "./bundle.js";
+import { review, replay, replayBatch, preview, searchRules, traceBatch, rangeReport } from "./engine.mjs";
+import { loadBundle, loadCapture, loadRegressions, readRangeReport } from "./bundle.js";
+import { rangeHtml } from "./rangeView.js";
 import { isDeepStrictEqual } from "node:util";
 
 function reproduce(bundle) {
@@ -62,7 +63,21 @@ async function openReplay({ manifest, fingerprint }) {
     fingerprint: extended?.fingerprint ?? bundle.fingerprint };
 }
 
-if (workerData.manifest) {
+async function openRange({ rangeReport: path, fingerprint, display }) {
+  const snapshot = await readRangeReport(path, fingerprint);
+  if (snapshot.verified) return snapshot;
+  // Validate the original tokens before JSON.parse can discard duplicate keys
+  // or round a number. Render long paths here, off the extension host.
+  const projection = JSON.parse(rangeReport(snapshot.raw));
+  if (projection.error) return projection;
+  const report = JSON.parse(snapshot.raw);
+  const result = { projection, fingerprint: snapshot.fingerprint };
+  return display ? { ...result, html: rangeHtml(basename(path), report, projection) } : { ...result, report };
+}
+
+if (Object.hasOwn(workerData, "rangeReport")) {
+  parentPort.postMessage(await openRange(workerData).catch(e => ({ error: e.message })));
+} else if (workerData.manifest) {
   parentPort.postMessage(await openReplay(workerData).catch(e => ({ error: e.message })));
 } else if (workerData.preview === true) {
   const { before, after, packets, family } = workerData;

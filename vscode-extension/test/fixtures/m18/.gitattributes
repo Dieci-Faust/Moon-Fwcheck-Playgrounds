@@ -1,0 +1,7 @@
+# Keep the original CRLF bytes from the handoff for SHA256SUMS.txt.
+*.v4 -text !eol whitespace=cr-at-eol
+*.v6 -text !eol whitespace=cr-at-eol
+10-ssh/packets.json -text !eol whitespace=cr-at-eol
+LICENSE -text !eol whitespace=cr-at-eol
+.gitattributes text eol=lf
+SHA256SUMS.txt text eol=lf

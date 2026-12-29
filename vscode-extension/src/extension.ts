@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { Worker } from "node:worker_threads";
 import { registerReplay } from "./replay";
 import { registerPreview } from "./preview";
+import { registerRange } from "./range";
 import { Inspector, family, preset, range, rules, reveal } from "./inspector";
 
 type Document = vscode.TextDocument;
@@ -107,6 +108,7 @@ function runWorker<T>(workerData: Record<string, unknown>, signal?: AbortSignal)
 export function activate(context: vscode.ExtensionContext) {
   const { window, workspace, commands, languages } = vscode;
   registerReplay(context, runWorker);
+  registerRange(context, runWorker);
   const problems = languages.createDiagnosticCollection("moon-fwcheck");
   const timers = new Map<Document, NodeJS.Timeout>();
   const snapshots = new Map<Document, Snapshot>();

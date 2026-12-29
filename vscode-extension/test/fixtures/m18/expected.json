@@ -1,0 +1,268 @@
+{
+  "commit": "386e411c9cdebaacb054f087d2387673b885abc1",
+  "targets": [
+    "wasm",
+    "native"
+  ],
+  "counts": [
+    "gained",
+    "lost",
+    "sameVerdict",
+    "unknown"
+  ],
+  "cases": [
+    {
+      "folder": "01-forward",
+      "argv": [
+        "compare-range",
+        "before.v6",
+        "after.v6",
+        "query.json",
+        "--partition",
+        "global",
+        "--family",
+        "ipv6"
+      ],
+      "exitCode": 4,
+      "verdict": "DIFFERENT",
+      "firstDifference": 1,
+      "stepsUsed": 11,
+      "expected": [
+        "0",
+        "1",
+        "2",
+        "0"
+      ]
+    },
+    {
+      "folder": "02-input",
+      "argv": [
+        "compare-range",
+        "before.v6",
+        "after.v6",
+        "query.json",
+        "--partition",
+        "global",
+        "--family",
+        "ipv6"
+      ],
+      "exitCode": 0,
+      "verdict": "EQUIVALENT",
+      "firstDifference": null,
+      "stepsUsed": 4,
+      "expected": [
+        "0",
+        "0",
+        "3",
+        "0"
+      ]
+    },
+    {
+      "folder": "03-output",
+      "argv": [
+        "compare-range",
+        "before.v6",
+        "after.v6",
+        "query.json",
+        "--partition",
+        "global",
+        "--family",
+        "ipv6"
+      ],
+      "exitCode": 0,
+      "verdict": "EQUIVALENT",
+      "firstDifference": null,
+      "stepsUsed": 10,
+      "expected": [
+        "0",
+        "0",
+        "3",
+        "0"
+      ]
+    },
+    {
+      "folder": "04-budget-6",
+      "argv": [
+        "compare-range",
+        "before.v6",
+        "after.v6",
+        "query.json",
+        "--partition",
+        "global",
+        "--family",
+        "ipv6"
+      ],
+      "exitCode": 3,
+      "verdict": "UNKNOWN",
+      "firstDifference": null,
+      "stepsUsed": 6,
+      "expected": [
+        "0",
+        "0",
+        "1",
+        "2"
+      ]
+    },
+    {
+      "folder": "05-budget-7",
+      "argv": [
+        "compare-range",
+        "before.v6",
+        "after.v6",
+        "query.json",
+        "--partition",
+        "global",
+        "--family",
+        "ipv6"
+      ],
+      "exitCode": 4,
+      "verdict": "DIFFERENT",
+      "firstDifference": 1,
+      "stepsUsed": 7,
+      "expected": [
+        "0",
+        "1",
+        "1",
+        "1"
+      ]
+    },
+    {
+      "folder": "06-no-egress",
+      "argv": [
+        "compare-range",
+        "before.v6",
+        "after.v6",
+        "query.json",
+        "--partition",
+        "global",
+        "--family",
+        "ipv6"
+      ],
+      "exitCode": 3,
+      "verdict": "UNKNOWN",
+      "firstDifference": null,
+      "stepsUsed": 0,
+      "expected": [
+        "0",
+        "0",
+        "0",
+        "3"
+      ]
+    },
+    {
+      "folder": "07-ports-12",
+      "argv": [
+        "compare-range",
+        "before.v4",
+        "after.v4",
+        "query.json",
+        "--partition",
+        "global",
+        "--family",
+        "ipv4"
+      ],
+      "exitCode": 3,
+      "verdict": "UNKNOWN",
+      "firstDifference": null,
+      "stepsUsed": 12,
+      "expected": [
+        "0",
+        "0",
+        "6",
+        "26"
+      ]
+    },
+    {
+      "folder": "08-ports-13",
+      "argv": [
+        "compare-range",
+        "before.v4",
+        "after.v4",
+        "query.json",
+        "--partition",
+        "global",
+        "--family",
+        "ipv4"
+      ],
+      "exitCode": 4,
+      "verdict": "DIFFERENT",
+      "firstDifference": 3,
+      "stepsUsed": 13,
+      "expected": [
+        "2",
+        "0",
+        "6",
+        "24"
+      ]
+    },
+    {
+      "folder": "09-ports-41",
+      "argv": [
+        "compare-range",
+        "before.v4",
+        "after.v4",
+        "query.json",
+        "--partition",
+        "global",
+        "--family",
+        "ipv4"
+      ],
+      "exitCode": 4,
+      "verdict": "DIFFERENT",
+      "firstDifference": 3,
+      "stepsUsed": 41,
+      "expected": [
+        "6",
+        "2",
+        "24",
+        "0"
+      ]
+    },
+    {
+      "folder": "10-ssh",
+      "argv": [
+        "compare-range",
+        "before.v4",
+        "after.v4",
+        "query.json",
+        "--partition",
+        "global",
+        "--family",
+        "ipv4"
+      ],
+      "exitCode": 4,
+      "verdict": "DIFFERENT",
+      "firstDifference": 0,
+      "stepsUsed": 20,
+      "expected": [
+        "0",
+        "255",
+        "1",
+        "0"
+      ]
+    },
+    {
+      "folder": "11-ipv6-wide",
+      "argv": [
+        "compare-range",
+        "before.v6",
+        "after.v6",
+        "query.json",
+        "--partition",
+        "global",
+        "--family",
+        "ipv6"
+      ],
+      "exitCode": 3,
+      "verdict": "UNKNOWN",
+      "firstDifference": null,
+      "stepsUsed": 0,
+      "expected": [
+        "0",
+        "0",
+        "0",
+        "340282366920938463463374607431768211456"
+      ]
+    }
+  ]
+}

@@ -1,5 +1,12 @@
 # 开发日志
 
+## 2026-12-29 · P15 在 VS Code 打开外部范围报告
+
+- [源码版 0.10.0](../vscode-extension/package.json)在盾牌侧栏增加「打开范围比较报告」。[实际截图](range-report.png)展示转发的 UDP 53 收回放行和 54 未知同时成立。筛选保留原格号，左右停止链、行号及步骤分开显示。v0.9.0 公开附件未变。
+- [MoonBit](../bridges/vscode/engine/range.mbt)在原始文本上检查 JSON、四轴覆盖、代表包、路径记录、预算、首差与结论。计数使用任意精度整数。[视图](../vscode-extension/src/rangeView.ts)禁用脚本和命令链接，标注外部报告未复算。该入口不执行报告中的命令，不加载规则，不提供源码跳转。
+- [交接样例](../vscode-extension/test/fixtures/m18/)的 11 份报告与四包对照逐字节复现。六种规则按三个上游家族登记到[已见排除记录](holdout.md#维护排除记录)。本仓合计 17 个家族、45 个不同的 LF 摘要。固定 M10 下 22 项合成测试通过。
+- [本地验收](compatibility.md#p15-外部范围比较报告)通过七模块双后端、36 项公开查询、归档内核证据、P6–P10、P12–P15、VSIX 安装及三套演示。核对开发版 ZIP 的 48 个内部摘要，内外 VSIX 字节相同。
+
 ## 2026-12-27 · 接入 Moon-Nftcheck 0.1.0
 
 - [提交 `7aa8bc9`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/commit/7aa8bc95173bd6e963d9383a08d5141113ef16f1)将 Moon-Nftcheck 作为第七个源码模块接入。[三平台验收的 23 个作业](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52080615057)全部通过。已发布的 v0.9.0 扩展保持不变。

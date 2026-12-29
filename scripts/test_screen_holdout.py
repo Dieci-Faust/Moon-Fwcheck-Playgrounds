@@ -17,6 +17,7 @@ else:
 
 FWCHECK = None
 BRIDGES = holdout.ROOT / "bridges"
+M18 = holdout.ROOT / holdout.M18
 PUBLIC = {"openstack-neutron", "flannel", "moby", "kubernetes", "go-iptables"}
 NFTCHECK_SHARED = ("nftcheck/fixtures/multichain.nft", "nftcheck/fixtures/tied.nft",
                    "mooncap/fixtures/after.v4")
@@ -80,7 +81,7 @@ class InventoryTests(unittest.TestCase):
         families, digests = holdout.inventory(BRIDGES)
         files = holdout.public_files(BRIDGES)
         self.assertEqual((len(files), len(set(files.values()))), (29, 25))
-        self.assertEqual((len(families), len(digests)), (14, 40))
+        self.assertEqual((len(families), len(digests)), (17, 45))
         self.assertTrue(PUBLIC <= families)
         catalog = json.loads((BRIDGES / holdout.CASES.parent / "catalog.json").read_bytes())
         self.assertEqual(set(catalog), PUBLIC)
@@ -90,6 +91,28 @@ class InventoryTests(unittest.TestCase):
                 rule = BRIDGES / holdout.CASES / family / name
                 self.assertEqual(holdout.sha256(holdout.normalized(rule)), info["rulesSha256LF"])
                 self.assertIn(info["rulesSha256LF"], digests)
+
+    def test_m18_archive_bytes_and_normalized_rules(self):
+        manifest = (M18 / "SHA256SUMS.txt").read_text(encoding="utf-8")
+        expected = {line[66:]: line[:64] for line in manifest.splitlines()}
+        actual = {path.relative_to(M18).as_posix(): holdout.sha256(path.read_bytes())
+                  for path in M18.rglob("*") if path.is_file()
+                  and path.name not in {".gitattributes", "README.md", "SHA256SUMS.txt"}}
+        self.assertEqual(len(expected), 48)
+        self.assertEqual(expected, actual)
+        _, digests = holdout.inventory(BRIDGES)
+        files = holdout.public_files(M18)
+        self.assertEqual((len(files), len(set(files.values()))), (22, 6))
+        self.assertTrue(set(files.values()) <= digests)
+        for name, digest in files.items():
+            number = int(name[:2])
+            family = "rule-order" if number == 10 else "admin-ssh" if 7 <= number <= 9 else "dns-transports"
+            self.assertIn(digest, holdout.HISTORY[family])
+        read = holdout.normalized
+        target = M18 / "10-ssh/after.v4"
+        with patch.object(holdout, "normalized", lambda path: b"changed" if path == target else read(path)):
+            with self.assertRaisesRegex(holdout.ScreenError, "fixture paths"):
+                holdout.inventory(BRIDGES)
 
     def test_netpol_inputs_are_permanently_excluded(self):
         families, digests = holdout.inventory(BRIDGES)
@@ -128,9 +151,11 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(files[duplicate], files["mooncap/fixtures/before.v4"])
         missing = files.copy()
         del missing[duplicate]
+        m18 = holdout.public_files(M18)
         for changed in (missing, files | {duplicate: "a" * 64},
                         files | {"sarif/fixtures/extra.v4": files[duplicate]}):
-            with patch.object(holdout, "public_files", return_value=changed):
+            by_root = {BRIDGES: changed, M18: m18}
+            with patch.object(holdout, "public_files", side_effect=by_root.__getitem__):
                 with self.assertRaises(holdout.ScreenError):
                     holdout.inventory(BRIDGES)
         with patch.object(holdout, "HISTORY", {"retired": {"b" * 64}}):
@@ -278,6 +303,24 @@ class IntegrationTests(unittest.TestCase):
         self.assertEqual(groups[1]["ids"], ["related", "copy-0"])
         self.assertEqual([g["reason"] for g in groups],
                          ["seenFamily", "seenContent", "needsReview"] + ["seenContent"] * 9)
+
+    def test_m18_original_families_and_renamed_rules(self):
+        families = ("dns-transports", "admin-ssh", "rule-order")
+        rows = [candidate(f"edit-{i}", family, holdout.sha256(family.encode()))
+                for i, family in enumerate(families)]
+        rows.append(candidate("related", "alias-0", "a" * 64))
+        files = holdout.public_files(M18)
+        narrowed = files["10-ssh/after.v4"]
+        copies = [narrowed, *sorted(set(files.values()) - {narrowed})]
+        rows.extend(candidate(f"copy-{i}", f"alias-{i}", digest)
+                    for i, digest in enumerate(copies))
+        rows.append(candidate("other", "independent", "b" * 64))
+        self.metadata.write_text(json.dumps(rows), encoding="utf-8")
+        report = holdout.screen(FWCHECK, self.metadata)
+        self.assertEqual((report["excluded"], report["pending"]), (10, 1))
+        self.assertEqual(report["groups"][3]["ids"], ["related", "copy-0"])
+        self.assertEqual([g["reason"] for g in report["groups"]],
+                         ["seenFamily"] * 3 + ["seenContent"] * 6 + ["needsReview"])
 
     def test_netpol_family_aliases_and_unrelated_control(self):
         rows = [candidate("edit", "moon-netpol", "a" * 64),

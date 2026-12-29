@@ -382,6 +382,7 @@ export class Inspector implements vs.WebviewViewProvider {
     if (data.revision !== this.revision) return;
     if (data.type === "open" || data.type === "sample") return this.open(data.type === "sample");
     if (data.type === "replay") return vs.commands.executeCommand("moon-fwcheck.replay");
+    if (data.type === "rangeReport") return vs.commands.executeCommand("moon-fwcheck.openRangeReport");
     if (data.type === "compare") return vs.commands.executeCommand("moon-fwcheck.compare");
     if (data.type === "import") return this.importPackets();
     const doc = this.doc;

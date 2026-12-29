@@ -41,6 +41,14 @@
 
 扩展 0.9.0 在两个报告入口中列出新增放行、收回放行和拒绝方式变化。用[两地址对照](../policy/README.md#按网段核对放行变化)核对精确 DROP 和 NO_ACCEPT。两侧默认裁决和推定放行标记按规则快照复核。未裁决和推定默认放行的区间不计为确认的变化。
 
+## P15 只读范围报告
+
+在下方[构建](#在仓库根目录构建)源码版 0.10.0 后，按上文第 2 步安装生成的 VSIX。点「打开范围比较报告」选择一份 [M18 JSON](../../vscode-extension/test/fixtures/m18/)。[使用示例和截图](../../README.md#打开范围比较报告)展示总预算用尽时已确认的变化和剩余未知。v0.9.0 试用包与 Mooncakes 0.1.0 尚无此功能。
+
+- [读取器](../../vscode-extension/src/bundle.ts)只打开所选本地文件，限制为 16 MiB。后台线程把原始 JSON 文本交给 [MoonBit](engine/range.mbt) 的 `range_report`，JS 导出名为 `rangeReport`。失败返回带 `error` 的 JSON，策略输入诊断单独返回 `inputError`。完整报告返回 `counts` 和原序 `cells`，计数为十进制字符串。
+- 按四组闭区间确认每格在域内、两两不重叠、体积之和等于整个域。用 `BigInt` 相乘，完整双栈范围无需展开地址。[追踪检查](engine/range_trace.mbt)核对代表包、接口、调用与返回、停止位置和动作。[视图](../../vscode-extension/src/rangeView.ts)并列原始两侧证据，显示实际停止链。单份报告无法证明规则对整格成立。
+- [宿主](../../vscode-extension/src/range.ts)只绑定所选报告。文件变化或同一文件的其他路径有未保存编辑时，旧视图失效。摘要只核对读取的字节。视图禁用脚本和命令链接，不访问两侧 URI，也不从行号生成源码选区。
+
 ## 在仓库根目录构建
 
 需要 MoonBit、Python 3.10+、Node.js 24.5+ 和 npm。首次使用需能访问 Mooncakes、npm 和主仓发布附件。可用 `--cli PATH_TO_MAIN_WASM` 复用已有 v0.3.0 附件。
@@ -66,7 +74,7 @@ npm --prefix vscode-extension run test:host
 
 `--vsix` 仅传入刚构建的可信安装包。脚本从包内加载引擎，分别用 `policy.json` 和 `regressions.json` 打开 11 组报告，验证归因、放行变化和回放，拒绝伪造字段或删去推定放行前提后重算摘要的副本。接收网络产物时另用独立提供的 SHA-256 [验收](../../scripts/check_artifacts.py)。
 
-上述检查通过后，在仓库根目录运行 `python scripts/package_playgrounds.py`。生成的 `_build/Moon-Fwcheck-Playgrounds-0.9.0.zip` 内含安装包、[上手说明](../../docs/quickstart.txt)、许可证、三套合成演示及 `SHA256SUMS`。打包时只收录指定文件，保留已有同名 ZIP。新增回归和完整评审目录留在本地。
+上述检查通过后，在仓库根目录运行 `python scripts/package_playgrounds.py`。生成的 `_build/Moon-Fwcheck-Playgrounds-0.10.0.zip` 内含安装包、[上手说明](../../docs/quickstart.txt)、许可证、三套合成演示及 `SHA256SUMS`。打包时只收录指定文件，保留已有同名 ZIP。新增回归和完整评审目录留在本地，M18 样例单独随源码提供。
 
 Linux 无桌面环境时在 npm 命令前加 `xvfb-run -a`。默认下载固定版 VS Code 1.151.1，也可将 `VSCODE_EXECUTABLE_PATH` 设为已有的 VS Code 可执行文件（Windows 为 `Code.exe`）。[测试程序](../../vscode-extension/test/run.cjs)用临时配置和独立扩展目录安装 VSIX，在空窗口和已有工程里分别启动[真实宿主测试](../../vscode-extension/test/host.cjs)。预览测试只给两份规则和查询，核对筛选、原编号、双侧实际选区、交换方向、未保存修改和过期跳转。另测诊断、跨批第 2 与第 66 条、两类策略证据和过期报告拒绝行为。不会安装到个人配置。
 

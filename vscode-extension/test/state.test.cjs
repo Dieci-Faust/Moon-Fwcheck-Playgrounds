@@ -60,6 +60,7 @@ const hooks = registerHooks({
 const input = require("../dist/input.js");
 const { registerPreview } = require("../dist/preview.js");
 const { registerReplay } = require("../dist/replay.js");
+const { registerRange } = require("../dist/range.js");
 hooks.deregister();
 
 async function fixture(t) {
@@ -94,6 +95,51 @@ test("partially registered watchers are released if a subscription fails", t => 
   const uri = file(path.join(os.tmpdir(), "input.v4"));
   assert.throws(() => input.watchInputs([{ uri, resolved: uri }], () => {}), /subscription failed/);
   assert.equal(live, 0);
+});
+
+test("only the current range report can publish, including during the final fingerprint check", async t => {
+  const { at } = await fixture(t);
+  const report = at("packets.json");
+  let changed;
+  const panels = [];
+  const listener = () => ({ dispose() {} });
+  t.mock.method(workspace, "createFileSystemWatcher", () => watcher(fn => { changed = fn; }));
+  t.mock.method(workspace, "onDidChangeTextDocument", listener);
+  t.mock.method(workspace, "onDidSaveTextDocument", listener);
+  window.createWebviewPanel = (_type, _title, _column, options) => {
+    const panel = { options, webview: {}, onDidDispose: listener, onDidChangeViewState: listener, dispose() {} };
+    panels.push(panel);
+    return panel;
+  };
+  const context = { subscriptions: [] };
+  t.after(() => {
+    context.subscriptions.forEach(d => d?.dispose());
+    delete window.createWebviewPanel;
+  });
+  const late = Promise.withResolvers();
+  const started = Promise.withResolvers();
+  let order = 0;
+  registerRange(context, async ({ fingerprint }) => {
+    if (fingerprint) {
+      if (fingerprint === "2") changed(report);
+      return { verified: true };
+    }
+    const id = String(++order);
+    if (id === "1") {
+      started.resolve();
+      await late.promise;
+    }
+    return { fingerprint: id, html: id, projection: { inputError: true } };
+  });
+  const first = command.openRangeReport(report);
+  await started.promise;
+  assert.equal(await command.openRangeReport(report), false);
+  assert.equal(panels.length, 0, "the event occurred during the last validation");
+  assert.deepEqual(await command.openRangeReport(report), { inputError: true });
+  late.resolve();
+  assert.equal(await first, false);
+  assert.deepEqual(panels.map(p => p.webview.html), ["3"]);
+  assert.deepEqual(panels[0].options, { enableScripts: false, enableCommandUris: false, localResourceRoots: [] });
 });
 
 test("a watcher event during final preview validation cannot publish an outdated verdict", async t => {

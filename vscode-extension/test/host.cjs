@@ -588,6 +588,42 @@ async function checkCapture(opened) {
   console.log("PASS installed capture: physical #2 and #66, standalone IPv6 and stale cross-batch evidence");
 }
 
+async function checkRangeReport(dir, opened) {
+  // No companion files, CLI or workspace are needed. Observe the actual
+  // webview tab instead of asking the extension to recheck its own state.
+  const name = "范围 # 7.json";
+  const file = path.join(dir, name);
+  const fixtures = path.join(process.env.FWCHECK_BUILD, "test", "fixtures", "m18");
+  const choose = () => commands.executeCommand("moon-fwcheck.openRangeReport", vscode.Uri.file(file));
+  async function waitForTab(label) {
+    for (let i = 0; i < 100; i++) {
+      const tab = window.tabGroups.all.flatMap(g => g.tabs).find(t =>
+        t.input instanceof vscode.TabInputWebview && t.label === "范围比较 · " + label);
+      if (tab) return tab;
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    assert.fail("Missing range report tab " + label);
+  }
+  await fs.copyFile(path.join(fixtures, "05-budget-7", "report.json"), file);
+  const result = await choose();
+  assert.deepEqual(result.counts, { gained: "0", lost: "1", sameVerdict: "1", unknown: "1" });
+  await waitForTab(name);
+  await fs.appendFile(file, "\n");
+  await waitForTab("已过期");
+  await fs.copyFile(path.join(fixtures, "10-ssh", "report.json"), file);
+  assert.equal((await choose()).counts.lost, "255");
+  await waitForTab(name);
+  const alias = path.join(dir, "range-alias.json");
+  await fs.link(file, alias);
+  await withDirtyAlias(alias, opened, async () => {
+    await waitForTab("已过期");
+    assert.equal(await choose(), false);
+  });
+  assert.equal((await choose()).cells[0].kind, "lost");
+  await window.tabGroups.close(await waitForTab(name));
+  console.log("PASS installed range report: standalone JSON, stale bytes and unsaved hard-link edit");
+}
+
 exports.run = async () => {
   const extension = vscode.extensions.getExtension("dieci-faust.moon-fwcheck");
   assert.ok(extension, "The installed Moon-Fwcheck extension was not found");
@@ -607,6 +643,7 @@ exports.run = async () => {
   try {
     if (process.env.FWCHECK_WINDOW === "empty") {
       await checkPreview(opened, true);
+      await checkRangeReport(dir, opened);
       return;
     }
     const rules = rule => "*filter\r\n:INPUT DROP [0:0]\r\n" + rule + "\r\nCOMMIT\r\n";
@@ -697,6 +734,7 @@ exports.run = async () => {
     await checkPolicy(opened);
     await checkCapture(opened);
     await checkRegressions(opened);
+    await checkRangeReport(dir, opened);
   } finally {
     for (const doc of opened) {
       if (doc.isClosed) continue;

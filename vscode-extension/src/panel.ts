@@ -142,7 +142,10 @@ footer button { padding: 5px 3px }
   </div>
   <div class="bar" id="compareTools">
     <button class="secondary" id="compare" title="选旧版、新版和查询 JSON，在本机预览变化"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="3" cy="3" r="2"/><circle cx="13" cy="13" r="2"/><path d="M3 5v5q0 3 3 3h2m-2-2 2 2-2 2M13 11V6q0-3-3-3H8m2-2L8 3l2 2"/></svg>比较两版</button>
-    <button class="link" id="replay">打开回放报告</button>
+    <button class="link" id="replay" title="打开带清单的回放或策略报告包">打开回放报告</button>
+  </div>
+  <div class="bar">
+    <button class="link" id="rangeReport" title="只读查看 compare-range JSON，不复算规则">打开范围比较报告</button>
   </div>
   <div id="current" class="bar" hidden><span class="badge" id="family"></span><span id="filename"></span></div>
   <p id="stateMessage" role="status" hidden></p>
@@ -264,7 +267,7 @@ tabs.forEach((tab, index) => {
   });
 });
 
-for (const type of ["open", "sample", "check", "import", "demo", "advanced", "compare", "replay"]) {
+for (const type of ["open", "sample", "check", "import", "demo", "advanced", "compare", "replay", "rangeReport"]) {
   el(type).addEventListener("click", () => post(type, { revision: state.revision }));
 }
 

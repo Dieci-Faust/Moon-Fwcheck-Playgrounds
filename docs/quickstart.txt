@@ -10,7 +10,7 @@ Moon-Fwcheck Playgrounds · 先试一次规则检查
 3. 搜索 192.0.2.10 443，看看哪些规则提到了这个地址和端口。
    点「试用数据」查看三条查询的实际结果。第一条由第 4 行放行。
 
-直接比较两版规则（扩展 0.9.0）
+直接比较两版规则
 
 1. 点盾牌侧栏「比较两版」。在 moon-fwcheck-replay 文件夹中依次选择
    before.v4（旧版）、after.v4（新版）、packets.json（查询）。
@@ -55,6 +55,14 @@ Moon-Fwcheck Playgrounds · 先试一次规则检查
 新版确认违反，但旧版信息不足。新版未裁决的地址另列。同一项要求只计一次。
 DROP 和 REJECT 之间的变化只改变拒绝方式。任一侧未裁决或依赖推定默认放行时，
 相应地址不计入确认的放行变化。
+
+单独打开范围比较报告（扩展 0.10.0）
+
+如果手里有 Moon-Fwcheck M18 的 compare-range 输出，在盾牌侧栏点
+「打开范围比较报告」，选择单份本地 JSON。默认显示放行变化和未知。
+勾选「动作未变」可看其他格子。格号从 0 开始。计数按地址与端口组合计算。
+这是外部报告，未复算规则，仅显示行号。上面三套演示仍用「打开回放报告」。
+可另取源码样例 https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/tree/main/vscode-extension/test/fixtures/m18
 
 Playgrounds 与扩展采用 MIT 许可证。各演示有独立的 LICENSE。
 使用说明见 https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds

@@ -1,4 +1,4 @@
-"""Screen external metadata with the pinned, offline M10 script and public bridge fixtures."""
+"""Screen external metadata with the pinned, offline M10 script and public fixtures."""
 
 import argparse
 import hashlib
@@ -19,10 +19,28 @@ PINS = {
     "pilot.json": "89e967c1822711e414ac2055f12266a9e4e72e5830e40f131ef43529f2c6ed5f",
 }
 CASES = Path("minimal-consumer/cases/fixtures")
+M18 = Path("vscode-extension/test/fixtures/m18")
 # Before updating a fixture, append its previous SHA-256 LF to HISTORY under
 # its old family, including on removal or rename. Keep all prior entries.
 # Review changed paths and re-pin both hashes after extending the exclusions.
 HISTORY: dict[str, set[str]] = {
+    # Moon-Fwcheck 386e411, M18 handoff. The pinned M10 index predates
+    # dns-transports and records only one of these six inputs.
+    "dns-transports": {
+        # 01-06 and 11: forward-before.v6, forward-after.v6
+        "a10d9ad6a84c7ea7b58b8f50d67f700372b95252ba0533b7258c111ec028c14b",
+        "e7937ad99fdadecaedfc1dfbe21b59b9605e34b8f26b87327e933c81c875c618",
+    },
+    "admin-ssh": {
+        # 07-09: eth-prefix.v4, exclusions.v4
+        "e2209d882303ceccb60f635693350a249990bebc59a6024d1a06e570a66326b5",
+        "e5737b3678c87b9a8505d36d43ceb6d076aaed555a545d51e67602b29bfe4ed2",
+    },
+    "rule-order": {
+        # 10: after.v4 and its /32 SSH edit
+        "a921d8867aa66ca01b526feb550a8b7dfbbfb642e77e1ee7f2276dcb7f4bf27d",
+        "bcfce866a693a3295f368a70a43eff8656e1b393cdd72047ea69947dcbe1c280",
+    },
     # nftcheck tests narrow input.nft's SSH source from /24 to /30 in memory.
     "playgrounds-nftcheck": {
         "fb0193d1c001433ae290698b1aae59a49ae05870fff4264785d449830a95b592",
@@ -64,9 +82,9 @@ HISTORY: dict[str, set[str]] = {
         "ab3cdcc2b887577b897ac6f2b76618f14e6747d85c3ca703ef3b6fe722564e32",
     },
 }
-FILES_SHA256 = "8f78ab57217ca134e3e068bde4429a704de7a592650f3c9dfcd0440fee7e3b7e"
+FILES_SHA256 = "da9401a6114a3708f95e53a89c3b420dcdb5f6d40fd475bc6a4ece612b858702"
 IPSET_SOURCES_SHA256 = "4cfae05488dfc365c6462af80a95813cec4576da3a497cd37e64d71943fa4e25"
-INVENTORY_SHA256 = "c0052fd85639da5bad1c29424fb091891a0fa48329654d1b065b648d7c2f1b13"
+INVENTORY_SHA256 = "07ca1eecad43f47903c973901b0d15d0387c4faa42ddf7a68fe754d896ff8454"
 
 
 class ScreenError(Exception):
@@ -85,20 +103,20 @@ def fingerprint(value):
     return sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode())
 
 
-def public_files(bridges):
+def public_files(root):
     """Index public sources only. Build outputs and installed packages are not fixtures."""
     files = {}
-    pending = [bridges]
+    pending = [root]
     while pending:
         for path in pending.pop().iterdir():
             if path.name in {".mooncakes", "_build", "target", "node_modules", ".git"}:
                 continue
-            if path.is_symlink() or not path.resolve().is_relative_to(bridges):
-                raise ScreenError("Unexpected link in bridge sources.")
+            if path.is_symlink() or not path.resolve().is_relative_to(root):
+                raise ScreenError("Unexpected link in public sources.")
             if path.is_dir():
                 pending.append(path)
             elif path.suffix in {".v4", ".v6", ".nft"}:
-                files[path.relative_to(bridges).as_posix()] = sha256(normalized(path))
+                files[path.relative_to(root).as_posix()] = sha256(normalized(path))
     return files
 
 
@@ -117,8 +135,9 @@ def exclusions(files, history):
 
 def inventory(bridges):
     files = public_files(bridges)
+    m18 = public_files(bridges.parent / M18)
     # A set of hashes alone cannot detect removal of a duplicate or a path swap.
-    if fingerprint(files) != FILES_SHA256:
+    if fingerprint({"bridges": files, M18.as_posix(): m18}) != FILES_SHA256:
         raise ScreenError("Public fixture paths or LF hashes differ from the pinned inventory.")
     # There are no .v4/.v6 files to detect drift in P2. Review the generated
     # policies again when the template, examples or compaction code changes.
@@ -128,6 +147,8 @@ def inventory(bridges):
     if fingerprint(sources) != IPSET_SOURCES_SHA256:
         raise ScreenError("IPSet example sources changed. Review generated policy exclusions.")
     families, digests = exclusions(files, HISTORY)
+    if not set(m18.values()) <= digests:
+        raise ScreenError("Register M18 rules under their upstream family in HISTORY.")
     index = {"m10": PINS, "families": sorted(families), "sha256LF": sorted(digests)}
     if fingerprint(index) != INVENTORY_SHA256:
         raise ScreenError("The exclusion inventory differs from the pinned version.")

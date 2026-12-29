@@ -183,7 +183,7 @@ def check_extension(module, demo, path):
             raise SystemExit("VSIX must reference and include the repository's MIT license")
         for name in ("engine.mjs", "worker.mjs", "extension.js", "bundle.js", "replay.js",
                      "inspector.js", "input.js", "panel.js", "preview.js", "shield.svg", "https.v4",
-                     "policy.mjs", "policy-review.mjs", "NOTICE.txt"):
+                     "range.js", "rangeView.js", "policy.mjs", "policy-review.mjs", "NOTICE.txt"):
             files.add("extension/dist/" + name)
             if archive.read("extension/dist/" + name) != (extension / "dist" / name).read_bytes():
                 raise SystemExit(f"VSIX did not include the tested {name}")
