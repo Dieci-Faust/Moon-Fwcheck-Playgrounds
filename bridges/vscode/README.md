@@ -51,7 +51,7 @@
 
 ## 在仓库根目录构建
 
-需要 MoonBit、Python 3.10+、Node.js 24.5+ 和 npm。首次使用需能访问 Mooncakes、npm 和主仓发布附件。可用 `--cli PATH_TO_MAIN_WASM` 复用已有 v0.3.0 附件。
+需要 MoonBit 1.0.0-rc3、Python 3.10+、Node.js 24.5+ 和 npm。首次使用需能访问 Mooncakes、npm 和主仓发布附件。可用 `--cli PATH_TO_MAIN_WASM` 复用已有 v0.3.0 附件。
 
 ```sh
 moon -C bridges/vscode update

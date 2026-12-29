@@ -4,7 +4,7 @@
 
 ## 先看一次结果
 
-使用 MoonBit、Python 3.10+ 和 Node.js 24.5+。在可信的 Playgrounds 副本根目录执行。若 `_build/review` 已有旧版报告，先看[复验旧记录](#复验旧记录)。
+使用 MoonBit 1.0.0-rc3、Python 3.10+ 和 Node.js 24.5+。在可信的 Playgrounds 副本根目录执行。若 `_build/review` 已有旧版报告，先看[复验旧记录](#复验旧记录)。
 
 ```sh
 moon -C bridges/policy update
@@ -90,7 +90,9 @@ python scripts/review.py --expect-sha256 EXPECTED_SHA256 --offline --verify _bui
 
 ## 连接性与自动验收
 
-[工作流](../.github/workflows/minimal-consumer.yml)中的原有 18 个作业继续跟随最新版 MoonBit。主分支另有两个 Ubuntu 作业，使用[固定工具链](../.github/actions/review-tools/action.yml)。第一台运行 [P10 验收](../scripts/check_review.py)，把合成样例的记录摘要传给第二台。第二台从同一提交独立生成，比较摘要并离线复验。公开摘要仅解释合成样例，不自动决定实际变更能否合并。
+[工作流](../.github/workflows/minimal-consumer.yml)的 21 个三平台模块作业和两个 Ubuntu 评审作业都使用 [MoonBit RC3](../.github/actions/review-tools/install_moonbit.py)。固定 `moonc 1.0.0-rc3+59b6157b9`，分别校验各平台 SDK 与共用 core 的 SHA-256。两台评审机器还固定 [Node.js 24.14.0 和 Python 3.12.10](../.github/actions/review-tools/action.yml)。旧记录仍需按原工具版本复验。
+
+第一台运行 [P10 验收](../scripts/check_review.py)，把合成样例的记录摘要传给第二台。第二台从同一提交独立生成，比较摘要并离线复验。公开摘要仅解释合成样例，不自动决定实际变更能否合并。
 
 接收作业还下载同次运行的四份产物，检查压缩包摘要，再核对构建作业传递的 VSIX 文件摘要。它用[下载的扩展](../scripts/check_artifacts.py)打开三份下载的演示和重建的四地址报告，核对选区、裁决和跳转前的文件检查。评审包不另行上传。
 

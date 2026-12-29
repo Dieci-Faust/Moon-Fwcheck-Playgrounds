@@ -41,7 +41,7 @@
 
 ## 本地检查顺序
 
-在本仓根目录运行。准备 MoonBit、Python 3.10+、Node.js 24.5+ 和 npm。先确认工作区与工具版本。
+在本仓根目录运行。准备 MoonBit 1.0.0-rc3、Python 3.10+、Node.js 24.5+ 和 npm。先确认工作区与工具版本。
 
 ```sh
 git status --short --branch
@@ -52,7 +52,7 @@ npm --version
 python --version
 ```
 
-首次准备需要 Mooncakes 索引，可运行 `moon -C bridges/mooncap update`。每个实验有独立的 `moon.mod`，从注册表解析固定版本。若检查失败，核对是否存在上层 `moon.work`、本地路径替换或过期索引。CI 的七模块矩阵使用最新版 MoonBit，P10 使用[固定版本](.github/actions/review-tools/action.yml)。
+首次准备需要 Mooncakes 索引，可运行 `moon -C bridges/mooncap update`。每个实验有独立的 `moon.mod`，从注册表解析固定版本。若检查失败，核对是否存在上层 `moon.work`、本地路径替换或过期索引。CI 七模块矩阵与 P10 两台机器共用[固定 RC3 和 core](.github/actions/review-tools/install_moonbit.py)，`moonc` 为 `1.0.0-rc3+59b6157b9`。升级时同时验证三平台归档、core 摘要和 [P10 的 Node 及 Python](.github/actions/review-tools/action.yml)。安装脚本供 Actions 的 Python 3.12 使用。
 
 ### 1. 按模块验收
 
@@ -182,7 +182,7 @@ SARIF 合并保留完整 run，外部对照不能覆盖原件。固定样例有�
 
 ### P15 外部范围报告
 
-从盾牌点「打开范围比较报告」。[后台读取器](vscode-extension/src/worker.mjs)只接收用户选择的本地 JSON。[MoonBit](bridges/vscode/engine/range.mbt)在原始文本上检查重复键、整数、闭区间、覆盖、预算和结论，[路径检查](bridges/vscode/engine/range_trace.mbt)保留入口与停止链的区别。没有原规则和准入证据，始终标明「外部报告，未复算」。不要解析报告中的 URI 为文件，不提供跳转。检查目录链接、硬链接下的未保存编辑、换文件和读取期间变动。
+从盾牌点「打开范围比较报告」。[后台读取器](vscode-extension/src/worker.mjs)只接收用户选择的本地 JSON。[MoonBit](bridges/vscode/engine/range.mbt)在原始文本上检查重复键、整数、闭区间、覆盖、预算和结论，[路径检查](bridges/vscode/engine/range_trace.mbt)保留入口与停止链的区别。没有原规则和准入证据，始终标明「外部报告，未复算」。不要解析报告中的 URI 为文件，不提供跳转。检查目录链接、硬链接下的未保存编辑、换文件和读取期间变动。延迟通知须用原文件身份和摘要再核对，复测一次迟到通知与持续变化两种情况。
 
 用 [11 组样例](vscode-extension/test/fixtures/m18/)按[验收表](ROADMAP.md#p15-打开范围比较报告)复测。[格号](vscode-extension/src/rangeView.ts)从 0 起，`firstDifference` 是首差格，和回放的路径分歧分开。四个计数保留十进制字符串。复测 [05 的实际窗口](docs/range-report.png)、06 缺出接口、10 的四包全同与 255 个来源收回放行，以及 11 的超大计数。原件保留交接字节，改动时同步核对许可、清单和[已见排除](docs/holdout.md#维护排除记录)。运行期不依赖 M18 CLI。修改引擎后 P10 检查程序摘要会变化，使用新的 `--demo` 目录。
 

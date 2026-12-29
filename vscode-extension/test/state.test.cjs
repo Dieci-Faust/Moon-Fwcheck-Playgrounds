@@ -118,10 +118,14 @@ test("only the current range report can publish, including during the final fing
   });
   const late = Promise.withResolvers();
   const started = Promise.withResolvers();
-  let order = 0;
+  let order = 0, delayed = 0, continuous = 0;
   registerRange(context, async ({ fingerprint }) => {
     if (fingerprint) {
-      if (fingerprint === "2") changed(report);
+      if (fingerprint === "2") {
+        continuous++;
+        changed(report);
+      }
+      if (fingerprint === "3" && ++delayed === 1) changed(report);
       return { verified: true };
     }
     const id = String(++order);
@@ -134,8 +138,10 @@ test("only the current range report can publish, including during the final fing
   const first = command.openRangeReport(report);
   await started.promise;
   assert.equal(await command.openRangeReport(report), false);
-  assert.equal(panels.length, 0, "the event occurred during the last validation");
+  assert.equal(panels.length, 0, "continued writes must block the view");
+  assert.equal(continuous, 3, "the validation loop must be bounded");
   assert.deepEqual(await command.openRangeReport(report), { inputError: true });
+  assert.equal(delayed, 2, "a late create event rechecks the same fingerprint once");
   late.resolve();
   assert.equal(await first, false);
   assert.deepEqual(panels.map(p => p.webview.html), ["3"]);

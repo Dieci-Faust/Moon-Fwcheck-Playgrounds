@@ -220,7 +220,7 @@ python scripts/review.py --baseline bridges/policy/fixtures --candidate bridges/
 
 只想运行 MoonBit 示例，可执行 `moon -C bridges/minimal-consumer run . --target wasm` 或替换为上表其他模块的目录。另有可读标准输入的 [地址归并](bridges/ipset/README.md#用自己的清单)、[查询转换](bridges/mooncap/README.md#复用离线转换器)和 [SARIF 合并与核对](bridges/sarif/README.md#合并与核对)命令。
 
-[三平台 CI](.github/workflows/minimal-consumer.yml) 检查七个模块的 Wasm 和 JS 输出，并运行 P6–P9 端到端验收。离线复核内核计数，并用打包后的 VSIX 打开 11 组策略与回归报告，核对违反来源与放行变化。每个平台都安装当前 VSIX，检查空窗口和已有工程里的实际选区、文件变化和刷新行为。主分支另用两台固定工具版本的 Ubuntu 机器重建 P10 评审，并实际下载四份产物，用下载的扩展复核演示。测试通过表示示例结果与预期一致，包含上面刻意保留的策略违反。完整命令见[接手说明](agent.md)。
+[三平台 CI](.github/workflows/minimal-consumer.yml) 与跨机复验统一使用 [MoonBit 1.0.0-rc3](.github/actions/review-tools/install_moonbit.py)。CI 检查七个模块的 Wasm 和 JS 输出，并运行 P6–P9 端到端验收。离线复核内核计数，并用打包后的 VSIX 打开 11 组策略与回归报告，核对违反来源与放行变化。每个平台都安装当前 VSIX，检查空窗口和已有工程里的实际选区、文件变化和刷新行为。主分支另用两台固定工具版本的 Ubuntu 机器重建 P10 评审，并实际下载四份产物，用下载的扩展复核演示。测试通过表示示例结果与预期一致，包含上面刻意保留的策略违反。完整命令见[接手说明](agent.md)。
 
 ## 后续工作与反馈
 

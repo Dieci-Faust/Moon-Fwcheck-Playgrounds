@@ -65,8 +65,18 @@ export function registerRange(context: vs.ExtensionContext, run: Run) {
       if (fingerprint) await run({ rangeReport, fingerprint }, signal);
     }
 
-    // Bind the selected report only. File notifications can be late or
-    // duplicated, so compare the actual bytes before retiring the view.
+    // VS Code can deliver a create/save event for bytes we already read.
+    // Recheck the original identity and digest, never adopt new contents.
+    async function verifySnapshot() {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const revision = changes;
+        await check();
+        signal.throwIfAborted();
+        if (revision === changes) return;
+      }
+      throw new Error(stale);
+    }
+
     // A burst of disk notifications should not start a worker per event.
     // Recheck after the current read if more events arrived meanwhile.
     let checking = false;
@@ -75,11 +85,7 @@ export function registerRange(context: vs.ExtensionContext, run: Run) {
       if (!panel || signal.aborted || checking) return;
       checking = true;
       try {
-        while (!signal.aborted) {
-          const revision = changes;
-          await check();
-          if (changes === revision) break;
-        }
+        await verifySnapshot();
       } catch {
         invalidate();
       } finally {
@@ -108,10 +114,8 @@ export function registerRange(context: vs.ExtensionContext, run: Run) {
       const display = await run<Display>({ rangeReport, display: true }, signal);
       signal.throwIfAborted();
       fingerprint = display.fingerprint;
-      const revision = changes;
-      await check();
+      await verifySnapshot();
       signal.throwIfAborted();
-      if (revision !== changes) throw new Error(stale);
       panel = vs.window.createWebviewPanel("moon-fwcheck.range", title + " · " + basename(rangeReport),
         vs.ViewColumn.Active, { enableScripts: false, enableCommandUris: false, localResourceRoots: [] });
       panel.onDidDispose(() => {

@@ -17,6 +17,10 @@
 
 P10 检查程序摘要覆盖编辑器引擎源文件，因此本次有变化。用新目录运行 `python scripts/check_review.py --demo _build/p15-review-demo` 通过，保留[旧版本复验方式](review.md#复验旧记录)。
 
+使用原 P10 固定的 Linux RC1 复现了编译失败，RC1 不支持当前 `BigInt(1)` 和 `BigInt(0)` 构造语法。[统一安装脚本](../.github/actions/review-tools/install_moonbit.py)固定三平台 RC3 及 core。Windows 和 WSL Ubuntu 24.04 分别用已核对摘要的归档安装到临时目录，均报告 `moonc v1.0.0-rc3+59b6157b9`。WSL 中 P10 所需的三个构建均通过。
+
+另复现了打开刚写入的 JSON 时，延迟到达的创建通知会让字节未变的报告被判为过期。[宿主](../vscode-extension/src/range.ts)现在对同一身份、摘要和未保存编辑最多核对三轮。真实不匹配立即失效，持续变化时不发布视图。[确定性测试](../vscode-extension/test/state.test.cjs)覆盖单次迟到、持续通知和前一报告晚返回。
+
 ## Moon-Nftcheck 联合回放
 
 2026-12-27 · Windows，MoonBit 0.1.20261126，Node.js 26.13.0。[下游模块](../bridges/nftcheck/moon.mod)直接导入 Moon-Nftcheck 0.1.0 和 Moon-Fwcheck 0.3.0 的注册表根包。Wasm 与 JS 各通过 9 项，三份规则的 12 条结果逐字节符合[手写预期](../bridges/nftcheck/fixtures/expected.txt)。另用 Wasm 命令核对文件、MoonCap 标准输入、BOM 和 CRLF。最后一条报文缺少接口或地址不合法时退出 2，标准输出为空。

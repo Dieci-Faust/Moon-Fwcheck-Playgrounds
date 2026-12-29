@@ -1,5 +1,10 @@
 # 开发日志
 
+## 2026-12-29 · 线上统一 RC3，复查延迟文件通知
+
+- 三平台七模块和两台评审机器共用 [RC3 安装脚本](../.github/actions/review-tools/install_moonbit.py)，校验三个 SDK 归档和同一份 core。保留 P10 的 Node、Python、依赖及 CLI 版本约束。[兼容性记录](compatibility.md#p15-外部范围比较报告)包含 Linux RC1 失败原因和 RC3 构建复测。
+- 修复范围视图在报告创建通知迟到时误报过期的问题。复查始终绑定原摘要，不接受被替换的内容。
+
 ## 2026-12-29 · P15 在 VS Code 打开外部范围报告
 
 - [源码版 0.10.0](../vscode-extension/package.json)在盾牌侧栏增加「打开范围比较报告」。[实际截图](range-report.png)展示转发的 UDP 53 收回放行和 54 未知同时成立。筛选保留原格号，左右停止链、行号及步骤分开显示。v0.9.0 公开附件未变。

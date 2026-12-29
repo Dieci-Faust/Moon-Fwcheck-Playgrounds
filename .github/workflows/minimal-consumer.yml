@@ -31,9 +31,8 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
-      - uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
-        with:
-          version: latest
+      - name: Install pinned MoonBit RC3 and core
+        run: python .github/actions/review-tools/install_moonbit.py
       - name: Refresh Mooncakes metadata
         working-directory: bridges/${{ matrix.experiment }}
         run: moon update
