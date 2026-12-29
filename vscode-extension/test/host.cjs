@@ -595,6 +595,32 @@ async function checkRangeReport(dir, opened) {
   const file = path.join(dir, name);
   const fixtures = path.join(process.env.FWCHECK_BUILD, "test", "fixtures", "m18");
   const choose = () => commands.executeCommand("moon-fwcheck.openRangeReport", vscode.Uri.file(file));
+  async function locate(sample, index, ext, leftLine, rightLine, declaration) {
+    const before = vscode.Uri.file(path.join(dir, "原版." + ext));
+    const after = vscode.Uri.file(path.join(dir, "候选." + ext));
+    await fs.copyFile(path.join(fixtures, sample, "before." + ext), before.fsPath);
+    await fs.copyFile(path.join(fixtures, sample, "after." + ext), after.fsPath);
+    const digest = createHash("sha256").update(await fs.readFile(file)).digest("hex");
+    const jump = (i = index, sha = digest, a = before, b = after) =>
+      commands.executeCommand("moon-fwcheck.locateRangePacket", i, sha, a, b);
+    assert.equal(await jump(index, "0".repeat(64)), false, "wrong report");
+    assert.equal(await jump(index, digest, after, before), false, "swapped rules");
+    if (ext === "v6") assert.equal(await jump(2), false, "unknown cell");
+    assert.equal(await jump(), true, sample);
+    const find = uri => window.visibleTextEditors.find(e => e.document.uri.toString() === uri.toString());
+    const left = find(before), right = find(after);
+    assert.ok(left && right);
+    opened.push(left.document, right.document);
+    assert.notEqual(left.viewColumn, right.viewColumn);
+    checkRange(left.document, left.selection, leftLine - 1, 0, 2, "-A");
+    checkRange(right.document, right.selection, rightLine - 1, 0, declaration.length, declaration);
+    const alias = path.join(dir, "另一条路径." + ext);
+    await fs.link(before.fsPath, alias);
+    await withDirtyAlias(alias, opened, async () => {
+      assert.equal(await jump(), false, "unsaved rule alias");
+    });
+    console.log("PASS installed M18", sample, "trusted pair and both selections", leftLine, rightLine);
+  }
   async function waitForTab(label) {
     for (let i = 0; i < 100; i++) {
       const tab = window.tabGroups.all.flatMap(g => g.tabs).find(t =>
@@ -608,11 +634,13 @@ async function checkRangeReport(dir, opened) {
   const result = await choose();
   assert.deepEqual(result.counts, { gained: "0", lost: "1", sameVerdict: "1", unknown: "1" });
   await waitForTab(name);
+  await locate("05-budget-7", 1, "v6", 7, 4, ":FORWARD");
   await fs.appendFile(file, "\n");
   await waitForTab("已过期");
   await fs.copyFile(path.join(fixtures, "10-ssh", "report.json"), file);
   assert.equal((await choose()).counts.lost, "255");
   await waitForTab(name);
+  await locate("10-ssh", 0, "v4", 8, 3, ":INPUT");
   const alias = path.join(dir, "range-alias.json");
   await fs.link(file, alias);
   await withDirtyAlias(alias, opened, async () => {

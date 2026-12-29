@@ -104,7 +104,7 @@ jobs:
         id: package_hash
         if: matrix.experiment == 'vscode' && runner.os == 'Linux'
         run: echo "sha=$(sha256sum vscode-extension/_build/moon-fwcheck.vsix | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
-      - name: Bundle the tested VSIX, quick start and three public demos
+      - name: Bundle the tested VSIX, quick start, three demos and two M18 examples
         if: matrix.experiment == 'vscode' && runner.os == 'Linux'
         run: python scripts/package_playgrounds.py --directory _build/moon-fwcheck-vsix
       - name: Save the Playgrounds kit
@@ -188,7 +188,7 @@ jobs:
           pattern: moon-fwcheck-*
           path: _build/artifacts
           digest-mismatch: error
-      - name: Open all three downloaded demos and the rebuilt review with the tested VSIX
+      - name: Open three demos, two M18 examples and the rebuilt review with the tested VSIX
         env:
           VSIX_SHA: ${{ needs.consumer.outputs.vsix_sha }}
         run: |

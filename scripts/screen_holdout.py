@@ -40,6 +40,15 @@ HISTORY: dict[str, set[str]] = {
         # 10: after.v4 and its /32 SSH edit
         "a921d8867aa66ca01b526feb550a8b7dfbbfb642e77e1ee7f2276dcb7f4bf27d",
         "bcfce866a693a3295f368a70a43eff8656e1b393cdd72047ea69947dcbe1c280",
+        # rangeTrust.test.cjs: /28 still matches every cell's lower bound.
+        "609d834b76a657bb206b7cd3584c8c645454de7418ebbaa1a07450bc0b1d5022",
+    },
+    "playgrounds-vscode": {
+        # range_replay_wbtest.mbt: OUTPUT before, after, and both skipped UDP actions.
+        "d861fa9482858bd6c211ddb51d61bc9945a38cf526733cc18b5a9d0f2fdddd21",
+        "c7e5e26f67fd3dde7cd54f2132b2289c02b81b0c756fd05ac968431e63d02d82",
+        "0e0dc5285bede22b6a12cbc0988eb30b1d868d0ff027aaf9db19e5b731392705",
+        "ee3fa398759b370fff7d1c4d0ac2ddd6f040a362d56e8a928ca88adff5ad1a5f",
     },
     # nftcheck tests narrow input.nft's SSH source from /24 to /30 in memory.
     "playgrounds-nftcheck": {
@@ -84,7 +93,7 @@ HISTORY: dict[str, set[str]] = {
 }
 FILES_SHA256 = "da9401a6114a3708f95e53a89c3b420dcdb5f6d40fd475bc6a4ece612b858702"
 IPSET_SOURCES_SHA256 = "4cfae05488dfc365c6462af80a95813cec4576da3a497cd37e64d71943fa4e25"
-INVENTORY_SHA256 = "07ca1eecad43f47903c973901b0d15d0387c4faa42ddf7a68fe754d896ff8454"
+INVENTORY_SHA256 = "f3619e2ae0183b9b7a02bd59b7435ecb2c385d3dcaf6927afce709c7e799a6d6"
 
 
 class ScreenError(Exception):

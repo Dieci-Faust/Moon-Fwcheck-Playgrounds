@@ -175,6 +175,13 @@ export function localPath(path: string) {
     (process.platform !== "win32" || /^[a-z]:[\\/][^:]+$/i.test(path));
 }
 
+// A range action may read only a rule explicitly selected by the user.
+// Use the same bounded, no-link reader as the original report.
+export function readRangeRule(path: string) {
+  if (!localPath(path) || !/\.v[46]$/i.test(path)) throw new Error("请选择本地规则文件");
+  return readFile(dirname(path), basename(path), 256 << 10);
+}
+
 // The selected JSON is the only input. Neither source URI from the report
 // participates in path resolution, including when checking a stale snapshot.
 export async function readRangeReport(path: string, expected?: string) {

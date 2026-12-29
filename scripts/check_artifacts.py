@@ -51,17 +51,18 @@ import { join, resolve } from "node:path";
 import { Worker } from "node:worker_threads";
 
 const [dir, extra] = process.argv.slice(2);
+async function runWorker(workerData) {
+  const worker = new Worker(resolve("worker.mjs"), { workerData, execArgv: [] });
+  const [value] = await once(worker, "message");
+  assert.equal(value.error, undefined, value.error);
+  return value;
+}
+
 async function open(name, folder = join(dir, "moon-fwcheck-" + name)) {
   const manifest = join(folder, name + ".json");
-  async function run(fingerprint) {
-    const worker = new Worker(resolve("worker.mjs"), { workerData: { manifest, fingerprint }, execArgv: [] });
-    const [value] = await once(worker, "message");
-    assert.equal(value.error, undefined, name + ": " + value.error);
-    return value;
-  }
-  const result = await run();
+  const result = await runWorker({ manifest });
   assert.match(result.fingerprint, /^[0-9a-f]{64}$/);
-  assert.deepEqual(await run(result.fingerprint), { verified: true });
+  assert.deepEqual(await runWorker({ manifest, fingerprint: result.fingerprint }), { verified: true });
   return result;
 }
 
@@ -101,6 +102,9 @@ const fourAddresses = [{
 
 
 CHECK = WORKER + r"""
+import { createHash } from "node:crypto";
+import trust from "./rangeTrust.js";
+
 function stops(report, pair) {
   const source = report.sources[pair.batch ?? 0];
   return [pair.left, pair.right].map((trace, i) => {
@@ -129,11 +133,7 @@ console.log("PASS downloaded policy: three requirements, #1 ACCEPT L8 -> DROP L3
 // rules from one demo and queries from another, without a replay manifest.
 const packets = await readFile(join(dir, "moon-fwcheck-replay", "packets.json"), "utf8");
 async function preview(source, queries = packets) {
-  const workerData = { ...source, preview: true, packets: queries };
-  const worker = new Worker(resolve("worker.mjs"), { workerData, execArgv: [] });
-  const [value] = await once(worker, "message");
-  assert.equal(value.error, undefined);
-  return value;
+  return runWorker({ ...source, preview: true, packets: queries });
 }
 const four = await preview(replay.sources[0]);
 assert.deepEqual(four.summary, replay.summary);
@@ -147,6 +147,41 @@ assert.deepEqual(witness.packets.slice(0, 4), sample.packets);
 assert.equal(witness.packets[4].access, "lost");
 assert.deepEqual(stops(policy, witness.packets[4]), stops(policy, policy.packets[0]));
 console.log("PASS downloaded preview: four unchanged samples, SSH loss only on #5");
+
+// Read only the two handoff examples in the downloaded kit. Check that the
+// VSIX recognizes the original bytes in order, then use its actual worker.
+async function checkRange(name, index, family, counts, packet, positions) {
+  const folder = join(dir, "moon-fwcheck-range", name);
+  const rangeReport = join(folder, "report.json");
+  const suffix = family === "ipv6" ? ".v6" : ".v4";
+  const before = await readFile(join(folder, "before" + suffix), "utf8");
+  const after = await readFile(join(folder, "after" + suffix), "utf8");
+  const { fingerprint, projection } = await runWorker({ rangeReport, display: true });
+  const sha = bytes => createHash("sha256").update(bytes).digest("hex");
+  assert.equal(fingerprint, sha(await readFile(rangeReport)));
+  assert.equal(trust.knownReport(fingerprint), true);
+  assert.equal(trust.verifyBinding(fingerprint, sha(before), sha(after)), true);
+  assert.equal(trust.verifyBinding(fingerprint, sha(after), sha(before)), false);
+  assert.deepEqual(projection.counts, counts);
+  const select = { rangeReport, fingerprint, index };
+  assert.deepEqual(await runWorker({ ...select, action: "copy" }), { family, packets: [packet] });
+  assert.deepEqual(await runWorker({ ...select, action: "locate", before, after }), positions);
+  return { folder, before, after, family };
+}
+
+await checkRange("05-budget-7", 1, "ipv6",
+  { gained: "0", lost: "1", sameVerdict: "1", unknown: "1" },
+  { src: "2001:db8:1:0:0:0:0:10", dst: "2001:db8:2:0:0:0:0:53", proto: "udp",
+    sport: 42000, dport: 53, chain: "FORWARD", inIface: "lan0", outIface: "wan0", maxSteps: 2 },
+  { left: { line: 6, start: 0, end: 2 }, right: { line: 3, start: 0, end: 8 } });
+const { folder, ...rangeSsh } = await checkRange("10-ssh", 0, "ipv4",
+  { gained: "0", lost: "255", sameVerdict: "1", unknown: "0" },
+  { src: "192.0.2.0", dst: "198.51.100.20", proto: "tcp",
+    sport: 42000, dport: 22, chain: "INPUT", maxSteps: 10000 },
+  { left: { line: 7, start: 0, end: 2 }, right: { line: 2, start: 0, end: 6 } });
+const rangePreview = await preview(rangeSsh, await readFile(join(folder, "packets.json"), "utf8"));
+assert.deepEqual(rangePreview.summary, { verdictChanged: 0, pathChanged: 0, same: 4, undecided: 0 });
+console.log("PASS downloaded M18: trusted pairs, copied packets, FORWARD L7/L4 and SSH L8/L3, four samples same");
 
 const capture = await open("capture");
 assert.deepEqual(capture.summary, { verdictChanged: 33, pathChanged: 17, same: 16, undecided: 0 });

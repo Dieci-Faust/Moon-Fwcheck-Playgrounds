@@ -280,30 +280,36 @@ fn range_projection(report : Json) -> Json raise ReviewError {
 }
 
 ///|
-/// Check the original M18 report and return counts as decimal strings.
-/// A diagnostics-only document has no verdict. This never replays rules.
-#export_name("rangeReport")
-pub fn range_report(text : String) -> String {
+// Even a single-cell action validates the entire original document, including
+// cells hidden by a filter. Never trust a precomputed projection as input.
+fn checked_range(text : String) -> (Json, Json) raise ReviewError {
   let limit = 16 * 1024 * 1024
   if text.length() > limit ||
     @utf8.encode(text).length() > limit ||
     evidence_too_deep(text) {
-    return "{\"error\":\"范围报告超过 16 MiB 或嵌套过深\"}"
+    raise Rejected("范围报告超过 16 MiB 或嵌套过深")
   }
   let report = @json.parse(
     text,
     reject_duplicate_keys=true,
     preserve_number_repr=true,
   ) catch {
-    _ =>
-      return "{\"error\":\"范围报告不是有效的 JSON 或含重复字段\"}"
+    _ => raise Rejected("范围报告不是有效的 JSON 或含重复字段")
   }
   check_evidence(report) catch {
-    _ => return "{\"error\":\"范围报告中的数字必须是精确整数\"}"
+    _ => raise Rejected("范围报告中的数字必须是精确整数")
   }
-  let result : Json = range_projection(report) catch {
-    Rejected(message) => { "error": Json::string(message) }
-    InvalidLocation => { "error": "范围报告位置无效" }
-  }
+  (report, range_projection(report))
+}
+
+///|
+/// Check the original M18 report and return counts as decimal strings.
+/// A diagnostics-only document has no verdict. This never replays rules.
+#export_name("rangeReport")
+pub fn range_report(text : String) -> String {
+  let result : Json = checked_range(text).1 catch {
+      Rejected(message) => { "error": Json::string(message) }
+      InvalidLocation => { "error": "范围报告位置无效" }
+    }
   result.stringify()
 }

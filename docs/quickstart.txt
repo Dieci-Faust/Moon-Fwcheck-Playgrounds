@@ -56,13 +56,28 @@ Moon-Fwcheck Playgrounds · 先试一次规则检查
 DROP 和 REJECT 之间的变化只改变拒绝方式。任一侧未裁决或依赖推定默认放行时，
 相应地址不计入确认的放行变化。
 
-单独打开范围比较报告（扩展 0.10.0）
+打开范围比较报告（扩展 0.11.0）
 
-如果手里有 Moon-Fwcheck M18 的 compare-range 输出，在盾牌侧栏点
-「打开范围比较报告」，选择单份本地 JSON。默认显示放行变化和未知。
-勾选「动作未变」可看其他格子。格号从 0 开始。计数按地址与端口组合计算。
-这是外部报告，未复算规则，仅显示行号。上面三套演示仍用「打开回放报告」。
-可另取源码样例 https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/tree/main/vscode-extension/test/fixtures/m18
+1. 在盾牌侧栏点「打开范围比较报告」，选择
+   moon-fwcheck-range/05-budget-7/report.json。格 1 收回 UDP 53 的放行，
+   格 2 的 UDP 54 仍未知。勾选「动作未变」可看格 0。筛选保留原格号。
+2. 在格 1 点「复制代表包」，剪贴板得到仅含一条查询的 JSON 数组。
+   它用四个区间的下界，入口 FORWARD，协议 UDP，入接口 lan0、出接口 wan0，
+   单包上限 2 步。给 CLI compare 使用时另传 --family ipv6。
+   未知格没有完整的双侧追踪，不能复制或定位。
+3. 在同一格点「复算并定位」，依次选择同目录的 before.v6 和 after.v6。
+   左侧选中第 7 行的 -A，右侧选中第 4 行的 :FORWARD。只复算这一条代表包，
+   其余组合仍以外部报告为准。
+4. 换到 moon-fwcheck-range/10-ssh 试「比较两版」，选择 before.v4、
+   after.v4 和 packets.json。四条样本全部相同。再用「打开范围比较报告」
+   选择这里的 report.json，固定 TCP 22 等条件后，255 个来源收回放行。
+   格 0 的代表包从第 8 行放行变为第 3 行默认丢弃。
+
+查看自己的 compare-range 输出时只需一份本地 JSON。定位需要按原顺序选择
+两份已保存的规则，每份不超过 256 KiB。整包样例的摘要已内置。其他报告
+还需先输入生成方经独立可信渠道交付的绑定摘要，核对报告、旧规则和新规则。
+没有摘要时请取消定位，仍可阅读报告、复制代表包。修改文件后请重新打开。
+组合数不能用来推断实际流量或服务可达性。
 
 Playgrounds 与扩展采用 MIT 许可证。各演示有独立的 LICENSE。
 使用说明见 https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds

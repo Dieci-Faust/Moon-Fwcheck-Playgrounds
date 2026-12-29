@@ -64,15 +64,19 @@ Windows、Linux 和 macOS 上使用同一套离线 iptables 规则模型。请�
 
 ## 打开范围比较报告
 
-**源码版 0.10.0 新增，公开试用包 v0.9.0 尚未包含。** [构建并安装 VSIX](bridges/vscode/README.md#在仓库根目录构建)后，点盾牌侧栏「打开范围比较报告」，选择 [05-budget-7/report.json](vscode-extension/test/fixtures/m18/05-budget-7/report.json)。只需这一个文件，无需安装生成报告的 CLI。
+**源码版 0.11.0 支持复制代表包和双栏定位，公开试用包 v0.9.0 尚未包含。** [构建并安装 VSIX](bridges/vscode/README.md#在仓库根目录构建)后，点盾牌侧栏「打开范围比较报告」，选择 [05-budget-7/report.json](vscode-extension/test/fixtures/m18/05-budget-7/report.json)。查看报告只需这一个文件，无需安装生成报告的 CLI。开发版整包中有 `moon-fwcheck-range` 目录，可直接试以下两组样例。
 
 在 `filter/FORWARD`，IPv6 UDP 从 `lan0` 转到 `wan0`。总共只给了 7 步。目的端口 53 从第 7 行放行变为第 4 行默认丢弃，54 仍然未知。勾选「动作未变」可查看 52，两边都丢弃。格号沿用原报告，从 0 开始。
 
 ![VS Code 范围比较报告，格 1 收回放行，格 2 仍未知](docs/range-report.png)
 
+展开格 1，点 **复制代表包**，即可得到 CLI `compare` 可用的单元素 JSON 数组。用 `--family ipv6` 指定地址族。点 **复算并定位**，依次选同目录的 `before.v6` 和 `after.v6`，对照左侧第 7 行 `-A` 和右侧第 4 行 `:FORWARD`。格 2 缺少完整追踪，两个操作都不可用。
+
 再试 [10-ssh](vscode-extension/test/fixtures/m18/10-ssh/)。用「比较两版」选择该目录的两份规则和 `packets.json`，四条查询全相同。再打开同目录的 `report.json`，固定 TCP 22 等条件，256 个来源只有 `192.0.2.10` 保留放行，其余 255 个收回放行。这个样例和试用包中缩到 `/25` 的策略演示使用了不同的新版规则。
 
-**外部报告，未复算。** [查看器](vscode-extension/README.md#打开范围比较报告)检查单份 JSON 内的区域覆盖、步数和结论。四项统计按地址和端口组合计数，无法据此推算实际流量或服务可达性。行号只供核对，不从报告中的 URI 打开源码。[全部 11 组样例与来源](vscode-extension/test/fixtures/m18/)。
+**外部报告，未复算。** [查看器](vscode-extension/README.md#打开范围比较报告)检查单份 JSON 内的区域覆盖、步数和结论。双栏定位只复算所选代表包，不能证明整个范围的结论或线上可达性。扩展不会打开报告中的 URI。
+
+[11 组样例](vscode-extension/test/fixtures/m18/)的原件摘要已内置。其他报告要定位时，请先向生成方索取[独立交付的绑定摘要](bridges/vscode/README.md#生成和核对绑定摘要)，再选择左右两份原始规则。拿不到摘要仍可查看报告和复制代表包。
 
 ## 区分既有违反和新增回归
 

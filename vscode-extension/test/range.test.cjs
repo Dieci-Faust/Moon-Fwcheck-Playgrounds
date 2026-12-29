@@ -7,6 +7,7 @@ const fs = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
 const { test } = require("node:test");
+const { runInNewContext } = require("node:vm");
 const { Worker } = require("node:worker_threads");
 
 const samples = path.join(__dirname, "fixtures/m18");
@@ -262,6 +263,7 @@ test("the view defaults to changes and unknowns, keeping original cell numbers a
 
 test("the view explains missing interfaces and retains the full decimal IPv6 count", async () => {
   const unknown = await display(file("06-no-egress"));
+  assert.doesNotMatch(unknown, /<button|<script/);
   for (const side of ["左侧", "右侧"]) {
     assert.ok(unknown.includes(side + " · 第 7 行"));
     assert.ok(unknown.includes(side + " · 0 步"));
@@ -271,6 +273,60 @@ test("the view explains missing interfaces and retains the full decimal IPv6 cou
   const wide = await display(file("11-ipv6-wide"));
   assert.ok(wide.includes("仍有 " + (2n ** 128n) + " 个组合未知"));
   assert.match(wide, /未分配格子预算/);
+});
+
+test("the only script sends an action and original index for a complete cell, never a source URI", async t => {
+  const name = await tempReport(t);
+  const report = JSON.parse(await fs.readFile(file("05-budget-7")));
+  report.leftUri = '</button><script>bad()</script><a href="command:bad">';
+  report.rightUri = '<img src="x" onerror="bad()">';
+  await fs.writeFile(name, JSON.stringify(report));
+  const html = await display(name);
+  assert.doesNotMatch(html, /<a |<img |unsafe-inline|<script>/);
+  const scripts = [...html.matchAll(/<script nonce="([0-9a-f]+)">([\s\S]*?)<\/script>/g)];
+  assert.equal(scripts.length, 1);
+  const [, nonce, source] = scripts[0];
+  assert.ok(html.includes("script-src 'nonce-" + nonce + "'"));
+  assert.ok(!(await display(name)).includes(nonce));
+  const sent = [], clicks = [];
+  const buttons = [...html.matchAll(/<button data-action="(\w+)" data-index="(\d+)">/g)]
+    .map(([, action, index]) => ({
+      dataset: { action, index }, addEventListener(event, fn) { assert.equal(event, "click"); clicks.push(fn); },
+    }));
+  runInNewContext(source, {
+    document: { querySelectorAll: () => buttons },
+    acquireVsCodeApi: () => ({ postMessage: data => sent.push(structuredClone(data)) }),
+  }, { timeout: 2000 });
+  clicks.forEach(click => click());
+  assert.deepEqual(sent, [0, 1].flatMap(index => [{ action: "copy", index }, { action: "locate", index }]));
+});
+
+test("the worker binds actions to raw bytes and refuses incomplete or forged selections", async t => {
+  const name = await tempReport(t);
+  const sample = "05-budget-7";
+  await fs.copyFile(file(sample), name);
+  const { fingerprint } = await load(name);
+  const query = { rangeReport: name, fingerprint, action: "copy", index: 1 };
+  assert.deepEqual(await send(query), { family: "ipv6", packets: [{
+    src: "2001:db8:1:0:0:0:0:10", dst: "2001:db8:2:0:0:0:0:53", proto: "udp", sport: 42000,
+    dport: 53, chain: "FORWARD", inIface: "lan0", outIface: "wan0", maxSteps: 2,
+  }] });
+  const before = await fs.readFile(file(sample, "before.v6"), "utf8");
+  const after = await fs.readFile(file(sample, "after.v6"), "utf8");
+  const lookup = { ...query, before, after, action: "locate" };
+  assert.deepEqual(await send(lookup), {
+    left: { line: 6, start: 0, end: 2 }, right: { line: 3, start: 0, end: 8 },
+  });
+  for (const bad of [{ index: 2 }, { index: 1.5 }, { index: "1" }, { index: 2 ** 32 + 1 },
+    { action: "execute" }, { fingerprint: undefined }, { fingerprint: "0".repeat(64) }]) {
+    assert.ok((await send({ ...query, ...bad })).error);
+  }
+  for (const bad of [{ index: 2 }, { before: after }, { after: before }]) {
+    assert.ok((await send({ ...lookup, ...bad })).error);
+  }
+  await fs.appendFile(name, "\n");
+  assert.ok((await send(lookup)).error);
+  assert.ok((await send(query)).error);
 });
 
 test("diagnostic text and source URIs are inert in a scriptless input-error view", async t => {

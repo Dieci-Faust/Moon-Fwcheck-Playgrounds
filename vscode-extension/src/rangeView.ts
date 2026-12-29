@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 
-const labels = { gained: "新增放行", lost: "收回放行", sameVerdict: "动作未变", unknown: "未知" };
+export const labels = { gained: "新增放行", lost: "收回放行", sameVerdict: "动作未变", unknown: "未知" };
 const reasons = {
   stepLimit: "单包步数达到上限", stepBudget: "总步数已用完",
   regionLimit: "未分配格子预算", unsupported: "存在不支持的条件，请查看诊断",
@@ -33,8 +33,7 @@ type Report = {
 type Row = { kind: Kind; count: string };
 export type Projection = { counts: Record<Kind, string>; cells: Row[] } | { inputError: true };
 
-// All report strings are text. No command links, scripts, source loading or
-// message handler, even for filenames that look like URLs or contain markup.
+// Report strings are only text, never attributes, script or command links.
 function escape(text: string) {
   return text.replace(/[\p{Cc}\p{Cf}]/gu, c => `\\u{${c.codePointAt(0)!.toString(16)}}`)
     .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
@@ -92,6 +91,11 @@ function cell(item: Cell, i: number, { kind, count }: Row, first: boolean, expan
       <span class="weight">${count} 个组合</span>
       <span class="endpoints">${endpoints(item.region)}</span></summary>
     ${detail}<div class="paths">${path("left", left, item.leftSteps)}${path("right", right, item.rightSteps)}</div>
+    ${reason ? "" : `<div class="actions">
+      <button data-action="copy" data-index="${i}">复制代表包</button>
+      <button data-action="locate" data-index="${i}">复算并定位</button>
+      <small>取四轴下界 · 仅复查此包的两侧停止位置</small>
+    </div>`}
     </details>`;
 }
 
@@ -125,10 +129,25 @@ function content(report: Report, projection: Projection) {
     <footer>格号从 0 开始，行号从 1 开始。组合数仅描述给定条件下的模型范围，不能据此判断实际流量或服务可达性。</footer>`;
 }
 
+export function actionable(projection: Projection) {
+  return "cells" in projection && projection.cells.some(row => row.kind !== "unknown");
+}
+
 export function rangeHtml(filename: string, report: Report, projection: Projection) {
   const nonce = randomBytes(16).toString("hex");
+  const ready = actionable(projection);
+  // No report data enters this script. Only the original numeric cell index
+  // crosses the boundary, scoped to the panel that received the click.
+  const controls = ready ? `<script nonce="${nonce}">
+    const vscode = acquireVsCodeApi();
+    document.querySelectorAll('button[data-action]').forEach(button => {
+      button.addEventListener('click', () => {
+        vscode.postMessage({ action: button.dataset.action, index: Number(button.dataset.index) });
+      });
+    });
+  </script>` : "";
   return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-${nonce}'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-${nonce}'; ${ready ? `script-src 'nonce-${nonce}'; ` : ""}base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <style nonce="${nonce}">
     :root { --edge: var(--vscode-panel-border, #8886); --muted: var(--vscode-descriptionForeground);
@@ -158,6 +177,12 @@ export function rangeHtml(filename: string, report: Report, projection: Projecti
     details { display: none; border-top: 1px solid var(--edge) }
     .weight { float: right; color: var(--muted); max-width: 100% }
     .paths, .reason { margin: 0 12px 14px }
+    .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 12px 16px }
+    button { background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground);
+      padding: 4px 12px; border: 1px solid var(--vscode-button-border,transparent); border-radius: 3px;
+      cursor: pointer; font: inherit }
+    button:hover { background: var(--vscode-button-secondaryHoverBackground) }
+    button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px }
     .paths section { padding: 9px 12px; border-left: 2px solid var(--accent); background: var(--vscode-textCodeBlock-background) }
     ol { padding-left: 1.75em; margin: 4px 0 0 } li::marker { color: var(--muted) }
     footer { border-top: 1px solid var(--edge); padding: 1em 0 }
@@ -169,6 +194,6 @@ export function rangeHtml(filename: string, report: Report, projection: Projecti
     }
   </style></head><body>
   <header><span>范围比较　·　${escape(filename)}</span><b>外部报告，未复算</b></header>
-  ${content(report, projection)}
+  ${content(report, projection)}${controls}
   </body></html>`;
 }

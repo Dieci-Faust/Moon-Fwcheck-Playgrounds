@@ -1,5 +1,13 @@
 # 开发日志
 
+## 2026-12-29 · P15.1 和 P15.2 复制代表包与双栏定位
+
+- 开发前分别复核 CLI 格式、原件绑定和真实宿主验收。确定只开放完整格，先核对三份原件的字节和顺序，再复算所选代表包。保留外部范围报告未复算的提示。
+- [源码版 0.11.0](../vscode-extension/package.json)提供「复制代表包」和「复算并定位」。[MoonBit](../bridges/vscode/engine/range_replay.mbt)生成单元素查询、追踪两侧、复核完整路径并转换停止位置。[宿主](../vscode-extension/src/range.ts)检查报告摘要、规则身份和当前编辑快照。修复了等待报告摘要期间发生硬链接编辑仍可定位的问题。
+- [本地验收](compatibility.md#p151-与-p152-代表包复查)覆盖 11 组样例、32 个完整格和 22 个未知格。开发 ZIP 新增 05、10 的[原件、许可和出处](../scripts/package_playgrounds.py)，保留原三套演示。更新[真实截图](range-report.png)。[已见排除](holdout.md#维护排除记录)登记 5 个新增摘要，合计 17 个家族、50 个不同 LF 摘要。固定 M10 的 24 项合成测试通过。公开 v0.9.0 附件未变。
+
+P15 前一版 [RC3 统一提交 `ec404a6` 的 23 个作业](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52549172029)全部通过，第二台评审机器复现相同记录并离线复验，核对 4 个产物后打开了三套演示和四地址评审。
+
 ## 2026-12-29 · 线上统一 RC3，复查延迟文件通知
 
 - 三平台七模块和两台评审机器共用 [RC3 安装脚本](../.github/actions/review-tools/install_moonbit.py)，校验三个 SDK 归档和同一份 core。保留 P10 的 Node、Python、依赖及 CLI 版本约束。[兼容性记录](compatibility.md#p15-外部范围比较报告)包含 Linux RC1 失败原因和 RC3 构建复测。

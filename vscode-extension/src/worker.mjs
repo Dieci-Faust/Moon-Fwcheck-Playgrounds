@@ -1,6 +1,6 @@
 import { parentPort, workerData } from "node:worker_threads";
 import { basename } from "node:path";
-import { review, replay, replayBatch, preview, searchRules, traceBatch, rangeReport } from "./engine.mjs";
+import { review, replay, replayBatch, preview, searchRules, traceBatch, rangeReport, rangePacket, rangeReplay } from "./engine.mjs";
 import { loadBundle, loadCapture, loadRegressions, readRangeReport } from "./bundle.js";
 import { rangeHtml } from "./rangeView.js";
 import { isDeepStrictEqual } from "node:util";
@@ -63,7 +63,19 @@ async function openReplay({ manifest, fingerprint }) {
     fingerprint: extended?.fingerprint ?? bundle.fingerprint };
 }
 
-async function openRange({ rangeReport: path, fingerprint, display }) {
+async function openRange({ rangeReport: path, fingerprint, display, action, index, before, after }) {
+  if (action !== undefined) {
+    // Re-read the exact document that supplied the cell. Never use a path,
+    // packet, span or command from webview content as an action parameter.
+    if (!Number.isSafeInteger(index) || index < 0 || index >= 260) throw new Error("范围格号无效");
+    const snapshot = await readRangeReport(path);
+    if (snapshot.fingerprint !== fingerprint) throw new Error("范围报告已变化，请重新打开");
+    if (action === "copy") return JSON.parse(rangePacket(snapshot.raw, index));
+    if (action !== "locate" || typeof before !== "string" || typeof after !== "string") {
+      throw new Error("请先选择两份规则");
+    }
+    return JSON.parse(rangeReplay(snapshot.raw, index, before, after));
+  }
   const snapshot = await readRangeReport(path, fingerprint);
   if (snapshot.verified) return snapshot;
   // Validate the original tokens before JSON.parse can discard duplicate keys
@@ -72,7 +84,8 @@ async function openRange({ rangeReport: path, fingerprint, display }) {
   if (projection.error) return projection;
   const report = JSON.parse(snapshot.raw);
   const result = { projection, fingerprint: snapshot.fingerprint };
-  return display ? { ...result, html: rangeHtml(basename(path), report, projection) } : { ...result, report };
+  return display ? { ...result, family: report.model?.family, html: rangeHtml(basename(path), report, projection) }
+    : { ...result, report };
 }
 
 if (Object.hasOwn(workerData, "rangeReport")) {

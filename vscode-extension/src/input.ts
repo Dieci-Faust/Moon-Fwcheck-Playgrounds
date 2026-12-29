@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { realpath, stat } from "node:fs/promises";
 import { unwatchFile, watchFile, type BigIntStats } from "node:fs";
 import { dirname } from "node:path";
-import { sameBuffer } from "./bundle";
+import { readRangeRule, sameBuffer } from "./bundle";
 
 export type Input = {
   uri: vs.Uri; text: string; digest: string; dirty: boolean; version?: number;
@@ -86,7 +86,7 @@ export function limitedText(doc: vs.TextDocument) {
 
 // Only explicitly selected local files. Keep a single BOM for the MoonBit
 // reader. Decoding it away here would silently accept a second one.
-export async function readInput(uri: vs.Uri): Promise<Input> {
+export async function readInput(uri: vs.Uri, strictRule = false): Promise<Input> {
   if (uri.scheme !== "file") throw new Error("请选择本地文件");
   const inspect = () => stat(uri.fsPath, { bigint: true }).catch(() => undefined);
   const info = await inspect();
@@ -94,7 +94,7 @@ export async function readInput(uri: vs.Uri): Promise<Input> {
   const path = await realpath(uri.fsPath).catch(() => undefined);
   if (!path) throw new Error("找不到所选文件，请重新选择");
   const identity = key(info, path);
-  const bytes = await vs.workspace.fs.readFile(uri);
+  const bytes = strictRule ? await readRangeRule(uri.fsPath) : await vs.workspace.fs.readFile(uri);
   if (bytes.length > limit) throw new Error("文件不能超过 256 KiB");
   if ((await dirtyAliases(uri)).has(identity)) {
     throw new Error("同一文件在其他路径下有未保存的编辑，请先核对并保存或还原");

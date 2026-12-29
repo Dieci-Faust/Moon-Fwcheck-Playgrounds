@@ -43,11 +43,25 @@
 
 ## P15 只读范围报告
 
-在下方[构建](#在仓库根目录构建)源码版 0.10.0 后，按上文第 2 步安装生成的 VSIX。点「打开范围比较报告」选择一份 [M18 JSON](../../vscode-extension/test/fixtures/m18/)。[使用示例和截图](../../README.md#打开范围比较报告)展示总预算用尽时已确认的变化和剩余未知。v0.9.0 试用包与 Mooncakes 0.1.0 尚无此功能。
+在下方[构建](#在仓库根目录构建)源码版 0.11.0 后，按上文第 2 步安装生成的 VSIX。点「打开范围比较报告」选择一份 [M18 JSON](../../vscode-extension/test/fixtures/m18/)。[使用示例和截图](../../README.md#打开范围比较报告)展示总预算用尽时已确认的变化和剩余未知。v0.9.0 试用包与 Mooncakes 0.1.0 尚无此功能。
 
 - [读取器](../../vscode-extension/src/bundle.ts)只打开所选本地文件，限制为 16 MiB。后台线程把原始 JSON 文本交给 [MoonBit](engine/range.mbt) 的 `range_report`，JS 导出名为 `rangeReport`。失败返回带 `error` 的 JSON，策略输入诊断单独返回 `inputError`。完整报告返回 `counts` 和原序 `cells`，计数为十进制字符串。
 - 按四组闭区间确认每格在域内、两两不重叠、体积之和等于整个域。用 `BigInt` 相乘，完整双栈范围无需展开地址。[追踪检查](engine/range_trace.mbt)核对代表包、接口、调用与返回、停止位置和动作。[视图](../../vscode-extension/src/rangeView.ts)并列原始两侧证据，显示实际停止链。单份报告无法证明规则对整格成立。
-- [宿主](../../vscode-extension/src/range.ts)只绑定所选报告。文件变化或同一文件的其他路径有未保存编辑时，旧视图失效。摘要只核对读取的字节。视图禁用脚本和命令链接，不访问两侧 URI，也不从行号生成源码选区。
+- [宿主](../../vscode-extension/src/range.ts)绑定所选报告。文件变化或同一文件的其他路径有未保存编辑时，旧视图失效。命令链接始终禁用，只有存在完整格时启用带随机 nonce 的固定脚本。按钮只传动作和原格号。所有文件路径均来自报告以外的显式选择。
+- [代表包](engine/range_replay.mbt)的 `rangePacket(text, index)` 返回含 `family` 和 `packets` 的 JSON 字符串。剪贴板只写入单元素 `packets` 数组。入口和网卡使用报告模型，单包预算取 `maxSteps`。CLI 另传 `--family`。未知格无法复现共享预算或准入条件，两个操作均拒绝。
+- `rangeReplay(text, index, before, after)` 复算指定包的两侧完整追踪，逐项相同才返回 `left` 和 `right` 的 UTF-16 停止位置。每侧至多 256 KiB，须有单张完整 `*filter` 表及显式入口。引擎只检查这一包，宿主另行核对原件、文件身份和当前编辑快照。
+
+### 生成和核对绑定摘要
+
+报告中没有规则原文的摘要。生成方保留同一次 `compare-range` 使用的报告和两份规则，在本仓运行以下命令，将输出的一行摘要通过独立可信渠道交给接收方。
+
+```sh
+python scripts/range_binding.py report.json before.v6 after.v6
+```
+
+[生成脚本](../../scripts/range_binding.py)依次计算三份文件原始字节的 SHA-256，保留 BOM 与换行。将标识 `moon-fwcheck-range/v1`、报告摘要、左侧摘要、右侧摘要写成四行 ASCII，每行以 LF 结束，摘要用小写十六进制，再对这四行计算 SHA-256。脚本只初筛输入并生成摘要，不验证报告语义或签发来源证明。
+
+接收方点「复算并定位」，先输入从生成方独立取得的摘要，再依次选两份已保存的规则。勿从待核对副本或随附的清单自行取得预期值。[内置样例](../../vscode-extension/src/rangeTrust.ts)严格绑定同一份报告和有序的两份规则，无需输入摘要。改动任意一份原件都需重新核对。缺少可信摘要时仍可阅读、筛选和复制。
 
 ## 在仓库根目录构建
 
@@ -74,7 +88,7 @@ npm --prefix vscode-extension run test:host
 
 `--vsix` 仅传入刚构建的可信安装包。脚本从包内加载引擎，分别用 `policy.json` 和 `regressions.json` 打开 11 组报告，验证归因、放行变化和回放，拒绝伪造字段或删去推定放行前提后重算摘要的副本。接收网络产物时另用独立提供的 SHA-256 [验收](../../scripts/check_artifacts.py)。
 
-上述检查通过后，在仓库根目录运行 `python scripts/package_playgrounds.py`。生成的 `_build/Moon-Fwcheck-Playgrounds-0.10.0.zip` 内含安装包、[上手说明](../../docs/quickstart.txt)、许可证、三套合成演示及 `SHA256SUMS`。打包时只收录指定文件，保留已有同名 ZIP。新增回归和完整评审目录留在本地，M18 样例单独随源码提供。
+上述检查通过后，在仓库根目录运行 `python scripts/package_playgrounds.py`。生成的 `_build/Moon-Fwcheck-Playgrounds-0.11.0.zip` 内含安装包、[上手说明](../../docs/quickstart.txt)、许可证、三套合成演示、两组 M18 样例及 `SHA256SUMS`。打包时只收录指定文件，保留已有同名 ZIP。新增回归和完整评审目录留在本地。
 
 Linux 无桌面环境时在 npm 命令前加 `xvfb-run -a`。默认下载固定版 VS Code 1.151.1，也可将 `VSCODE_EXECUTABLE_PATH` 设为已有的 VS Code 可执行文件（Windows 为 `Code.exe`）。[测试程序](../../vscode-extension/test/run.cjs)用临时配置和独立扩展目录安装 VSIX，在空窗口和已有工程里分别启动[真实宿主测试](../../vscode-extension/test/host.cjs)。预览测试只给两份规则和查询，核对筛选、原编号、双侧实际选区、交换方向、未保存修改和过期跳转。另测诊断、跨批第 2 与第 66 条、两类策略证据和过期报告拒绝行为。不会安装到个人配置。
 

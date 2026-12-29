@@ -147,6 +147,68 @@ def check_previews(module, cli, extension):
     print(f"PASS {len(results)} previews match CLI traces, access and UTF-16 ranges. SHA-256 {digest}")
 
 
+def check_range_actions(cli, extension):
+    # The pinned CLI supports compare, not compare-range. Feed it the actual
+    # copied packets, then compare every step with the archived M18 traces.
+    script = """
+        import { rangePacket, rangeReplay } from './dist/engine.mjs';
+        import { readFileSync } from 'node:fs';
+        const [raw, before, after] = JSON.parse(readFileSync(0, 'utf8'));
+        console.log(JSON.stringify(JSON.parse(raw).cells.map((_, i) => [
+            JSON.parse(rangePacket(raw, i)), JSON.parse(rangeReplay(raw, i, before, after)),
+        ])));
+    """
+    samples = extension / "test/fixtures/m18"
+    cases = json.loads((samples / "expected.json").read_bytes())["cases"]
+    complete = unknown = 0
+    for case in cases:
+        folder = samples / case["folder"]
+        raw = (folder / "report.json").read_bytes().decode()
+        report = json.loads(raw)
+        model = report["model"]
+        family = model["family"]
+        ext = "v6" if family == "ipv6" else "v4"
+        files = [f"{name}.{ext}" for name in ("before", "after")]
+        rules = [(folder / name).read_bytes().decode() for name in files]
+        actions = json.loads(subprocess.check_output(
+            ["node", "--input-type=module", "-e", script], cwd=extension,
+            input=json.dumps([raw, *rules]).encode(), timeout=30,
+        ))
+        for i, (cell, (copied, positions)) in enumerate(zip(report["cells"], actions, strict=True)):
+            label = f"{folder.name} cell {i}"
+            if cell["reason"] is not None:
+                if not all(isinstance(result, dict) and set(result) == {"error"}
+                           and isinstance(result["error"], str) and result["error"].strip()
+                           for result in (copied, positions)):
+                    raise SystemExit(f"{label}: unknown cell allowed copy or replay")
+                unknown += 1
+                continue
+            query = {key: bounds[0] for key, bounds in cell["region"].items()}
+            query.update({k: model[k] for k in ("proto", "chain", "inIface", "outIface") if k in model})
+            query["maxSteps"] = report["budget"]["maxSteps"]
+            if copied != {"family": family, "packets": [query]}:
+                raise SystemExit(f"{label}: copied packet differs from model, lower bounds or budget")
+            output = subprocess.check_output(
+                ["moonrun", str(cli), "--", "compare", *files, "-", "--family", family, "--format", "json"],
+                cwd=folder, input=json.dumps(copied["packets"]).encode(), timeout=60,
+            )
+            pair, = json.loads(output)["packets"]
+            expected = {}
+            for side, text in zip(("left", "right"), rules, strict=True):
+                trace = pair[side]
+                if trace != cell[side]:
+                    raise SystemExit(f"{label}: copied packet CLI trace differs on {side}")
+                attach(text.splitlines(), trace, "stopSpan", "stopRange")
+                expected[side] = trace["stopRange"]
+            if positions != expected:
+                raise SystemExit(f"{label}: replay positions differ from CLI UTF-16 stop ranges")
+            complete += 1
+    if (len(cases), complete, unknown) != (11, 32, 22):
+        raise SystemExit(f"Unexpected M18 coverage: {len(cases)} reports, {complete} complete, {unknown} unknown")
+    print(f"PASS {len(cases)} M18 reports: {complete} copied packets match both CLI traces and "
+          f"UTF-16 stops, {unknown} unknown cells reject both actions")
+
+
 def check_extension(module, demo, path):
     cli = verified_cli(module, path)
     packet = dict(src="192.0.2.10", dst="198.51.100.20", proto="tcp", sport=49152, dport=443)
@@ -183,7 +245,7 @@ def check_extension(module, demo, path):
             raise SystemExit("VSIX must reference and include the repository's MIT license")
         for name in ("engine.mjs", "worker.mjs", "extension.js", "bundle.js", "replay.js",
                      "inspector.js", "input.js", "panel.js", "preview.js", "shield.svg", "https.v4",
-                     "range.js", "rangeView.js", "policy.mjs", "policy-review.mjs", "NOTICE.txt"):
+                     "range.js", "rangeView.js", "rangeTrust.js", "policy.mjs", "policy-review.mjs", "NOTICE.txt"):
             files.add("extension/dist/" + name)
             if archive.read("extension/dist/" + name) != (extension / "dist" / name).read_bytes():
                 raise SystemExit(f"VSIX did not include the tested {name}")
@@ -205,4 +267,5 @@ def check_extension(module, demo, path):
     if [json.loads(line) for line in raw.splitlines()] != [v4, v6]:
         raise SystemExit("Packaged editor differs from CLI reports with reference UTF-16 positions")
     check_previews(module, cli, extension)
+    check_range_actions(cli, extension)
     print("PASS VSIX, v4 trace, v6 parse error and UTF-16 ranges", hashlib.sha256(vsix.read_bytes()).hexdigest())

@@ -63,6 +63,18 @@ def nftcheck_narrowed():
     return data.replace(b"192.0.2.0/24", b"192.0.2.0/30")
 
 
+def range_replay_policies():
+    """Rebuild the binding counterexample and the two-sided OUTPUT replay inputs."""
+    ssh = holdout.normalized(M18 / "10-ssh/before.v4")
+    yield "rule-order", ssh.replace(b"192.0.2.0/24", b"192.0.2.0/28", 1)
+    # The MoonBit multiline string ends at COMMIT. Only range_left has a final LF.
+    header = b"*filter\n:OUTPUT DROP [0:0]\n"
+    allow = b"-A OUTPUT -o wan0 -p tcp --dport 21:22 -j ACCEPT\nCOMMIT"
+    yield "playgrounds-vscode", header + b"COMMIT\n"
+    for prefix in (b"", b"-A OUTPUT -p udp -j DROP\n", b"-A OUTPUT -p udp -j ACCEPT\n"):
+        yield "playgrounds-vscode", header + prefix + allow
+
+
 def netpol_policies():
     """Moon-Netpol 5c3ea66, examples/playgrounds. The main literal has no final LF."""
     yield (b"*filter\n:INPUT DROP [0:0]\n"
@@ -81,7 +93,7 @@ class InventoryTests(unittest.TestCase):
         families, digests = holdout.inventory(BRIDGES)
         files = holdout.public_files(BRIDGES)
         self.assertEqual((len(files), len(set(files.values()))), (29, 25))
-        self.assertEqual((len(families), len(digests)), (17, 45))
+        self.assertEqual((len(families), len(digests)), (17, 50))
         self.assertTrue(PUBLIC <= families)
         catalog = json.loads((BRIDGES / holdout.CASES.parent / "catalog.json").read_bytes())
         self.assertEqual(set(catalog), PUBLIC)
@@ -113,6 +125,15 @@ class InventoryTests(unittest.TestCase):
         with patch.object(holdout, "normalized", lambda path: b"changed" if path == target else read(path)):
             with self.assertRaisesRegex(holdout.ScreenError, "fixture paths"):
                 holdout.inventory(BRIDGES)
+
+    def test_range_replay_variants_keep_their_source_families(self):
+        families, digests = holdout.inventory(BRIDGES)
+        inputs = [(family, holdout.sha256(data)) for family, data in range_replay_policies()]
+        self.assertEqual(len({digest for _, digest in inputs}), 5)
+        for family, digest in inputs:
+            self.assertIn(family, families)
+            self.assertIn(digest, holdout.HISTORY[family])
+            self.assertIn(digest, digests)
 
     def test_netpol_inputs_are_permanently_excluded(self):
         families, digests = holdout.inventory(BRIDGES)
@@ -321,6 +342,22 @@ class IntegrationTests(unittest.TestCase):
         self.assertEqual(report["groups"][3]["ids"], ["related", "copy-0"])
         self.assertEqual([g["reason"] for g in report["groups"]],
                          ["seenFamily"] * 3 + ["seenContent"] * 6 + ["needsReview"])
+
+    def test_range_replay_copies_edits_and_unrelated_control(self):
+        rows = [candidate("ssh-edit", "rule-order", "a" * 64),
+                candidate("output-edit", "playgrounds-vscode", "b" * 64),
+                candidate("related", "alias-0", "c" * 64),
+                candidate("other", "independent", "d" * 64)]
+        rows.extend(candidate(f"copy-{i}", f"alias-{i}", holdout.sha256(data))
+                    for i, (_, data) in enumerate(range_replay_policies()))
+        self.metadata.write_text(json.dumps(rows), encoding="utf-8")
+        report = holdout.screen(FWCHECK, self.metadata)
+        self.assertEqual((report["excluded"], report["pending"]), (8, 1))
+        self.assertEqual([(g["ids"], g["reason"]) for g in report["groups"]], [
+            (["ssh-edit"], "seenFamily"), (["output-edit"], "seenFamily"),
+            (["related", "copy-0"], "seenContent"), (["other"], "needsReview"),
+            *[([f"copy-{i}"], "seenContent") for i in range(1, 5)],
+        ])
 
     def test_netpol_family_aliases_and_unrelated_control(self):
         rows = [candidate("edit", "moon-netpol", "a" * 64),

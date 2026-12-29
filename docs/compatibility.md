@@ -2,6 +2,21 @@
 
 2026-12-26 · 基线为 [`Dieci-Faust/moon_fwcheck@0.3.0`](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0)。P1 的[模块清单](../bridges/minimal-consumer/moon.mod)只有这一项依赖。下面列出的其他包用于独立试验。
 
+## P15.1 与 P15.2 代表包复查
+
+2026-12-29 · 源码版 0.11.0，Windows x64、MoonBit RC3、Node.js 26.13.0、Python 3.12.6、VS Code 1.151.1。沿用 Moon-Fwcheck 0.3.0 的公开根包和 CLI。固定 CLI 只用于验收。新功能在安装后离线运行。
+
+| 复测 | 本地结果 |
+| --- | --- |
+| [代表包与定位](../bridges/vscode/engine/range_replay.mbt) | 编辑器 Wasm 和 JS 各 56 项，Node 72 项。11 组 54 个格中，32 个完整格的单包查询对应 64 条 CLI 路径，逐步相同，UTF-16 停止坐标一致。22 个未知格均拒绝复制和定位 |
+| [来源](../vscode-extension/test/rangeTrust.test.cjs) | 11 组已知原件与 Python 生产方摘要逐一对照。已知报告不能用新摘要换掉原文。外部摘要须独立取得，改变顺序、BOM、换行或内容使原摘要失效 |
+| [宿主](../vscode-extension/test/host.cjs) | 在空窗口和已有工程安装，05 格 1 选中第 7 行 `-A` 和第 4 行 `:FORWARD`，10 格 0 选中第 8 行 `-A` 和第 3 行 `:INPUT`。拒绝反序、过期和未保存的硬链接编辑。Windows 没有文件符号链接权限，另实测目录联接 |
+| [打包和接收](../scripts/check_artifacts.py) | 开发 ZIP 内 57 项摘要通过，VSIX 与单独安装包一致。用包内扩展复核 05 和 10 两对原件、两包、四处坐标，重开原三套演示和四地址评审。12 组 P12 对照摘要与 11 组策略双入口检查通过 |
+
+**两个反例。** 把 10 的旧规则从 `/24` 缩到 `/28`，三个下界地址 `.0`、`.10`、`.11` 的路径都未变，但 `.128` 的动作已经改变。另将 22 个未知格的下界单独交给 CLI，得到 15 个相同、7 个裁决变化。单包追踪不能恢复全域准入条件和共享预算。扩展只接受完整格，绝不把单包结论回填为整格裁决。
+
+**过期检查。** 在两栏已打开、报告摘要尚未返回时通过另一条路径编辑左侧规则，原先并发核对可能遗漏脏别名。现在等待报告验证后再读两侧规则，最后核对别名和编辑器版本。见[确定性回归](../vscode-extension/test/state.test.cjs)。[P10 校验器](../scripts/review.py)的源码摘要已更新，使用新目录 `_build/p152-review-demo` 通过独立重建和离线复验。
+
 ## P15 外部范围比较报告
 
 2026-12-29 · Windows x64，MoonBit 0.1.20261218、moonc 1.0.0-rc3、Node.js 26.13.0、Python 3.12.6、VS Code 1.151.1。扩展源码 0.10.0 沿用 Moon-Fwcheck 0.3.0 注册表依赖和原有 npm 开发依赖。M18 的输入格式固定在[上游 `386e411`](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/386e411c9cdebaacb054f087d2387673b885abc1/docs/m18.md)，无需本地 M18 可执行文件。
