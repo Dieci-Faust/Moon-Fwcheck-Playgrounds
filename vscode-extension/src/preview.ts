@@ -186,7 +186,8 @@ export function registerPreview(context: vs.ExtensionContext, run: Run, imported
     view.message = (session.diagnostics ? "有解析错误，请先核对标注行。" : "") +
       `裁决变化 ${s.verdictChanged} · 仅路径变化 ${s.pathChanged} · 相同 ${s.same} · 未裁决 ${s.undecided}。` +
       (assumed ? `其中 ${assumed} 条含推定放行。` : "") +
-      `${captions[0]} → ${captions[1]}。${captions[2]}。仅覆盖本批查询（filter/INPUT）。网段请另做范围验证。` +
+      `${captions[0]} → ${captions[1]}。${captions[2]}。仅覆盖本批查询（filter/INPUT）。` +
+      "要查网段，点「打开范围比较报告」选择 report.json。" +
       (indices.length ? "" : "\n当前筛选没有匹配项。");
     changed.fire();
     return { id, summary: s, indices };
@@ -217,7 +218,7 @@ export function registerPreview(context: vs.ExtensionContext, run: Run, imported
       if (pick.reuse) queries = "imported";
     }
     const packets = queries === "imported" ? original?.uri :
-      queries ?? await choose("3/3 · 选择 1–64 条 TCP 或 UDP 五元组查询", "比较两版", after, false);
+      queries ?? await choose("3/3 · 选择样本查询（如 packets.json，1–64 条 TCP 或 UDP）", "比较两版", after, false);
     if (request !== picker) return false;
     if (!packets) return queries === "imported" ? failure(new Error("请重新导入查询 JSON")) : false;
     reset("正在比较两版规则…");
@@ -379,4 +380,7 @@ export function registerPreview(context: vs.ExtensionContext, run: Run, imported
       return vs.commands.executeCommand("setContext", "moon-fwcheck.hasPreview", false);
     }),
   );
+  // Start the file picker beside an explicitly chosen query. Never infer a
+  // report path or a binding between this preview and a separate report.
+  return () => active?.inputs[2].uri;
 }

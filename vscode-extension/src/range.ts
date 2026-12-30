@@ -10,7 +10,7 @@ import type { Position } from "./extension";
 
 const title = "范围比较";
 const stale = "报告已变化或无法核对。请保存或还原编辑，再重新打开范围比较报告。";
-type Display = { fingerprint: string; projection: Projection; html: string; family: Family };
+type Display = { fingerprint: string; projection: Projection; html: string; family: Family; labels: string[] };
 type Action = "copy" | "locate";
 type Sources = [vs.Uri, vs.Uri];
 type Invoke = (action: Action, index?: number, sources?: Sources) => Promise<boolean>;
@@ -42,9 +42,9 @@ async function locate(
     });
     if (!trusted || signal.aborted) return false;
   }
-  const a = sources?.[0] ?? await chooseRule("1/2 · 选择报告左侧的原始规则", ext, uri);
+  const a = sources?.[0] ?? await chooseRule("1/2 · 选择左侧旧规则（如 before." + ext + "）", ext, uri);
   if (!a || signal.aborted) return false;
-  const b = sources?.[1] ?? await chooseRule("2/2 · 选择报告右侧的原始规则", ext, a);
+  const b = sources?.[1] ?? await chooseRule("2/2 · 选择右侧新规则（如 after." + ext + "）", ext, a);
   if (!b || signal.aborted) return false;
   if ([a, b].some(f => f.scheme !== "file" || f.authority || f.query || f.fragment ||
     !localPath(f.fsPath) || extname(f.fsPath).toLowerCase() !== "." + ext)) {
@@ -77,15 +77,18 @@ async function locate(
   });
 }
 
-export function registerRange(context: vs.ExtensionContext, run: Run) {
+export function registerRange(context: vs.ExtensionContext, run: Run, previewQuery?: () => vs.Uri | undefined) {
   let close: (() => void) | undefined;
   let active: Session | undefined;
   let picker = 0;
 
   async function open(selected?: vs.Uri) {
     const request = ++picker;
+    const query = previewQuery?.();
     const choice = selected ?? (await vs.window.showOpenDialog({
-      title: "打开范围比较报告", canSelectMany: false, filters: { "compare-range 报告": ["json"] },
+      title: "打开范围比较报告（如 report.json）", canSelectMany: false, filters: { "compare-range 报告": ["json"] },
+      defaultUri: query?.scheme === "file" && !query.authority && localPath(query.fsPath)
+        ? vs.Uri.file(dirname(query.fsPath)) : undefined,
     }))?.[0];
     if (!choice || request !== picker) return false;
     const uri = choice;
@@ -228,7 +231,7 @@ export function registerRange(context: vs.ExtensionContext, run: Run) {
         try {
           if (index === undefined) {
             const choices = cells.flatMap(({ kind, count }, index) => kind === "unknown" ? [] :
-              [{ index, label: `格 ${index} · ${labels[kind]}`, description: count + " 个组合" }]);
+              [{ index, label: `格 ${index} · ${labels[kind]}`, description: count + " 个组合", detail: display.labels[index] }]);
             index = (await vs.window.showQuickPick(choices, {
               title: basename(rangeReport) + " · 选择完整格（保留原格号）",
             }))?.index;
@@ -238,7 +241,7 @@ export function registerRange(context: vs.ExtensionContext, run: Run) {
           await checkReport();
           if (action === "locate") {
             const ok = await locate(run, uri, display, index, signal, validate, sources);
-            if (ok) void vs.window.showInformationMessage(`格 ${index} · 已核对原件并复算代表包，仅定位此包的两侧停止位置。`);
+            if (ok) void vs.window.showInformationMessage(`格 ${index} · 仅复算此包　${display.labels[index]}`);
             return ok;
           }
           const { packets, family } = await run<{ packets: object[]; family: Family }>(
@@ -246,7 +249,7 @@ export function registerRange(context: vs.ExtensionContext, run: Run) {
           await checkReport();
           signal.throwIfAborted();
           await vs.env.clipboard.writeText(JSON.stringify(packets, null, 2));
-          void vs.window.showInformationMessage(`格 ${index} · 代表包已复制，供 CLI compare 使用（--family ${family}）。`);
+          void vs.window.showInformationMessage(`格 ${index} · 已复制给 CLI compare 使用的 JSON（--family ${family}）。在扩展中请直接点「复算并定位」。`);
           return true;
         } catch (error) {
           if (!signal.aborted) void vs.window.showWarningMessage(error instanceof Error ? error.message : "无法复查代表包");

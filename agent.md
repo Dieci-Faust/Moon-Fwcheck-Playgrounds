@@ -2,7 +2,7 @@
 
 ## 从哪里开始
 
-当前已实现 **P0–P10、P12、P12.1、P13、P14、P15–P15.2**，[扩展源码](vscode-extension/package.json)为 0.11.0，[公开试用包为 v0.9.0](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.9.0)。[P15 范围比较报告](#p15-外部范围报告)和 [Moon-Nftcheck 联合回放](bridges/nftcheck/)均未随 v0.9.0 扩展分发。维护目标是用已发布的 MoonBit 社区包组成可复现的应用。优先保证裁决、未裁决原因、报告和源码坐标准确，再评估精简主仓的可能性。开发在本仓完成，主仓独立、零第三方依赖。
+当前已实现 **P0–P10、P12、P12.1、P13、P14、P15–P15.3**，[扩展源码](vscode-extension/package.json)为 0.11.1，[公开试用包为 v0.9.0](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.9.0)。[P15 范围比较报告](#p15-外部范围报告)和 [Moon-Nftcheck 联合回放](bridges/nftcheck/)均未随 v0.9.0 扩展分发。维护目标是用已发布的 MoonBit 社区包组成可复现的应用。优先保证裁决、未裁决原因、报告和源码坐标准确，再评估精简主仓的可能性。开发在本仓完成，主仓独立、零第三方依赖。
 
 | 想了解什么 | 从这里看 |
 | --- | --- |
@@ -11,7 +11,7 @@
 | 依赖取舍和既有实测 | [兼容性记录](docs/compatibility.md) · [开发日志](docs/development-log.md) |
 | 检查和交付方式 | [模块验收](scripts/check_consumer.py) · [Actions 工作流](.github/workflows/minimal-consumer.yml) |
 
-**源码验收基线**　[P15 统一 RC3 的提交 `ec404a6`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/commit/ec404a616b41fc8088d7f7bca958220bfe47c1c5)的 [23 个作业全部通过](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52549172029)。七个模块在 Windows、Ubuntu、macOS 上分别验收，另有两个 Ubuntu 作业负责生成评审和跨机复验。新提交仍需按文末的交接步骤核对。
+**源码验收基线**　[P15.1 和 P15.2 的提交 `c7047a7`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/commit/c7047a78067425e3d1328dc96c5f7a3925f55fe4)的 [23 个作业全部通过](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52554774042)。七个模块在 Windows、Ubuntu、macOS 上分别验收，另有两个 Ubuntu 作业负责生成评审和跨机复验。新提交仍需按文末的交接步骤核对。
 
 ## 当前优先级
 
@@ -86,7 +86,7 @@ node scripts/check_case_editor.mjs
 | [P2 IPSet](bridges/ipset/) | 6 | 每族 6 项变 3 项、20 次裁决一致、步数 112 → 63。跨过例外规则合并的反例必须改变裁决 |
 | [P3/P8 MoonCap](bridges/mooncap/) | 21 | 四包比较有 2 个裁决变化、1 个路径变化和 1 个相同。第 4 项从第 6 行分歧，新版第 8 行放行 |
 | [P4 SARIF](bridges/sarif/) | 11 | 3 个 run 各含 7、4、3 条结果，保留 8 条追踪和 4 处关联位置。删掉 `codeFlows` 仍符合 Schema，但合并工具 `--verify` 必须退出 1 |
-| [P5/P12/P15 编辑器](bridges/vscode/) | 56 | `unicode.v6` 选中 `BAD🌙`，1800 行样例命中第 137、1671 行。另有 72 项 Node 测试、12 组双版 CLI 对照、11 份 M18 范围报告、跨平台摘要和 VSIX 打包检查 |
+| [P5/P12/P15 编辑器](bridges/vscode/) | 56 | `unicode.v6` 选中 `BAD🌙`，1800 行样例命中第 137、1671 行。另有 75 项 Node 测试、12 组双版 CLI 对照、11 份 M18 范围报告、跨平台摘要和 VSIX 打包检查 |
 | [P7/P9/P10/P13/P14 策略集合](bridges/policy/) | 32 | 确认回归为 `192.0.2.2/31`。核对最小地址、区域索引和追踪坐标。分开统计旧版已违反、符合或未知的部分 |
 | [Moon-Nftcheck](bridges/nftcheck/) | 9 | 复核 3 份 nft 规则 × 4 条查询的最终动作、路径和行列。第 2 条在多链中先放行再丢弃，同级链按必经和可能分别显示 |
 
@@ -187,7 +187,9 @@ SARIF 合并保留完整 run，外部对照不能覆盖原件。固定样例有�
 - **P15.1**　只有双侧完整格允许复制和定位。页面只传动作和原格号，拒绝额外字段。禁止命令链接。每次从原始报告按摘要重读，再用 [rangePacket](bridges/vscode/engine/range_replay.mbt) 返回的单元素数组对照固定版 CLI `compare`。地址族另传，保留接口和 `maxSteps`。核对 32 格的两侧路径与 22 个未知格的拒绝结果。
 - **P15.2**　两份已保存规则各限 256 KiB。按[绑定协议](bridges/vscode/README.md#生成和核对绑定摘要)核对三份原件，[内置摘要](vscode-extension/src/rangeTrust.ts)不可由外部值覆盖，其他报告的预期值只经原生输入框取得。复测 `10-ssh` 的 `/24` 改 `/28`，即使代表包路径相同也必须拒绝。只使用 `rangeReplay` 复算的 UTF-16 停止位置。打开双栏后、设置选区前再次核对报告及两份规则，尤其是核对报告期间另一条路径出现脏编辑的情况。
 
-用 [11 组样例](vscode-extension/test/fixtures/m18/)按[验收表](ROADMAP.md#p15-打开范围比较报告)复测。[格号](vscode-extension/src/rangeView.ts)从 0 起，`firstDifference` 是首差格，和回放的路径分歧分开。四个计数保留十进制字符串。复测 [05 的实际窗口](docs/range-report.png)、06 缺出接口、10 的四包全同与 255 个来源收回放行，以及 11 的超大计数。原件保留交接字节，改动时同步核对许可、清单和[已见排除](docs/holdout.md#维护排除记录)。运行期不依赖 M18 CLI。修改引擎后 P10 检查程序摘要会变化，使用新的 `--demo` 目录。
+- **P15.3**　按[界面实测](docs/compatibility.md#p153-从样本预览到范围报告)从 10 的三份文件切到同目录报告，只设置文件选择器的起始目录。复测等值 IPv6 地址的不同写法、组合数与来源数、05 未知格和预算到顶时的建议。核对开发包 `moon-fwcheck-range/templates` 两份模板的字节及查询字段。模拟新手问答和开发者实测单列，不计入 #2 的独立用户数。
+
+用 [11 组样例](vscode-extension/test/fixtures/m18/)按[验收表](ROADMAP.md#p15-打开范围比较报告)复测。[格号](vscode-extension/src/rangeView.ts)从 0 起，`firstDifference` 是首差格，和回放的路径分歧分开。四个计数保留十进制字符串。复测 [05 的 0.11.0 窗口](docs/range-report.png)、06 缺出接口、10 的四包全同与 255 个来源收回放行，以及 11 的超大计数。原件保留交接字节，改动时同步核对许可、清单和[已见排除](docs/holdout.md#维护排除记录)。运行期不依赖 M18 CLI。修改引擎后 P10 检查程序摘要会变化，使用新的 `--demo` 目录。
 
 ### P10 可信输入与复验
 

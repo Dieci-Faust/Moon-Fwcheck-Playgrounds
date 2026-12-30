@@ -25,13 +25,15 @@ RANGE_FILES = (
     "05-budget-7/report.json", "05-budget-7/before.v6", "05-budget-7/after.v6",
     "10-ssh/report.json", "10-ssh/before.v4", "10-ssh/after.v4", "10-ssh/packets.json",
 )
+RANGE_TEMPLATES = ("05-budget-7", "10-ssh")
 RANGE_SOURCE = """Moon-Fwcheck M18 · Apache-2.0，许可全文见同目录 LICENSE
 https://github.com/Dieci-Faust/Moon-Fwcheck/tree/386e411c9cdebaacb054f087d2387673b885abc1/examples/compare
 
 05-budget-7 使用 forward-before.v6 与 forward-after.v6，总步数上限为 7。
 10-ssh 以 after.v4 为旧版，新版将第 8 行 SSH 来源从 192.0.2.0/24 缩为 192.0.2.10/32。
 两个 report.json 均为 compare-range 的原始输出，采用 global 分区。
-配套查询和复现说明见 https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/tree/main/vscode-extension/test/fixtures/m18
+templates 中的范围查询保留各例 query.json 的原始字节，文件名改为对应样例名。
+复现说明见 https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/tree/main/vscode-extension/test/fixtures/m18
 """
 
 
@@ -59,11 +61,14 @@ def kit_files(vsix, demos):
     # Copy only explicitly selected M18 handoff bytes, including the original
     # CRLF rules. The installed extension binds each report to the exact pair.
     samples = ROOT / "vscode-extension/test/fixtures/m18"
-    for name in RANGE_FILES:
+    selected = {name: name for name in RANGE_FILES}
+    for case in RANGE_TEMPLATES:
+        selected[f"templates/{case}.json"] = f"{case}/query.json"
+    for destination, name in selected.items():
         source = samples / name
         if source.resolve(strict=True) != source or not source.is_file():
             raise ValueError(f"Expected a regular range fixture: {name}")
-        files[f"moon-fwcheck-range/{name}"] = source.read_bytes()
+        files[f"moon-fwcheck-range/{destination}"] = source.read_bytes()
     files["moon-fwcheck-range/SOURCE.txt"] = RANGE_SOURCE.encode()
     files["SHA256SUMS"] = "".join(
         f"{hashlib.sha256(data).hexdigest()}  {name}\n" for name, data in sorted(files.items())

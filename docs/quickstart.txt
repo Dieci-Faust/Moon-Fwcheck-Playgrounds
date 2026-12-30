@@ -56,21 +56,23 @@ Moon-Fwcheck Playgrounds · 先试一次规则检查
 DROP 和 REJECT 之间的变化只改变拒绝方式。任一侧未裁决或依赖推定默认放行时，
 相应地址不计入确认的放行变化。
 
-打开范围比较报告（扩展 0.11.0）
+打开范围比较报告（扩展 0.11.1）
 
 1. 在盾牌侧栏点「打开范围比较报告」，选择
    moon-fwcheck-range/05-budget-7/report.json。格 1 收回 UDP 53 的放行，
    格 2 的 UDP 54 仍未知。勾选「动作未变」可看格 0。筛选保留原格号。
 2. 在格 1 点「复制代表包」，剪贴板得到仅含一条查询的 JSON 数组。
-   它用四个区间的下界，入口 FORWARD，协议 UDP，入接口 lan0、出接口 wan0，
-   单包上限 2 步。给 CLI compare 使用时另传 --family ipv6。
+   它取各区间的起始值，入口 FORWARD，协议 UDP，入接口 lan0、出接口 wan0，
+   单包上限 2 步。这份 JSON 供 CLI compare 使用，另传 --family ipv6。
+   它不能直接导入「比较两版」。只想在 VS Code 中核对时，直接做第 3 步。
    未知格没有完整的双侧追踪，不能复制或定位。
 3. 在同一格点「复算并定位」，依次选择同目录的 before.v6 和 after.v6。
    左侧选中第 7 行的 -A，右侧选中第 4 行的 :FORWARD。只复算这一条代表包，
    其余组合仍以外部报告为准。
-4. 换到 moon-fwcheck-range/10-ssh 试「比较两版」，选择 before.v4、
-   after.v4 和 packets.json。四条样本全部相同。再用「打开范围比较报告」
-   选择这里的 report.json，固定 TCP 22 等条件后，255 个来源收回放行。
+4. 换到 moon-fwcheck-range/10-ssh 试「比较两版」。先选 before.v4 和
+   after.v4，第三步选 packets.json。若询问查询来源，选「选择其他 JSON 文件」。
+   四条样本全部相同。再点「打开范围比较报告」，选择这里的 report.json。
+   固定 TCP 22 等条件后，256 个来源中仅 192.0.2.10 保留放行，其余 255 个收回放行。
    格 0 的代表包从第 8 行放行变为第 3 行默认丢弃。
 
 查看自己的 compare-range 输出时只需一份本地 JSON。定位需要按原顺序选择
@@ -78,6 +80,25 @@ DROP 和 REJECT 之间的变化只改变拒绝方式。任一侧未裁决或依�
 还需先输入生成方经独立可信渠道交付的绑定摘要，核对报告、旧规则和新规则。
 没有摘要时请取消定位，仍可阅读报告、复制代表包。修改文件后请重新打开。
 组合数不能用来推断实际流量或服务可达性。
+
+给报告生成方的范围查询模板（可选）
+
+moon-fwcheck-range/templates 中的两个 JSON 只交给 CLI 的 compare-range。
+10-ssh.json 固定目的地址 198.51.100.20、TCP 源端口 42000 和目的端口 22，
+比较 filter/INPUT 下 192.0.2.0/24 的全部 256 个来源。05-budget-7.json
+比较 IPv6 转发的 UDP 52–54，需搭配 05 的 .v6 规则并另传 --family ipv6。
+
+以 SSH 为例，准备 MoonBit 和 Moon-Fwcheck 的 M18 源码（提交 386e411）。
+https://github.com/Dieci-Faust/Moon-Fwcheck/tree/386e411c9cdebaacb054f087d2387673b885abc1
+在该源码根目录运行 moon build cmd/main --target wasm --release。
+将 _build/wasm/release/build/cmd/main/main.wasm、10-ssh 中的 before.v4、
+after.v4 和 templates/10-ssh.json 复制到一个空目录。在该目录的终端
+（Windows 用 PowerShell 7.4 或更新版本）运行下面一行，保留原报告。
+
+moonrun main.wasm -- compare-range before.v4 after.v4 10-ssh.json > new-report.json
+
+示例退出码 4 表示已确认差异。点「打开范围比较报告」选择 new-report.json。
+改用自己的规则时，先按实际地址、协议和端口修改模板副本，每次另取输出文件名。
 
 Playgrounds 与扩展采用 MIT 许可证。各演示有独立的 LICENSE。
 使用说明见 https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds

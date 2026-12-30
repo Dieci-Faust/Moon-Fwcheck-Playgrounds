@@ -108,7 +108,6 @@ function runWorker<T>(workerData: Record<string, unknown>, signal?: AbortSignal)
 export function activate(context: vscode.ExtensionContext) {
   const { window, workspace, commands, languages } = vscode;
   registerReplay(context, runWorker);
-  registerRange(context, runWorker);
   const problems = languages.createDiagnosticCollection("moon-fwcheck");
   const timers = new Map<Document, NodeJS.Timeout>();
   const snapshots = new Map<Document, Snapshot>();
@@ -118,7 +117,8 @@ export function activate(context: vscode.ExtensionContext) {
   status.name = source;
   const inspector = new Inspector(context, runWorker, doc => snapshots.get(doc),
     doc => check(doc, true));
-  registerPreview(context, runWorker, () => inspector.imported());
+  const previewQuery = registerPreview(context, runWorker, () => inspector.imported());
+  registerRange(context, runWorker, previewQuery);
   let serial = 0;
   let queue = Promise.resolve();
 

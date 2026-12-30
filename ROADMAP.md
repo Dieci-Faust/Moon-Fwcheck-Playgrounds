@@ -4,7 +4,7 @@
 
 **[v0.9.0 已发布](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.9.0)，可在 VS Code 里按网段查看新增放行、收回放行和拒绝方式变化。**
 
-**[P15–P15.2 范围比较报告](#p15-打开范围比较报告)已进入扩展源码版 0.11.0。** 打开一份 M18 JSON，可按格复制代表包。核对报告和规则原件后，可复算该包并定位两侧停止位置。公开版仍为 v0.9.0。
+**[P15–P15.3 范围比较报告](#p15-打开范围比较报告)已进入扩展源码版 0.11.1。** 打开一份 M18 JSON，可按格复制代表包。核对报告和规则原件后，可复算该包并定位两侧停止位置。公开版仍为 v0.9.0。
 
 [发布提交的验收](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52069795186)通过了全部 20 个作业，包括 Windows、Ubuntu、macOS 的 VS Code 安装测试和第二台机器的离线复验。已匿名下载[完整试用包](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.9.0/Moon-Fwcheck-Playgrounds-0.9.0.zip)和单独的扩展，核对摘要并重开三套演示。三个[可独立导入的 MoonBit 模块](README.md#社区包怎样协作)均已发布 0.1.0。
 
@@ -47,7 +47,11 @@
 
 依次选择原始规则，按[绑定摘要](bridges/vscode/README.md#生成和核对绑定摘要)核对报告、旧版、新版的字节和顺序。[MoonBit](bridges/vscode/engine/range_replay.mbt)按相同模型和预算追踪所选代表包，逐步一致才使用复算停止位置。要求 VS Code 空窗口和已有工程均选中 05 格 1 的第 7、4 行与 10 格 0 的第 8、3 行。测试覆盖路径相同但规则不同、未保存编辑、硬链接、文件替换和过期回调。
 
-**后续验证**　请独立使用者在[体验维护 #2](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/issues/2)中尝试 05 和 10 两组演示，记录能否解释为何有差异仍有未知，以及为何四条样本相同仍可能收回放行。单包复算无法证明整格或全域的结论，不能用于自动判断策略合规。
+### P15.3 从样本预览到范围报告
+
+在 [10-ssh](vscode-extension/test/fixtures/m18/10-ssh/) 中选三份输入，核对「比较两版」只覆盖四个样本。再点「打开范围比较报告」，检查文件选择器从查询目录开始，仍需手动选报告。页面应说明 255 个组合为何恰好对应 255 个来源，并指出唯一保留放行的地址。换到 [05-budget-7](vscode-extension/test/fixtures/m18/05-budget-7/)，核对 UDP 53 的实际代表包、复制用途和两侧停止位置。UDP 54 显示预算用尽及重试建议，不能据此判定丢弃。两份 `compare-range` 模板单独放在开发整包的 `moon-fwcheck-range/templates`。
+
+**后续验证**　[模拟新手问答与实际操作](docs/compatibility.md#p153-从样本预览到范围报告)已完成，独立使用者试用仍待记录。请在[体验维护 #2](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/issues/2)中记录能否解释为何有差异仍有未知，以及为何四条样本相同仍可能收回放行。单包复算无法证明整格或全域的结论，不能用于自动判断策略合规。
 
 ## P14 按网段解释放行变化
 

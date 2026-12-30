@@ -145,17 +145,18 @@ footer button { padding: 5px 3px }
     <button class="link" id="replay" title="打开带清单的回放或策略报告包">打开回放报告</button>
   </div>
   <div class="bar">
-    <button class="link" id="rangeReport" title="只读查看 compare-range JSON，不复算规则">打开范围比较报告</button>
+    <button class="link" id="rangeReport" title="查看 compare-range 的 report.json，可复算单个代表包并定位两版规则">打开范围比较报告</button>
   </div>
   <div id="current" class="bar" hidden><span class="badge" id="family"></span><span id="filename"></span></div>
   <p id="stateMessage" role="status" hidden></p>
 </header>
 <main>
   <section id="intro">
-    <h2>从一份规则开始</h2>
-    <p>打开本地 .v4 或 .v6 文件，查看问题和关联行。编辑时自动检查。</p>
-    <p>手边没有文件？点「打开示例」，再点「试用数据」，看看哪些规则决定了数据包的去向。</p>
-    <p>已有两份规则和查询 JSON？点「比较两版」，查看裁决和路径变化。</p>
+    <h2>从哪里开始</h2>
+    <p><b>查一份规则</b>　打开 .v4 或 .v6 文件。没有文件时点「打开示例」→「试用数据」。</p>
+    <p><b>对比样本</b>　点「比较两版」，依次选旧规则、新规则和查询文件（如 packets.json）。结果只覆盖这些样本。</p>
+    <p><b>看整个网段</b>　点「打开范围比较报告」，选择 report.json。自己的规则需先用 CLI 的 compare-range 生成报告。</p>
+    <p class="note">试用包的 moon-fwcheck-range/10-ssh 里，两种方式可以对照着试。</p>
     <p class="note">在本地分析，不修改系统防火墙。</p>
   </section>
   <div id="workspace" hidden>

@@ -78,8 +78,9 @@ async function fixture(t) {
   const files = { "before.v4": before, "after.v4": after, "packets.json": packets };
   for (const [name, text] of Object.entries(files)) await fs.writeFile(at(name).fsPath, text);
   function openPreview(run = compare) {
-    registerPreview({ subscriptions: [] }, async data => run(data), () => undefined);
+    const query = registerPreview({ subscriptions: [] }, async data => run(data), () => undefined);
     close = command.closePreview;
+    return query;
   }
   return { at, files, compare, openPreview };
 }
@@ -185,7 +186,8 @@ async function rangeFixture(t, external = false) {
   });
   registerRange(context, async data => {
     const { raw, fingerprint } = await readRangeReport(data.rangeReport);
-    if (data.display) return { html: "test", projection: JSON.parse(rangeReport(raw)), family: "ipv6", fingerprint };
+    if (data.display) return { html: "test", projection: JSON.parse(rangeReport(raw)), family: "ipv6",
+      labels: ["UDP 52", "UDP 53", ""], fingerprint };
     assert.equal(data.fingerprint, fingerprint);
     if (!data.action) {
       await state.onVerify?.();
@@ -270,6 +272,23 @@ test("an external range report needs a fresh independent digest and unchanged so
   };
   assert.equal(await state.locate(), false);
   assert.equal(state.selections.length, 2, "only the first trusted pair should be selected");
+});
+
+test("report picker starts beside the preview query and never selects a report automatically", async t => {
+  const { at, openPreview } = await fixture(t);
+  const context = { subscriptions: [] };
+  const query = at("packets.json");
+  const selected = openPreview();
+  await command.compare(at("before.v4"), at("after.v4"), query);
+  const dialogs = [];
+  t.mock.method(window, "showOpenDialog", opts => { dialogs.push(opts); });
+  registerRange(context, () => assert.fail("no file chosen"), selected);
+  assert.equal(await command.openRangeReport(), false);
+  assert.equal(dialogs[0].defaultUri.fsPath, path.dirname(query.fsPath));
+  assert.match(dialogs[0].title, /report\.json/);
+  await command.closePreview();
+  assert.equal(await command.openRangeReport(), false);
+  assert.equal(dialogs[1].defaultUri, undefined);
 });
 
 test("a watcher event during final preview validation cannot publish an outdated verdict", async t => {

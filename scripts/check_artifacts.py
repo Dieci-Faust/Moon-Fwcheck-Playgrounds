@@ -16,6 +16,22 @@ from package_playgrounds import DEMOS, check_files, kit_files
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def check_range_templates(kit):
+    # Pin the meaning and source independently of the producer's path mapping.
+    expected = {
+        "05-budget-7": dict(chain="FORWARD", src="2001:db8:1::10", dst="2001:db8:2::53",
+                            proto="udp", sport=42000, dport=[52, 54], inIface="lan0", outIface="wan0",
+                            maxSteps=2, maxTotalSteps=7),
+        "10-ssh": dict(src="192.0.2.0/24", dst="198.51.100.20", proto="tcp", sport=42000, dport=22),
+    }
+    for case, query in expected.items():
+        data = (kit / "moon-fwcheck-range/templates" / f"{case}.json").read_bytes()
+        original = ROOT / "vscode-extension/test/fixtures/m18" / case / "query.json"
+        if data != original.read_bytes() or json.loads(data) != query:
+            raise ValueError(f"M18 query template differs from the handoff: {case}")
+    print("PASS M18 range templates match the original query bytes and expected inputs", flush=True)
+
+
 def unpack(vsix, expected, work):
     # Authenticate the exact bytes used below before opening or executing them.
     # The expected digest must travel separately from the downloaded files.
@@ -224,6 +240,7 @@ def main():
         for name, data in expected.items():
             if (kit / name).read_bytes() != data:
                 raise ValueError(f"Playgrounds kit differs from standalone artifacts or checkout: {name}")
+        check_range_templates(kit)
         print("PASS Playgrounds kit, licenses, checksums and standalone demos", flush=True)
         command = ["node", "--input-type=module", "-", str(kit)]
         if args.regressions:

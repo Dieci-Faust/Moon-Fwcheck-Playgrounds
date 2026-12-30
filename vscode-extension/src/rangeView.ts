@@ -40,18 +40,65 @@ function escape(text: string) {
     .replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 }
 
+function endpoint(x: string | number) {
+  // Equivalent IPv6 spellings represent a single endpoint in a validated report.
+  if (typeof x === "string" && x.includes(":")) return new URL(`http://[${x}]/`).hostname.slice(1, -1);
+  return escape(String(x));
+}
+
 function interval([lo, hi]: (string | number)[]) {
-  const show = (x: string | number) => {
-    // Use the platform's IPv6 formatter only on validated IPv6 literals.
-    if (typeof x === "string" && x.includes(":")) return new URL(`http://[${x}]/`).hostname.slice(1, -1);
-    return escape(String(x));
-  };
-  return lo === hi ? show(lo!) : `${show(lo!)} – ${show(hi!)}`;
+  const a = endpoint(lo!), b = endpoint(hi!);
+  return a === b ? a : `${a} – ${b}`;
 }
 
 function endpoints({ src, dst, sport, dport }: Region) {
   return `<span>来源 <code>${interval(src)}</code>　源端口 <code>${interval(sport)}</code></span>
     <span>目的 <code>${interval(dst)}</code>　目的端口 <code>${interval(dport)}</code></span>`;
+}
+
+// Only validated IPs, ports and protocol enter plain-text notifications.
+function witness(region: Region, proto: string) {
+  const address = (axis: string[]) => {
+    const value = endpoint(axis[0]!);
+    return value.includes(":") ? `[${value}]` : value;
+  };
+  return `${proto.toUpperCase()} ${address(region.src)}:${region.sport[0]} → ${address(region.dst)}:${region.dport[0]}`;
+}
+
+export function packetLabels(report: Report, projection: Projection) {
+  if ("inputError" in projection) return [];
+  return report.cells.map(item => item.reason ? "" :
+    `${witness(item.region, report.model.proto)} · 左第 ${item.left!.stopSpan.line} 行，右第 ${item.right!.stopSpan.line} 行`);
+}
+
+function countingHint(report: Report, rows: Row[], counts: Record<Kind, string>) {
+  const { src, dst, sport, dport } = report.region;
+  const single = ([lo, hi]: (string | number)[]) => endpoint(lo!) === endpoint(hi!);
+  if (!single(dst) || !single(sport) || !single(dport)) {
+    return "同一来源可能对应多个组合。组合数不能直接当作来源地址数。";
+  }
+  if (single(src)) return "本次只比较一个来源地址和一组固定的目的地址与端口。";
+  const index = counts.sameVerdict === "1" ? rows.findIndex(row => row.kind === "sameVerdict") : -1;
+  const item = report.cells[index];
+  const unchanged = item ? ` 勾选「动作未变」查看格 ${index}，<code>${interval(item.region.src)}</code> 两版均${item.left!.outcome.verdict === "ACCEPT" ? "放行" : "丢弃"}。` : "";
+  return `本次只改变来源地址，每个组合对应一个来源地址。${unchanged}`;
+}
+
+function unknownHint(item: Cell, budget: Report["budget"]) {
+  const { kind, span, side } = item.reason!;
+  const stopped = span ? `下一步是第 ${span.line} 行。` :
+    side && item[side === "left" ? "leftSteps" : "rightSteps"] === 0 ? `${sides[side]}尚未开始追踪。` : "";
+  // RangeBudget::parse caps the whole run, including both sides of a single packet.
+  const next = {
+    stepBudget: budget.maxTotalSteps < 50000 ? "可提高总步数上限 maxTotalSteps 后重新生成报告。" :
+      "总步数已达到 50000 步上限。可缩小查询范围后重试。",
+    stepLimit: budget.maxSteps < 50000 ? "可提高单包上限 maxSteps 并核对总步数预算后重试。" :
+      "单包已耗尽 50000 步总预算，请核对规则和追踪路径。",
+    regionLimit: budget.maxRegions < 256 ? "可提高格数上限 maxRegions 或缩小查询范围后重试。" :
+      "已达到 256 格上限。可缩小查询范围后重试。",
+    unsupported: "请按上方诊断核对查询条件和规则。",
+  };
+  return `${stopped}尚不能确定是否放行。${next[kind]}`;
 }
 
 function diagnostics(items: Diagnostic[]) {
@@ -80,21 +127,23 @@ function path(side: Side, trace: Trace | null, cost: number) {
     }).join("")}</ol></section>`;
 }
 
-function cell(item: Cell, i: number, { kind, count }: Row, first: boolean, expanded: boolean) {
+function cell(item: Cell, i: number, { kind, count }: Row, first: boolean, expanded: boolean, { model, budget }: Report) {
   const { reason, left, right } = item;
   const result = reason ? reasons[reason.kind] :
     `${escape(left!.outcome.verdict)} → ${escape(right!.outcome.verdict)}`;
   const detail = reason ? `<p class="reason">${reason.side ? sides[reason.side] + " · " : ""}${reasons[reason.kind]}
-    ${reason.span ? ` · 待执行第 ${reason.span.line} 行` : ""} <code>${reason.kind}</code></p>` : "";
+    <code>${reason.kind}</code><br>${unknownHint(item, budget)}</p>` : "";
   return `<details class="${kind}"${expanded ? " open" : ""}>
     <summary><b>格 ${i}${first ? " · 首差" : ""}</b>　<strong>${labels[kind]}</strong>　${result}
       <span class="weight">${count} 个组合</span>
       <span class="endpoints">${endpoints(item.region)}</span></summary>
     ${detail}<div class="paths">${path("left", left, item.leftSteps)}${path("right", right, item.rightSteps)}</div>
-    ${reason ? "" : `<div class="actions">
-      <button data-action="copy" data-index="${i}">复制代表包</button>
-      <button data-action="locate" data-index="${i}">复算并定位</button>
-      <small>取四轴下界 · 仅复查此包的两侧停止位置</small>
+    ${reason ? "" : `<div class="sample">代表包　<code>${witness(item.region, model.proto)}</code>
+      <small>取各区间的起始值，仅复查这一个包。</small></div>
+    <div class="actions">
+      <button data-action="copy" data-index="${i}" title="复制给 CLI compare 使用的单条查询数组">复制代表包</button>
+      <button data-action="locate" data-index="${i}" title="选择两份原始规则，核对并定位此包的停止行">复算并定位</button>
+      <small>复制的 JSON 供命令行 compare 使用（--family ${model.family}），不能导入「比较两版」。</small>
     </div>`}
     </details>`;
 }
@@ -119,11 +168,12 @@ function content(report: Report, projection: Projection) {
     <small>左侧　${escape(report.leftUri)}　　右侧　${escape(report.rightUri)}</small>
     <h2>按组合数筛选 <small>来源 × 目的 × 源端口 × 目的端口</small></h2>
     <div class="filters">${filters}</div>
+    <p class="hint">${countingHint(report, cells, counts)}</p>
     ${diagnostics(report.diagnostics)}
     <h2>共 ${cells.length} 格${firstDifference === null ? "" : `　首差在格 ${firstDifference}`}
       ${counts.unknown === "0" ? "" : `<span class="pending">仍有 ${counts.unknown} 个组合未知</span>`}</h2>
     <div class="cells">
-      ${report.cells.map((item, i) => cell(item, i, cells[i]!, i === firstDifference, i === expanded)).join("")}
+      ${report.cells.map((item, i) => cell(item, i, cells[i]!, i === firstDifference, i === expanded, report)).join("")}
       <p class="empty">当前筛选下没有格子。勾选上方类别可查看对应路径。</p>
     </div>
     <footer>格号从 0 开始，行号从 1 开始。组合数仅描述给定条件下的模型范围，不能据此判断实际流量或服务可达性。</footer>`;
@@ -177,7 +227,10 @@ export function rangeHtml(filename: string, report: Report, projection: Projecti
     details { display: none; border-top: 1px solid var(--edge) }
     .weight { float: right; color: var(--muted); max-width: 100% }
     .paths, .reason { margin: 0 12px 14px }
+    .hint { color: var(--muted); font-size: .95em }
+    .sample { margin: 0 12px 8px } .sample small { display: inline-block }
     .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 12px 16px }
+    .actions small { flex: 1 1 230px }
     button { background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground);
       padding: 4px 12px; border: 1px solid var(--vscode-button-border,transparent); border-radius: 3px;
       cursor: pointer; font: inherit }

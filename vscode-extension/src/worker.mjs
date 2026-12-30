@@ -2,7 +2,7 @@ import { parentPort, workerData } from "node:worker_threads";
 import { basename } from "node:path";
 import { review, replay, replayBatch, preview, searchRules, traceBatch, rangeReport, rangePacket, rangeReplay } from "./engine.mjs";
 import { loadBundle, loadCapture, loadRegressions, readRangeReport } from "./bundle.js";
-import { rangeHtml } from "./rangeView.js";
+import { packetLabels, rangeHtml } from "./rangeView.js";
 import { isDeepStrictEqual } from "node:util";
 
 function reproduce(bundle) {
@@ -84,7 +84,8 @@ async function openRange({ rangeReport: path, fingerprint, display, action, inde
   if (projection.error) return projection;
   const report = JSON.parse(snapshot.raw);
   const result = { projection, fingerprint: snapshot.fingerprint };
-  return display ? { ...result, family: report.model?.family, html: rangeHtml(basename(path), report, projection) }
+  return display ? { ...result, family: report.model?.family, labels: packetLabels(report, projection),
+    html: rangeHtml(basename(path), report, projection) }
     : { ...result, report };
 }
 

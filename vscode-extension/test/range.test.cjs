@@ -261,6 +261,56 @@ test("the view defaults to changes and unknowns, keeping original cell numbers a
   assert.match(ssh, /收回放行\s*<strong>255<\/strong>/);
 });
 
+test("counting hints separate distinct sources from combinations and reveal a single unchanged outcome", async () => {
+  const ssh = await display(file("10-ssh"));
+  assert.match(ssh, /每个组合对应一个来源地址。 勾选「动作未变」查看格 1，<code>192\.0\.2\.10<\/code> 两版均放行/);
+  assert.match(ssh, /代表包　<code>TCP 192\.0\.2\.0:42000 → 198\.51\.100\.20:22<\/code>/);
+  const ports = await display(file("09-ports-41"));
+  assert.match(ports, /同一来源可能对应多个组合/);
+  assert.doesNotMatch(ports, /每个组合对应一个来源地址/);
+  const five = await send({ rangeReport: file("05-budget-7"), display: true });
+  assert.match(five.html, /同一来源可能对应多个组合/);
+  assert.match(five.html, /左侧尚未开始追踪。尚不能确定是否放行。.*maxTotalSteps/);
+  assert.match(five.html, /命令行 compare 使用（--family ipv6），不能导入「比较两版」/);
+  assert.equal(five.labels[1], "UDP [2001:db8:1::10]:42000 → [2001:db8:2::53]:53 · 左第 7 行，右第 4 行");
+  assert.equal(five.labels[2], "");
+  assert.match(await display(file("04-budget-6")), /右侧 · 总步数已用完[\s\S]*下一步是第 4 行/);
+});
+
+test("IPv6 aliases do not add combinations and exhausted M18 limits cannot be raised", async t => {
+  const name = await tempReport(t);
+  const report = JSON.parse(await fs.readFile(file("11-ipv6-wide")));
+  report.region.dst[1] = "2001:db8:2::53";
+  await fs.writeFile(name, JSON.stringify(report));
+  const wide = await display(name);
+  assert.match(wide, /每个组合对应一个来源地址/);
+  assert.doesNotMatch(wide, /2001:db8:2::53 – 2001:db8:2::53/);
+  assert.match(wide, /提高格数上限 maxRegions/);
+
+  const cell = report.cells[0];
+  Object.assign(report.budget, { maxRegions: 1, regionsUsed: 1, maxSteps: 50001, stepsUsed: 50000 });
+  cell.leftSteps = 50000;
+  cell.reason = { kind: "stepBudget", side: "left", span: { line: 7, column: 1, length: 2 } };
+  await fs.writeFile(name, JSON.stringify(report));
+  const spent = await display(name);
+  assert.match(spent, /50000 步上限。可缩小查询范围/);
+  assert.doesNotMatch(spent, /提高总步数上限/);
+  report.budget.maxSteps = 50000;
+  cell.reason.kind = "stepLimit";
+  await fs.writeFile(name, JSON.stringify(report));
+  assert.match(await display(name), /单包已耗尽 50000 步总预算/);
+
+  Object.assign(report.budget, { maxRegions: 256, regionsUsed: 256, stepsUsed: 0, maxTotalSteps: 0 });
+  report.region.dport = [1, 257];
+  report.cells = Array.from({ length: 257 }, (_, i) => ({
+    ...cell, region: { ...cell.region, dport: [i + 1, i + 1] }, leftSteps: 0,
+    reason: i < 256 ? { kind: "stepBudget", side: "left", span: null } :
+      { kind: "regionLimit", side: null, span: null },
+  }));
+  await fs.writeFile(name, JSON.stringify(report));
+  assert.match(await display(name), /达到 256 格上限。可缩小查询范围/);
+});
+
 test("the view explains missing interfaces and retains the full decimal IPv6 count", async () => {
   const unknown = await display(file("06-no-egress"));
   assert.doesNotMatch(unknown, /<button|<script/);
@@ -289,7 +339,7 @@ test("the only script sends an action and original index for a complete cell, ne
   assert.ok(html.includes("script-src 'nonce-" + nonce + "'"));
   assert.ok(!(await display(name)).includes(nonce));
   const sent = [], clicks = [];
-  const buttons = [...html.matchAll(/<button data-action="(\w+)" data-index="(\d+)">/g)]
+  const buttons = [...html.matchAll(/<button data-action="(\w+)" data-index="(\d+)"[^>]*>/g)]
     .map(([, action, index]) => ({
       dataset: { action, index }, addEventListener(event, fn) { assert.equal(event, "click"); clicks.push(fn); },
     }));

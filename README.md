@@ -64,15 +64,22 @@ Windows、Linux 和 macOS 上使用同一套离线 iptables 规则模型。请�
 
 ## 打开范围比较报告
 
-**源码版 0.11.0 支持复制代表包和双栏定位，公开试用包 v0.9.0 尚未包含。** [构建并安装 VSIX](bridges/vscode/README.md#在仓库根目录构建)后，点盾牌侧栏「打开范围比较报告」，选择 [05-budget-7/report.json](vscode-extension/test/fixtures/m18/05-budget-7/report.json)。查看报告只需这一个文件，无需安装生成报告的 CLI。开发版整包中有 `moon-fwcheck-range` 目录，可直接试以下两组样例。
+**源码版 0.11.1 支持查看范围报告、复制代表包和双栏定位，公开试用包 v0.9.0 尚未包含。** [构建并安装 VSIX](bridges/vscode/README.md#在仓库根目录构建)后，可以用开发版整包 `moon-fwcheck-range` 里的两组样例。查看报告只需选一个 `report.json`，无需安装生成报告的命令行工具。
 
-在 `filter/FORWARD`，IPv6 UDP 从 `lan0` 转到 `wan0`。总共只给了 7 步。目的端口 53 从第 7 行放行变为第 4 行默认丢弃，54 仍然未知。勾选「动作未变」可查看 52，两边都丢弃。格号沿用原报告，从 0 开始。
+**四个样本都没变，整个网段也没变吗？** 在盾牌侧栏点「比较两版」，依次选择 [10-ssh](vscode-extension/test/fixtures/m18/10-ssh/) 中的 `before.v4`、`after.v4` 和 `packets.json`。四条查询全相同。再点「打开范围比较报告」，从刚才的目录选 `report.json`。固定目的地址、协议和两端端口后，每个组合对应一个来源地址。256 个来源中有 255 个收回放行。勾选「动作未变」可看到唯一保留放行的 `192.0.2.10`。这里的新规则与上面缩到 `/25` 的策略演示不同。
 
-![VS Code 范围比较报告，格 1 收回放行，格 2 仍未知](docs/range-report.png)
+**有一个端口收回放行，另一个端口还能通过吗？** 打开 [05-budget-7/report.json](vscode-extension/test/fixtures/m18/05-budget-7/report.json)。在 `filter/FORWARD`，IPv6 UDP 从 `lan0` 转到 `wan0`。目的端口 53 从第 7 行放行变为第 4 行默认丢弃。展开格 2，端口 54 还没开始追踪，7 步总预算就已用完，无法判断是否放行。生成方可提高 `maxTotalSteps` 后重试。勾选「动作未变」可查看端口 52，两版都丢弃。
 
-展开格 1，点 **复制代表包**，即可得到 CLI `compare` 可用的单元素 JSON 数组。用 `--family ipv6` 指定地址族。点 **复算并定位**，依次选同目录的 `before.v6` 和 `after.v6`，对照左侧第 7 行 `-A` 和右侧第 4 行 `:FORWARD`。格 2 缺少完整追踪，两个操作都不可用。
+![VS Code 0.11.0 版扩展的范围比较报告，格 1 收回放行，格 2 仍未知](docs/range-report.png)
 
-再试 [10-ssh](vscode-extension/test/fixtures/m18/10-ssh/)。用「比较两版」选择该目录的两份规则和 `packets.json`，四条查询全相同。再打开同目录的 `report.json`，固定 TCP 22 等条件，256 个来源只有 `192.0.2.10` 保留放行，其余 255 个收回放行。这个样例和试用包中缩到 `/25` 的策略演示使用了不同的新版规则。
+上图来自扩展 0.11.0。0.11.1 在按钮前列出了具体的代表包。展开格 1，点 **复算并定位**，依次选 `before.v6` 和 `after.v6`，对照左侧第 7 行 `-A` 和右侧第 4 行 `:FORWARD`。格 2 缺少完整追踪，不能复制或定位。格号从 0 开始。
+
+| 手头的 JSON | 在哪里用 |
+| --- | --- |
+| `packets.json` | 「比较两版」的第 3 步，检查列出的样本 |
+| `report.json` | 「打开范围比较报告」，查看已有结果 |
+| 「复制代表包」得到的单条查询数组 | 命令行 `compare`，本例另传 `--family ipv6`。不能直接导入「比较两版」 |
+| `templates/10-ssh.json` 和 `templates/05-budget-7.json` | 用自己的规则时，修改模板副本，再按[上手说明](docs/quickstart.txt)用支持 M18 的 `compare-range` 生成新报告 |
 
 **外部报告，未复算。** [查看器](vscode-extension/README.md#打开范围比较报告)检查单份 JSON 内的区域覆盖、步数和结论。双栏定位只复算所选代表包，不能证明整个范围的结论或线上可达性。扩展不会打开报告中的 URI。
 
@@ -109,7 +116,7 @@ Windows、Linux 和 macOS 上使用同一套离线 iptables 规则模型。请�
 
 本仓是 [Moon-Fwcheck](https://github.com/Dieci-Faust/Moon-Fwcheck) 的下游实验仓。七个独立模块从 Mooncakes 引入已发布的包，主仓保持零第三方依赖。可以[自行构建 VSIX](bridges/vscode/README.md#在仓库根目录构建)，也可以用下面的命令复验报告。
 
-**P0–P10、P12、P12.1、P13、P14、P15 已实现** · [跨机评审](docs/review.md) · [路线图与下一步](ROADMAP.md) · [开发交接](agent.md) · [兼容性实测](docs/compatibility.md) · [开发日志](docs/development-log.md)
+**P0–P10、P12、P12.1、P13、P14、P15–P15.3 已实现** · [跨机评审](docs/review.md) · [路线图与下一步](ROADMAP.md) · [开发交接](agent.md) · [兼容性实测](docs/compatibility.md) · [开发日志](docs/development-log.md)
 
 ### 在本地生成和复验
 
