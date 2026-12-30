@@ -2,6 +2,12 @@
 
 2026-12-26 · 基线为 [`Dieci-Faust/moon_fwcheck@0.3.0`](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0)。P1 的[模块清单](../bridges/minimal-consumer/moon.mod)只有这一项依赖。下面列出的其他包用于独立试验。
 
+## v0.11.1 发布附件和 Actions 构建
+
+2026-12-29 · 校验[正式下载](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.11.1)时使用同页的 [SHA256SUMS.txt](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.11.1/SHA256SUMS.txt)。公开 ZIP 中的扩展与单独下载的 VSIX 逐字节相同，均来自通过本地安装测试的 Windows 构建。两者与 [Ubuntu 构建](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52647442463)的 VSIX 摘要不同。
+
+比较两份整包，除 VSIX 和随之变化的内部校验清单外，其余文件均相同。解开 VSIX 比较，差异只出现在 `engine.mjs` 和 `policy.mjs` 各两行数值表中。Windows 写作 `1e+012`，Ubuntu 写作 `1e+12`。四张表逐项转换为双精度数后，二进制表示一致。两份构建均通过[样例复验](../scripts/check_artifacts.py)。
+
 ## P15.3 从样本预览到范围报告
 
 2026-12-29 · 扩展 0.11.1，Windows x64、VS Code 1.151.1、MoonBit RC3。一个子智能体模拟第一次接触工具的使用者，提出安装、文件选择、计数和未知结果等问题。主智能体用 Computer Use 操作隔离的桌面窗口。两者均不计入[独立使用者反馈](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/issues/2)。

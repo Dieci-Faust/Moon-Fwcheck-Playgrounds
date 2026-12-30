@@ -24,7 +24,7 @@ python scripts/review.py --offline --verify _build/review
 
 计数单位是**要求**。重复的要求各计一次，同一项可以同时属于多个类别，不能把三种违反来源相加当作新版违反总数。`summary` 中符合、违反、未知互斥。已有确定违反的要求仍可能包含未裁决地址，`undecidedChecks` 统计新版含任意未知的要求。任一侧缺少 filter 表或含推定默认放行时，分别计入 `missingTableChecks`、`implicitDefaultAcceptChecks`。
 
-要定位规则，用 VS Code 扩展 0.5.0 或更新版本打开 **`_build/review/regressions.json`**。新版首个反例 `.0` 两侧均停在第 2 行。新增回归 `.2` 停在旧版第 3 行和新版第 2 行。`review.json` 是复验记录，供命令行核对。同目录的 `policy.json` 仍可单独打开。扩展 0.9.0 在两个入口都可按要求查看[三类违反来源](../bridges/policy/README.md#同一项要求的三类来源)和[放行变化](../bridges/policy/README.md#按网段核对放行变化)，具体网段仅在本地展开，评审摘要仍按要求计数。
+要定位规则，用 VS Code 扩展 0.5.0 或更新版本打开 **`_build/review/regressions.json`**。新版首个反例 `.0` 两侧均停在第 2 行。新增回归 `.2` 停在旧版第 3 行和新版第 2 行。`review.json` 是复验记录，供命令行核对。同目录的 `policy.json` 仍可单独打开。从扩展 0.9.0 起，两个入口都可按要求查看[三类违反来源](../bridges/policy/README.md#同一项要求的三类来源)和[放行变化](../bridges/policy/README.md#按网段核对放行变化)，具体网段仅在本地展开，评审摘要仍按要求计数。
 
 ## 可信输入与候选提交
 
@@ -94,6 +94,8 @@ python scripts/review.py --expect-sha256 EXPECTED_SHA256 --offline --verify _bui
 
 第一台运行 [P10 验收](../scripts/check_review.py)，把合成样例的记录摘要传给第二台。第二台从同一提交独立生成，比较摘要并离线复验。公开摘要仅解释合成样例，不自动决定实际变更能否合并。
 
-接收作业还下载同次运行的四份产物，检查压缩包摘要，再核对构建作业传递的 VSIX 文件摘要。它用[下载的扩展](../scripts/check_artifacts.py)打开三份下载的演示和重建的四地址报告，核对选区、裁决和跳转前的文件检查。评审包不另行上传。
+接收作业还下载同次运行的四份产物，检查压缩包摘要，再核对构建作业传递的 VSIX 文件摘要。它用[下载的扩展](../scripts/check_artifacts.py)打开三套回放演示和重建的四地址报告，核对选区、裁决和跳转前的文件检查。两组范围比较示例另核对模板、代表包和两侧停止位置。评审包不另行上传。
 
-试用扩展和三套演示可直接[下载 v0.9.0 整包](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.9.0/Moon-Fwcheck-Playgrounds-0.9.0.zip)，无需登录 GitHub。若要核对特定提交的 Actions 产物，下载时仍需登录，匿名请求可能返回 `401`。如果所在网络不允许下载，可[从源码构建](../bridges/vscode/README.md#在仓库根目录构建)并在本地生成演示。
+试用扩展可直接[下载 v0.11.1 整包](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.11.1/Moon-Fwcheck-Playgrounds-0.11.1.zip)，无需登录 GitHub。包内有三套回放演示，另有 [`moon-fwcheck-range` 下的两组示例和查询模板](../bridges/vscode/README.md#p15-只读范围报告)。本节的四地址评审记录需按[开头的步骤](#先看一次结果)单独生成。
+
+若要核对特定提交的 Actions 产物，下载时仍需登录，匿名请求可能返回 `401`。如果所在网络不允许下载，可[从源码构建](../bridges/vscode/README.md#在仓库根目录构建)并在本地生成演示。

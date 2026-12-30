@@ -23,7 +23,7 @@ python scripts/policy.py --offline --verify _build/policy
 
 **这两条命令都会返回 4。** 演示刻意保留第一个反例 `192.0.2.128`。首次生成在 `_build/policy/`，再次运行默认命令会核对已有样例。复验只读取报告包中的快照和要求，重新运行两侧范围验证与代表包回放，并逐字节核对报告。原有文件不会被覆盖。
 
-也可以[下载整包并安装扩展](../vscode/README.md#安装和试用)。点盾牌侧栏「打开回放报告」，选择 **`moon-fwcheck-policy/policy.json`**。
+直接查看结果可[下载 v0.11.1 整包](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.11.1/Moon-Fwcheck-Playgrounds-0.11.1.zip)并[安装扩展](../vscode/README.md#安装和试用)。点盾牌侧栏「打开回放报告」，选择 **`moon-fwcheck-policy/policy.json`**。
 
 1. 在「Moon-Fwcheck · 策略核对」展开第 1 项，查看旧版符合、新版违反的地址集合。
 2. 点「首次分歧」，两侧都应选中第 8 行的 `-A`。旧版匹配，新版跳过。
@@ -31,9 +31,11 @@ python scripts/policy.py --offline --verify _build/policy
 
 打开同目录的 `replay.json` 只显示代表包的[双版回放](../../docs/replay.md)。这些查询由验证器生成，不能视作观察到的流量。
 
+**另一个 SSH 示例用了不同的新规则。** 整包的 [`moon-fwcheck-range/10-ssh`](../vscode/README.md#p15-只读范围报告) 将来源从 `/24` 缩到单个地址 `192.0.2.10`。点「打开范围比较报告」选择其中的 `report.json`，对比两版裁决，可看到 255 个来源失去放行。要核对上表的三项要求，请用 `moon-fwcheck-policy/policy.json`。
+
 ## 按网段核对放行变化
 
-[安装扩展 0.9.0](../vscode/README.md#安装和试用)后，用「打开回放报告」选择 `policy.json` 或 `regressions.json`。下面的[两版 SSH 规则和要求](fixtures/access/)针对同一来源范围，各执行一次精确 DROP 和 NO_ACCEPT 验证。
+[安装扩展 0.11.1](../vscode/README.md#安装和试用)后，用「打开回放报告」选择 `policy.json` 或 `regressions.json`。下面的[两版 SSH 规则和要求](fixtures/access/)针对同一来源范围，各执行一次精确 DROP 和 NO_ACCEPT 验证。
 
 ```sh
 python scripts/regressions.py --before bridges/policy/fixtures/access/before.v4 --after bridges/policy/fixtures/access/after.v4 --requirements bridges/policy/fixtures/access/requirements.json --out _build/p14-access
@@ -120,7 +122,7 @@ python scripts/regressions.py --offline --verify _build/regressions
 | `192.0.2.0`、`.1` | 第 2 行默认 DROP | 第 2 行默认 DROP | 两版都违反 |
 | `192.0.2.2`、`.3` | 第 3 行 ACCEPT | 第 2 行默认 DROP | 这次新增的违反 |
 
-用扩展 0.9.0 的 `Moon-Fwcheck: Open Replay Report` 打开 **`_build/regressions/regressions.json`**，展开第 1 项。点「新版首个反例 · 192.0.2.0」会在两侧选中第 2 行 `:INPUT`。点「回归代表包 · 192.0.2.2」（v0.6.1 中为「新增回归」）会选中旧版第 3 行 `-A` 和新版第 2 行 `:INPUT`。用箭头分别展开两条路径，查看首次分歧和执行步骤。只打开同目录的 `policy.json` 仍可核对原有范围和代表包，缺少新增回放不能解释为没有回归。
+用扩展的「打开回放报告」选择 **`_build/regressions/regressions.json`**，展开第 1 项。点「新版首个反例 · 192.0.2.0」会在两侧选中第 2 行 `:INPUT`。点「回归代表包 · 192.0.2.2」（v0.6.1 中为「新增回归」）会选中旧版第 3 行 `-A` 和新版第 2 行 `:INPUT`。用箭头分别展开两条路径，查看首次分歧和执行步骤。只打开同目录的 `policy.json` 仍可核对原有范围和代表包，缺少新增回放不能解释为没有回归。
 
 不用编辑器也能核对。根目录 `projection.json` 的 `packets[0].src` 为 `.0`，`checks[0].regressed` 为 `["192.0.2.2/31"]`。下表中的文件由 [P9 生成器](../../scripts/regressions.py)额外写入。
 
@@ -141,7 +143,7 @@ python scripts/regressions.py --before bridges/policy/fixtures/four/before-unkno
 python scripts/regressions.py --offline --verify _build/p13-origins-demo
 ```
 
-[安装 v0.9.0 扩展](../vscode/README.md#安装和试用)后，点「打开回放报告」，选择 `_build/p13-origins-demo/regressions.json`。新版默认丢弃全部四个地址，汇总仅记 **1 项违反**。
+[安装 v0.11.1 扩展](../vscode/README.md#安装和试用)后，点「打开回放报告」，选择 `_build/p13-origins-demo/regressions.json`。新版默认丢弃全部四个地址，汇总仅记 **1 项违反**。
 
 | 界面分组 | 源地址 | 旧版依据 |
 | --- | --- | --- |

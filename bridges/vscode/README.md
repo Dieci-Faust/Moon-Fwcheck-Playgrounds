@@ -4,13 +4,15 @@
 
 ## 安装和试用
 
-1. [下载完整试用包 v0.9.0（ZIP）](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.9.0/Moon-Fwcheck-Playgrounds-0.9.0.zip)并全部解压。从 v0.6.1 或 v0.8.0 升级时也可以[只下载新版 VSIX](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.9.0/Moon-Fwcheck-0.9.0.vsix)，沿用原来的三套演示。
-2. 在 VS Code 桌面版打开「扩展」视图，点右上角 `…`，选择「从 VSIX 安装」，选中解压后的 `moon-fwcheck.vsix` 或单独下载的 `Moon-Fwcheck-0.9.0.vsix`。
+1. [下载完整试用包 v0.11.1（ZIP）](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.11.1/Moon-Fwcheck-Playgrounds-0.11.1.zip)并全部解压。整包保留三套回放演示，另附[两组范围比较示例和查询模板](#p15-只读范围报告)。已有演示或自己的报告时，也可以[只下载新版 VSIX](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.11.1/Moon-Fwcheck-0.11.1.vsix)。
+2. 在 VS Code 桌面版 1.96 或更新版本打开「扩展」视图，点右上角 `…`，选择「从 VSIX 安装」，选中解压后的 `moon-fwcheck.vsix` 或单独下载的 `Moon-Fwcheck-0.11.1.vsix`。如果提示重新加载窗口，点它。
 3. 点左侧盾牌 →「打开示例」。悬停在第 4 或第 5 行对照两条规则，点击侧栏行号来回定位。搜 `192.0.2.10 443` 可找到两条关联规则，点「试用数据」可直接追踪。更多操作见[扩展使用说明](../../vscode-extension/README.md)。
 
 安装包内含分析器，运行时无需额外工具。安装包仅用于实验，未发布到 Marketplace。要在 MoonBit 中调用追踪和预览接口，见 [fwcheck_vscode 0.1.0](https://mooncakes.io/docs/Dieci-Faust/fwcheck_vscode) 和[调用示例](MOONCAKES.md)。
 
-完整试用包附带[三套演示](../../README.md#选一个演示)。点盾牌侧栏「打开回放报告」，选择 `moon-fwcheck-replay/replay.json` 对照两版规则的首次分歧和停止位置，选择 `moon-fwcheck-policy/policy.json` 核对[范围要求与反例](../policy/)，或选择 `moon-fwcheck-capture/capture.json` 按[原始记录号](../../docs/replay.md#p8-双栈演示)查看 IPv4、IPv6 与 TCP、UDP 混合回放。
+要看[三套演示](../../README.md#选一个演示)，点盾牌侧栏「打开回放报告」，选择 `moon-fwcheck-replay/replay.json` 对照两版规则的首次分歧和停止位置，选择 `moon-fwcheck-policy/policy.json` 核对[范围要求与反例](../policy/)，或选择 `moon-fwcheck-capture/capture.json` 按[原始记录号](../../docs/replay.md#p8-双栈演示)查看 IPv4、IPv6 与 TCP、UDP 混合回放。
+
+需要回滚时，从 [v0.9.0 发布页](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.9.0)下载 `Moon-Fwcheck-0.9.0.vsix`，按第 2 步安装。旧版仍能打开三套回放演示，但没有「打开范围比较报告」、复制范围格代表包和复算定位功能。
 
 扩展 0.5.0 起支持[新增回归回放](../policy/README.md#首个反例和新增回归)。本地执行 `python scripts/regressions.py` 后打开 `_build/regressions/regressions.json`，可分别定位原来就被丢弃的 `.0` 和因本次改动被丢弃的 `.2`。同目录的 `policy.json` 保留原有读取方式。
 
@@ -18,13 +20,13 @@
 
 ## P12 直接比较两版规则
 
-在扩展 0.9.0 的盾牌侧栏点「比较两版」。在空窗口和已有工程里均可按[操作说明](../../vscode-extension/README.md#直接比较两版规则)依次选择旧版、新版、查询 JSON，也可复用当前已导入的查询。没有整包时，下面的样例可直接使用仓库中的文件。
+在盾牌侧栏点「比较两版」。在空窗口和已有工程里均可按[操作说明](../../vscode-extension/README.md#直接比较两版规则)依次选择旧版、新版、查询 JSON，也可复用当前已导入的查询。没有整包时，下面的样例可直接使用仓库中的文件。
 
 | 两份规则（依次选 `before.v4`、`after.v4`） | 查询文件与操作 | 预期结果 |
 | --- | --- | --- |
-| [四包规则](../mooncap/fixtures/) | 选择[四条查询](../mooncap/fixtures/packets.json)，筛选「仅路径变化」 | 2 条裁决变化、1 条仅路径变化、1 条相同。#4 在两侧第 6 行首次分歧，分别停在第 6、8 行 |
+| [四包规则](../mooncap/fixtures/) | 选择[四条查询](../mooncap/fixtures/packets.json)，筛选「仅路径变化」 | 2 条裁决变化、1 条仅路径变化、1 条相同。`#4` 在两侧第 6 行首次分歧，分别停在第 6、8 行 |
 | [SSH 来源缩减](../policy/fixtures/) | 沿用上面的四条查询 | 四条全相同。预览仅覆盖本批查询，[范围验证](../policy/)仍发现 `192.0.2.128/25` 违反放行要求 |
-| 同一对 SSH 规则 | 用四条查询的副本，追加第 4 项的副本，只将新项的 `src` 改为 `192.0.2.128` | 筛选「收回放行」看到 #5 从第 8 行放行变为第 3 行默认丢弃。点「交换旧版和新版」，筛选「新增放行」可见反向变化 |
+| 同一对 SSH 规则 | 用四条查询的副本，追加第 4 项的副本，只将新项的 `src` 改为 `192.0.2.128` | 筛选「收回放行」看到 `#5` 从第 8 行放行变为第 3 行默认丢弃。点「交换旧版和新版」，筛选「新增放行」可见反向变化 |
 
 [MoonBit 预览入口](engine/preview.mbt)接收两份同族本地规则（均为 `.v4` 或均为 `.v6`），以及单个五元组对象或 1–64 项数组。仅支持同族 `tcp`、`udp`，固定 `filter/INPUT`。原始 JSON 在转为数组前检查重复键和端口数字。多传接口、链名等字段会按项号报错，不截取部分结果。规则需要接口而查询未提供时，保留未裁决原因。双侧合计最多 30,000 步。
 
@@ -39,11 +41,18 @@
 
 ## P14 查看放行变化
 
-扩展 0.9.0 在两个报告入口中列出新增放行、收回放行和拒绝方式变化。用[两地址对照](../policy/README.md#按网段核对放行变化)核对精确 DROP 和 NO_ACCEPT。两侧默认裁决和推定放行标记按规则快照复核。未裁决和推定默认放行的区间不计为确认的变化。
+扩展从 0.9.0 起在两个报告入口中列出新增放行、收回放行和拒绝方式变化。用[两地址对照](../policy/README.md#按网段核对放行变化)核对精确 DROP 和 NO_ACCEPT。两侧默认裁决和推定放行标记按规则快照复核。未裁决和推定默认放行的区间不计为确认的变化。
 
 ## P15 只读范围报告
 
-在下方[构建](#在仓库根目录构建)源码版 0.11.1 后，按上文第 2 步安装生成的 VSIX。点「打开范围比较报告」选择一份 [M18 JSON](../../vscode-extension/test/fixtures/m18/)。[使用示例和截图](../../README.md#打开范围比较报告)展示总预算用尽时已确认的变化和剩余未知。v0.9.0 试用包与 Mooncakes 0.1.0 尚无此功能。
+[安装 v0.11.1](#安装和试用)后，点盾牌侧栏「打开范围比较报告」，从整包的 `moon-fwcheck-range` 里选一份 `report.json`。查看或定位示例无需另装命令行工具。Mooncakes 0.1.0 尚无此功能。
+
+| 示例 | 试一试 |
+| --- | --- |
+| `05-budget-7/report.json` | 展开格 1，点「复算并定位」，依次选同目录的 `before.v6` 和 `after.v6`。UDP 53 从第 7 行放行变为第 4 行默认丢弃。格 2 的 UDP 54 因总预算耗尽仍未知。[查看截图](../../README.md#打开范围比较报告) |
+| `10-ssh/report.json` | 用同目录的 `before.v4`、`after.v4` 和 `packets.json` 先做「比较两版」，四条查询都相同。再打开范围比较报告，256 个来源中仅 `192.0.2.10` 保留 SSH 放行 |
+
+要生成自己的报告，按[上手说明](../../docs/quickstart.txt)用支持 M18 的 CLI 执行 `compare-range`。两份查询模板是 `templates/05-budget-7.json` 和 `templates/10-ssh.json`，请修改副本。更多 [M18 示例](../../vscode-extension/test/fixtures/m18/)可在仓库中查看。
 
 从「比较两版」转到范围报告时，文件选择器优先打开当前查询的目录。预览不自动读取附近的报告，也不推断两者共用规则。界面列出完整格的具体代表包、复制用途和停止行。未知格只显示原因和对应建议。若已用满 50000 步或 256 格，可缩小范围后再生成。
 

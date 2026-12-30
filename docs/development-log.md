@@ -1,5 +1,11 @@
 # 开发日志
 
+## 2026-12-29 · 发布 v0.11.1，保留 v0.9.0 回滚点
+
+- [正式版 v0.11.1](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.11.1) 的附注标签指向[提交 `9132a95`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/commit/9132a9529a3628183b5abae24e5c8ebbe566f2d6)。[三平台验收](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52647442463)的 23 个作业全部通过。第二台机器重建了相同的评审记录并完成离线复验。
+- 重新打包与本地验收的 ZIP 逐字节一致。[新手体验记录](compatibility.md#p153-从样本预览到范围报告)列出实际操作和未覆盖的安装步骤。匿名下载 ZIP、独立 VSIX 和 [SHA256SUMS.txt](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.11.1/SHA256SUMS.txt) 均返回 HTTP 200。两项外部摘要、59 项内部摘要和内外 VSIX 一致。用下载的扩展复核三套演示、双版预览、两组 M18 样例及四地址评审。下载校验使用 Release 随附清单，Actions 的构建摘要另计。
+- [上一正式版 v0.9.0](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.9.0) 的标签仍指向 `7200d2b`。已匿名下载原始附件，复核两项外部摘要、48 项内部摘要和内外 VSIX。回滚时安装该版 VSIX，保留新版的范围报告和原始规则。旧版没有 M18 报告入口。
+
 ## 2026-12-29 · P15.3 从样本预览到范围报告
 
 - 一名子智能体模拟新手提问，主智能体用 Computer Use 在隔离的 VS Code 中操作 10 和 05 两组示例。[实测记录](compatibility.md#p153-从样本预览到范围报告)区分了模拟提问、界面操作与自动安装。独立使用者试用仍待记录。

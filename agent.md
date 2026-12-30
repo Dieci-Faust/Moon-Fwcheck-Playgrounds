@@ -2,7 +2,7 @@
 
 ## 从哪里开始
 
-当前已实现 **P0–P10、P12、P12.1、P13、P14、P15–P15.3**，[扩展源码](vscode-extension/package.json)为 0.11.1，[公开试用包为 v0.9.0](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.9.0)。[P15 范围比较报告](#p15-外部范围报告)和 [Moon-Nftcheck 联合回放](bridges/nftcheck/)均未随 v0.9.0 扩展分发。维护目标是用已发布的 MoonBit 社区包组成可复现的应用。优先保证裁决、未裁决原因、报告和源码坐标准确，再评估精简主仓的可能性。开发在本仓完成，主仓独立、零第三方依赖。
+当前已实现 **P0–P10、P12、P12.1、P13、P14、P15–P15.3**，[扩展源码](vscode-extension/package.json)与[公开试用包 v0.11.1](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.11.1)均包含 [P15 范围比较报告](#p15-外部范围报告)。上一正式标签 [v0.9.0](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.9.0) 保留为回滚点。[Moon-Nftcheck 联合回放](bridges/nftcheck/)仅随源码提供。维护目标是用已发布的 MoonBit 社区包组成可复现的应用。优先保证裁决、未裁决原因、报告和源码坐标准确，再评估精简主仓的可能性。开发在本仓完成，主仓独立、零第三方依赖。
 
 | 想了解什么 | 从这里看 |
 | --- | --- |
@@ -15,7 +15,7 @@
 
 ## 当前优先级
 
-**独立外评和内核对照 50%，判断逻辑和误判修复 30%，业务说明和放行变化 15%，性能及其他 5%。** [v0.9.0 发布提交 `7200d2b`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52069795186)的 20 个作业全部通过。36 项查询中 32 项确定、4 项未裁决。查看[判定依据与限制](README.md#怎样复核判定依据)。几个后端共用同一核心，结果一致不能证明独立正确性。
+**独立外评和内核对照 50%，判断逻辑和误判修复 30%，业务说明和放行变化 15%，性能及其他 5%。** [v0.11.1 发布提交 `9132a95`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52647442463)的 23 个作业全部通过。36 项查询中 32 项确定、4 项未裁决。查看[判定依据与限制](README.md#怎样复核判定依据)。几个后端共用同一核心，结果一致不能证明独立正确性。
 
 1. **推进[外部留出集](docs/holdout.md)。** 优先寻找给出入口、报文条件和逐包裁决的独立参考。只有规则生成或恢复断言的材料可用于输入兼容性检查。候选、筛选结果和参考计划留在两个仓库外。待复核不代表已入选。[内核对照](docs/kernel/)的 28 项原查询与 5 项额外对照均属已见回归。只在获授权的隔离环境重采，日常运行离线复核。
 2. **维护[公开案例](bridges/minimal-consumer/cases/)。** 优先选能区分两种解释的对照，先写预期、停止行和依据，再复算结果。同步核对上游出处、许可、改编说明、配对文件、清单和[已见排除记录](docs/holdout.md)。开发中看过的变体随原家族排除。Moon-Netpol 联合示例的内联规则归入 `moon-netpol`，按照[排除记录维护说明](docs/holdout.md#维护排除记录)复核实际传入引擎的字节及末尾换行。
@@ -198,7 +198,7 @@ SARIF 合并保留完整 run，外部对照不能覆盖原件。固定样例有�
 - **P15.1**　只有双侧完整格允许复制和定位。页面只传动作和原格号，拒绝额外字段。禁止命令链接。每次从原始报告按摘要重读，再用 [rangePacket](bridges/vscode/engine/range_replay.mbt) 返回的单元素数组对照固定版 CLI `compare`。地址族另传，保留接口和 `maxSteps`。核对 32 格的两侧路径与 22 个未知格的拒绝结果。
 - **P15.2**　两份已保存规则各限 256 KiB。按[绑定协议](bridges/vscode/README.md#生成和核对绑定摘要)核对三份原件，[内置摘要](vscode-extension/src/rangeTrust.ts)不可由外部值覆盖，其他报告的预期值只经原生输入框取得。复测 `10-ssh` 的 `/24` 改 `/28`，即使代表包路径相同也必须拒绝。只使用 `rangeReplay` 复算的 UTF-16 停止位置。打开双栏后、设置选区前再次核对报告及两份规则，尤其是核对报告期间另一条路径出现脏编辑的情况。
 
-- **P15.3**　按[界面实测](docs/compatibility.md#p153-从样本预览到范围报告)从 10 的三份文件切到同目录报告，只设置文件选择器的起始目录。复测等值 IPv6 地址的不同写法、组合数与来源数、05 未知格和预算到顶时的建议。核对开发包 `moon-fwcheck-range/templates` 两份模板的字节及查询字段。模拟新手问答和开发者实测单列，不计入 #2 的独立用户数。
+- **P15.3**　按[界面实测](docs/compatibility.md#p153-从样本预览到范围报告)从 10 的三份文件切到同目录报告，只设置文件选择器的起始目录。复测等值 IPv6 地址的不同写法、组合数与来源数、05 未知格和预算到顶时的建议。核对整包 `moon-fwcheck-range/templates` 两份模板的字节及查询字段。模拟新手问答和开发者实测单列，不计入 #2 的独立用户数。
 
 用 [11 组样例](vscode-extension/test/fixtures/m18/)按[验收表](ROADMAP.md#p15-打开范围比较报告)复测。[格号](vscode-extension/src/rangeView.ts)从 0 起，`firstDifference` 是首差格，和回放的路径分歧分开。四个计数保留十进制字符串。复测 [05 的 0.11.0 窗口](docs/range-report.png)、06 缺出接口、10 的四包全同与 255 个来源收回放行，以及 11 的超大计数。原件保留交接字节，改动时同步核对许可、清单和[已见排除](docs/holdout.md#维护排除记录)。运行期不依赖 M18 CLI。修改引擎后 P10 检查程序摘要会变化，使用新的 `--demo` 目录。
 
@@ -223,6 +223,6 @@ SARIF 合并保留完整 run，外部对照不能覆盖原件。固定样例有�
 
 ### 标签与公开试用包
 
-- **选定提交。** 发布前核对远端同名标签、[扩展清单](vscode-extension/package.json)、锁文件、VSIX 清单和 ZIP 版本。给通过上述验收的最终提交打附注标签。例如 `v0.9.0` 指向[提交 `7200d2b`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/commit/7200d2b92b3b1226608f5d58fc05ab33ace003b9)，对应[完整验收](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52069795186)。当前工作流只在主分支推送、拉取请求或手动触发时运行，推送标签不会触发验收或创建 Release。
-- **核对附件。** 选定同一份已验证的 VSIX，确保 ZIP 内的 `moon-fwcheck.vsix` 与单独提供的 `Moon-Fwcheck-0.9.0.vsix` 逐字节一致。修改扩展 README 会改变 VSIX，修改[上手说明](docs/quickstart.txt)会改变 ZIP。检查包内 `先读我.txt` 和 VSIX 的 `extension/readme.md`，查询和抓包编号不能被转成 GitHub 议题链接。用最终 ZIP 和 VSIX 的字节生成外部 `SHA256SUMS.txt`。本地与 CI 的 SDK 可能不同，避免混用产物和摘要。
-- **核对下载。** 在 [GitHub Releases](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/latest) 发布后，匿名下载 ZIP、VSIX 和 `SHA256SUMS.txt`，核对外部摘要和包内 `SHA256SUMS`，再用下载的扩展打开三套演示。确认可用后同步 [README](README.md)、[安装说明](bridges/vscode/README.md#安装和试用)、[策略指南](bridges/policy/README.md#同一项要求的三类来源)、[回放指南](docs/replay.md)和[评审指南](docs/review.md#连接性与自动验收)的公开下载链接。
+- **选定提交。** 发布前核对远端同名标签、[扩展清单](vscode-extension/package.json)、锁文件、VSIX 清单和 ZIP 版本。给通过上述验收的最终提交打附注标签。`v0.11.1` 指向[提交 `9132a95`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/commit/9132a9529a3628183b5abae24e5c8ebbe566f2d6)。回滚用 [v0.9.0](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.9.0)（`7200d2b`）的原始 VSIX 和校验清单，保留其标签与附件。当前工作流只在主分支推送、拉取请求或手动触发时运行，推送标签不会触发验收或创建 Release。
+- **核对附件。** 选定同一份已验证的 VSIX，确保 ZIP 内的 `moon-fwcheck.vsix` 与单独提供的 `Moon-Fwcheck-0.11.1.vsix` 逐字节一致。修改扩展 README 会改变 VSIX，修改[上手说明](docs/quickstart.txt)会改变 ZIP。检查包内 `先读我.txt` 和 VSIX 的 `extension/readme.md`，查询和抓包编号不能被转成 GitHub 议题链接。用最终 ZIP 和 VSIX 的字节生成外部 `SHA256SUMS.txt`。本地与 CI 的 SDK 可能不同，避免混用产物和摘要。
+- **核对下载。** 在 [GitHub Releases](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/latest) 发布后，匿名下载 ZIP、VSIX 和 `SHA256SUMS.txt`，核对外部摘要和包内 `SHA256SUMS`，再用下载的扩展打开三套演示和两组范围样例。确认可用后同步 [README](README.md)、[安装说明](bridges/vscode/README.md#安装和试用)、[策略指南](bridges/policy/README.md#同一项要求的三类来源)、[回放指南](docs/replay.md)和[评审指南](docs/review.md#连接性与自动验收)的公开下载链接。
