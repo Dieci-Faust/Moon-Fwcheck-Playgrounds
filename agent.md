@@ -9,9 +9,9 @@
 | 用户如何复现、看到什么 | [README](README.md) · [P6/P8 回放指南](docs/replay.md) · [P7/P9/P13/P14 策略验证与放行变化](bridges/policy/) · [P10 跨机评审](docs/review.md) |
 | 计划、范围和完成条件 | [路线图](ROADMAP.md) |
 | 依赖取舍和既有实测 | [兼容性记录](docs/compatibility.md) · [开发日志](docs/development-log.md) |
-| 检查和交付方式 | [模块验收](scripts/check_consumer.py) · [Actions 工作流](.github/workflows/minimal-consumer.yml) |
+| 检查和交付方式 | [模块验收](scripts/check_consumer.py) · [重要版本新手体验验收](#3-重要版本的新手体验验收) · [Actions 工作流](.github/workflows/minimal-consumer.yml) |
 
-**源码验收基线**　[P15.1 和 P15.2 的提交 `c7047a7`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/commit/c7047a78067425e3d1328dc96c5f7a3925f55fe4)的 [23 个作业全部通过](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52554774042)。七个模块在 Windows、Ubuntu、macOS 上分别验收，另有两个 Ubuntu 作业负责生成评审和跨机复验。新提交仍需按文末的交接步骤核对。
+**源码验收基线**　[P15.3 的提交 `9b22a44`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/commit/9b22a4465499bd29e866f6d99d4c45c28b3e625f)的 [23 个作业全部通过](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52646281954)。七个模块在 Windows、Ubuntu、macOS 上分别验收，另有两个 Ubuntu 作业负责生成评审和跨机复验。新提交仍需按文末的交接步骤核对。
 
 ## 当前优先级
 
@@ -124,6 +124,17 @@ npm --prefix vscode-extension run test:host
 - 离线复验向对应生成器传 `--offline --verify 目录`，不用 `--demo-capture`。依赖和 CLI 需提前准备。保留已有报告，新输入用新的 `--out` 目录。
 - `replay.py` 返回 `0` 表示证据生成或复验成功。底层 `compare` 的 `3` 表示存在未裁决，保留路径和原因。P7、P9、P10 的[策略退出码](bridges/policy/README.md#退出码)按新版要求计算。完整报告中确定违反 `4` 优先于未知 `3`，全部符合为 `0`。输入或复验错误为 `2`。CLI 摘要不符在 P6–P9 提前退出 `1`，P10 返回 `2` 和 `environment`。
 
+### 3. 重要版本的新手体验验收
+
+**每次重要版本交付前都要执行。** 选取本版新增或改变的用户任务，从首次打开工具一直走到用户能解释结果并知道下一步。可参考 [P15.3 的实测记录](docs/compatibility.md#p153-从样本预览到范围报告)。
+
+1. **让一名子智能体扮演新手。** 使用独立上下文，只提供任务目标和用户能拿到的材料，不预先透露操作路径、实现细节或预期答案。让它先提出问题，再根据实际界面和提示追问。
+2. **主智能体亲自用 Computer Use 操作。** 在隔离配置中使用本次候选包和合成或已脱敏的样例。按问题逐步操作，记录在哪里犹豫、选了什么、界面显示什么、是否需要额外解释。把看得到的内容反馈给新手，请它用自己的话说明结果、适用范围和下一步。
+3. **修复后重走原路径。** 对照验收样例核实问题，修正有误或容易误解的行为、文案或说明，按需补回归测试。重新构建后，主智能体用相同输入从原入口复测，再让新手根据更新后的界面回答原问题。核对问题是否解决及原有功能是否仍正常。
+4. **记录验收结论。** 在[兼容性记录](docs/compatibility.md)写明版本、环境、样例、新手问题、实际操作、修复前后结果及遗留问题。关键任务能走通、结果与预期一致且新手能正确解释时，才记为通过。受阻或未覆盖的步骤单列并说明原因。
+
+模拟问答、界面实测、自动化测试和独立真人反馈分开记录。宿主测试和 CI 不能替代 Computer Use 复测。例如直接载入解开的 VSIX 时，应注明未手动验证安装。模拟新手和主智能体均不计入[体验维护 #2](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/issues/2)要求的两名独立使用者。
+
 ## 改动时要守住的边界
 
 ### 模块和依赖
@@ -199,7 +210,7 @@ SARIF 合并保留完整 run，外部对照不能覆盖原件。固定样例有�
 
 ## 提交与交接
 
-1. 功能或命令变化更新 README 和对应专题。规划与验收条件集中维护在 [ROADMAP.md](ROADMAP.md)，交接流程变化更新本文件。把已实测的差异写入兼容性记录，阶段交付记入开发日志。
+1. 功能或命令变化更新 README 和对应专题。规划与验收条件集中维护在 [ROADMAP.md](ROADMAP.md)，交接流程变化更新本文件。把已实测的差异写入兼容性记录，阶段交付记入开发日志。重要版本交接时附上[新手体验验收](#3-重要版本的新手体验验收)记录和未覆盖项。
 2. 检查 `git status --short --branch`、`git diff --check` 和暂存区差异。文档变更检查相对链接、锚点、命令与预期退出码。按既有约定，本地验收后推送本仓 `main`。
 3. 以 `git rev-parse HEAD` 的完整 SHA 核对 [Actions](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/workflows/minimal-consumer.yml) 的 push 运行。主分支共 23 个作业，含七个模块 × Ubuntu、Windows、macOS 和两个 Ubuntu 评审作业。三个 `nftcheck` 作业均核对 MoonCap 管道与文件入口。三个 `minimal-consumer` 作业均用合成元数据实跑 M10 初筛，并离线复核内核证据及其反例。三个 `vscode` 作业均执行公开案例坐标核对、P6–P9、P13/P14 共 11 组报告对照、12 组预览对照和 VSIX 真实宿主测试。Ubuntu 的 `sarif` 另跑 Microsoft `sarif-tools==3.0.5`，`vscode` 另跑 `dpkt==1.9.8` 对照。
 4. 核对 `review` 和 `reproduce` 在两台机器上生成相同记录，接收端成功离线复验。确认同次运行的 `moon-fwcheck-vsix`、`moon-fwcheck-replay`、`moon-fwcheck-policy`、`moon-fwcheck-capture` 均非空、未过期且有 SHA-256。检查接收作业成功下载四份产物并用其中的扩展[重新打开报告](scripts/check_artifacts.py)。
