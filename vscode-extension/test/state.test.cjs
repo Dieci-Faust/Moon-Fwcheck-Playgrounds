@@ -174,7 +174,7 @@ async function rangeFixture(t, external = false) {
     return { document: doc, set selection(value) { selections.push(value); }, revealRange() {} };
   });
   window.createWebviewPanel = (_, title, column, options) => {
-    assert.deepEqual(options, { enableScripts: true, enableCommandUris: false, localResourceRoots: [] });
+    assert.deepEqual(options, { enableScripts: !state.readOnly, enableCommandUris: false, localResourceRoots: [] });
     return { active: true, webview: { onDidReceiveMessage: fn => { state.click = fn; return listener(); } },
       onDidDispose: listener, onDidChangeViewState: listener, dispose() {} };
   };
@@ -204,6 +204,34 @@ async function rangeFixture(t, external = false) {
   state.locate = () => command.locateRangePacket(1, fingerprint, left, right);
   return state;
 }
+
+test("switching to a fixed-state report disables scripts, earlier buttons and both palette actions", async t => {
+  const state = await rangeFixture(t);
+  const { click, report, writes, commands } = state;
+  state.readOnly = true;
+  await fs.copyFile(path.join(__dirname, "fixtures/m19/related-compact.json"), report.fsPath);
+  assert.equal((await command.openRangeReport(report)).ctstate, "RELATED");
+  assert.equal(state.click, click, "the read-only panel must not register an action handler");
+  assert.equal(await click({ action: "copy", index: 1 }), false);
+  assert.equal(await command.copyRangePacket(), false);
+  assert.equal(await command.locateRangePacket(), false);
+  assert.deepEqual(commands, []);
+  assert.deepEqual(writes, []);
+});
+
+test("only a successful picker choice remembers a folder for sibling reports", async t => {
+  const { report } = await rangeFixture(t);
+  const dialogs = [];
+  t.mock.method(window, "showOpenDialog", opts => {
+    dialogs.push(opts.defaultUri?.fsPath);
+    if (dialogs.length === 1) return [file(path.join(path.dirname(report.fsPath), "absent", "unknown.json"))];
+    if (dialogs.length === 2) return [report];
+  });
+  assert.equal(await command.openRangeReport(), false);
+  assert.equal((await command.openRangeReport()).cells[1].kind, "lost");
+  assert.equal(await command.openRangeReport(), false);
+  assert.deepEqual(dialogs, [undefined, undefined, path.dirname(report.fsPath)]);
+});
 
 test("range buttons, palette and aborted panels use only the current complete cell", async t => {
   const state = await rangeFixture(t);

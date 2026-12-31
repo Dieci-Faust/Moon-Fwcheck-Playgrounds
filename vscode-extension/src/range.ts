@@ -81,6 +81,7 @@ export function registerRange(context: vs.ExtensionContext, run: Run, previewQue
   let close: (() => void) | undefined;
   let active: Session | undefined;
   let picker = 0;
+  let lastFolder: vs.Uri | undefined;
 
   async function open(selected?: vs.Uri) {
     const request = ++picker;
@@ -88,7 +89,7 @@ export function registerRange(context: vs.ExtensionContext, run: Run, previewQue
     const choice = selected ?? (await vs.window.showOpenDialog({
       title: "打开范围比较报告（如 report.json）", canSelectMany: false, filters: { "compare-range 报告": ["json"] },
       defaultUri: query?.scheme === "file" && !query.authority && localPath(query.fsPath)
-        ? vs.Uri.file(dirname(query.fsPath)) : undefined,
+        ? vs.Uri.file(dirname(query.fsPath)) : lastFolder,
     }))?.[0];
     if (!choice || request !== picker) return false;
     const uri = choice;
@@ -295,6 +296,8 @@ export function registerRange(context: vs.ExtensionContext, run: Run, previewQue
       listeners.push(panel.onDidChangeViewState(e => { if (e.webviewPanel.visible) void changed(); }));
       if (ready) registerActions(display);
       panel.webview.html = display.html;
+      // Reopen sibling reports from the picker, never from the report's URIs.
+      if (!selected) lastFolder = vs.Uri.file(dirname(uri.fsPath));
       return structuredClone(display.projection);
     } catch (error) {
       if (!signal.aborted) {

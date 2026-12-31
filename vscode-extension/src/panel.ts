@@ -145,7 +145,7 @@ footer button { padding: 5px 3px }
     <button class="link" id="replay" title="打开带清单的回放或策略报告包">打开回放报告</button>
   </div>
   <div class="bar">
-    <button class="link" id="rangeReport" title="查看 compare-range 的 report.json，可复算单个代表包并定位两版规则">打开范围比较报告</button>
+    <button class="link" id="rangeReport" title="查看 compare-range 的普通或紧凑 JSON。固定连接状态的报告为只读。">打开范围比较报告</button>
   </div>
   <div id="current" class="bar" hidden><span class="badge" id="family"></span><span id="filename"></span></div>
   <p id="stateMessage" role="status" hidden></p>

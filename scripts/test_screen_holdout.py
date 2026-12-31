@@ -23,6 +23,11 @@ NFTCHECK_SHARED = ("nftcheck/fixtures/multichain.nft", "nftcheck/fixtures/tied.n
                    "mooncap/fixtures/after.v4")
 # Moon-Nftcheck 93f2d96, fixtures/input.nft. The bridge has its own version.
 UPSTREAM_INPUT = "5ad40dccb0cfe6549cfe125948362ec5262f9470d76067c9cec59c018f96ca8c"
+# Moon-Fwcheck 22f268a, benchmarks/m10/seen.json. Only the reports live here.
+M19_RULES = (
+    "1bd28d7253c6e27a7b13af355f15c882fc8090c08f5a09966a603fb00effbb2d",
+    "30e63ae07992b0f53efca684b807c66b219403b467613503120843af08a93509",
+)
 
 
 def candidate(label, family, digest):
@@ -93,7 +98,7 @@ class InventoryTests(unittest.TestCase):
         families, digests = holdout.inventory(BRIDGES)
         files = holdout.public_files(BRIDGES)
         self.assertEqual((len(files), len(set(files.values()))), (29, 25))
-        self.assertEqual((len(families), len(digests)), (17, 50))
+        self.assertEqual((len(families), len(digests)), (18, 52))
         self.assertTrue(PUBLIC <= families)
         catalog = json.loads((BRIDGES / holdout.CASES.parent / "catalog.json").read_bytes())
         self.assertEqual(set(catalog), PUBLIC)
@@ -125,6 +130,12 @@ class InventoryTests(unittest.TestCase):
         with patch.object(holdout, "normalized", lambda path: b"changed" if path == target else read(path)):
             with self.assertRaisesRegex(holdout.ScreenError, "fixture paths"):
                 holdout.inventory(BRIDGES)
+
+    def test_m19_rules_keep_their_upstream_family(self):
+        families, digests = holdout.inventory(BRIDGES)
+        self.assertIn("ufw-framework", families)
+        self.assertTrue(set(M19_RULES) <= holdout.HISTORY["ufw-framework"])
+        self.assertTrue(set(M19_RULES) <= digests)
 
     def test_range_replay_variants_keep_their_source_families(self):
         families, digests = holdout.inventory(BRIDGES)
@@ -342,6 +353,20 @@ class IntegrationTests(unittest.TestCase):
         self.assertEqual(report["groups"][3]["ids"], ["related", "copy-0"])
         self.assertEqual([g["reason"] for g in report["groups"]],
                          ["seenFamily"] * 3 + ["seenContent"] * 6 + ["needsReview"])
+
+    def test_m19_original_family_and_renamed_rules(self):
+        rows = [candidate("edit", "ufw-framework", "a" * 64),
+                candidate("variant", "renamed", "b" * 64),
+                candidate("before", "renamed", M19_RULES[0]),
+                candidate("after", "alias", M19_RULES[1]),
+                candidate("other", "independent", "c" * 64)]
+        self.metadata.write_text(json.dumps(rows), encoding="utf-8")
+        report = holdout.screen(FWCHECK, self.metadata)
+        self.assertEqual((report["excluded"], report["pending"]), (4, 1))
+        self.assertEqual([(g["ids"], g["reason"]) for g in report["groups"]], [
+            (["edit"], "seenFamily"), (["variant", "before"], "seenContent"),
+            (["after"], "seenContent"), (["other"], "needsReview"),
+        ])
 
     def test_range_replay_copies_edits_and_unrelated_control(self):
         rows = [candidate("ssh-edit", "rule-order", "a" * 64),

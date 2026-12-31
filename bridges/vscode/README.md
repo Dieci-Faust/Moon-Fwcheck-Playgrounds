@@ -58,9 +58,22 @@
 
 - [读取器](../../vscode-extension/src/bundle.ts)只打开所选本地文件，限制为 16 MiB。后台线程把原始 JSON 文本交给 [MoonBit](engine/range.mbt) 的 `range_report`，JS 导出名为 `rangeReport`。失败返回带 `error` 的 JSON，策略输入诊断单独返回 `inputError`。完整报告返回 `counts` 和原序 `cells`，计数为十进制字符串。
 - 按四组闭区间确认每格在域内、两两不重叠、体积之和等于整个域。用 `BigInt` 相乘，完整双栈范围无需展开地址。[追踪检查](engine/range_trace.mbt)核对代表包、接口、调用与返回、停止位置和动作。[视图](../../vscode-extension/src/rangeView.ts)并列原始两侧证据，显示实际停止链。单份报告无法证明规则对整格成立。
-- [宿主](../../vscode-extension/src/range.ts)绑定所选报告。文件变化或同一文件的其他路径有未保存编辑时，旧视图失效。命令链接始终禁用，只有存在完整格时启用带随机 nonce 的固定脚本。按钮只传动作和原格号。所有文件路径均来自报告以外的显式选择。
-- [代表包](engine/range_replay.mbt)的 `rangePacket(text, index)` 返回含 `family` 和 `packets` 的 JSON 字符串。剪贴板只写入单元素 `packets` 数组。入口和网卡使用报告模型，单包预算取 `maxSteps`。CLI 另传 `--family`。未知格无法复现共享预算或准入条件，两个操作均拒绝。
+- [宿主](../../vscode-extension/src/range.ts)绑定所选报告。文件变化或同一文件的其他路径有未保存编辑时，旧视图失效。命令链接始终禁用，只有未指定连接状态且存在完整格时才启用带随机 nonce 的固定脚本。按钮只传动作和原格号。所有文件路径均来自报告以外的显式选择。
+- [代表包](engine/range_replay.mbt)的 `rangePacket(text, index)` 返回含 `family` 和 `packets` 的 JSON 字符串。剪贴板只写入单元素 `packets` 数组。入口和网卡使用报告模型，单包预算取 `maxSteps`。CLI 另传 `--family`。未知格与含 `ctstate` 的报告均不允许复制或定位。
 - `rangeReplay(text, index, before, after)` 复算指定包的两侧完整追踪，逐项相同才返回 `left` 和 `right` 的 UTF-16 停止位置。每侧至多 256 KiB，须有单张完整 `*filter` 表及显式入口。引擎只检查这一包，宿主另行核对原件、文件身份和当前编辑快照。
+
+### 紧凑格式与固定连接状态（仅源码版）
+
+[从本仓源码构建](#在仓库根目录构建)的扩展 0.12.0 可直接读取两种新增输入。已发布的 Playgrounds v0.11.1 只支持不含 `ctstate` 的普通范围报告。内置引擎和自动对照用的 CLI 仍固定为 Moon-Fwcheck v0.3.0。
+
+- [v0.3.7 预发布版的紧凑格式](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/v0.3.7/benchmarks/compact/README.md)由 `compare-range --format compact-json` 生成。读取器按 `fwcheck-range-steps-v1` 校验两侧步骤表和引用，再核对路径、预算及结论。未指定连接状态时，完整格与普通报告一样支持复制和定位。
+- [M19 源码](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/22f268a1a9c86242fde2bf9df34ba166f8835980/docs/m19.md)在普通和紧凑报告中都支持固定 `ctstate`。v0.3.7 尚无此参数。模型与两侧完整追踪的代表包须同时省略状态，或一致指定 `NEW`、`ESTABLISHED`、`RELATED` 之一。带状态时只能查看报告，`compare` 与内置引擎无法按该状态复算。请保留这个条件，按[上游回放步骤](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/22f268a1a9c86242fde2bf9df34ba166f8835980/docs/m19.md#回放差异)用生成报告的 CLI 分别对两份原始规则运行 `trace --ctstate`。
+
+| [M19 样例](../../vscode-extension/test/fixtures/m19/) | 核对结果 |
+| --- | --- |
+| [related.json](../../vscode-extension/test/fixtures/m19/related.json) 和 [related-compact.json](../../vscode-extension/test/fixtures/m19/related-compact.json) | 固定 `RELATED`，TCP 80–81 共两个组合。代表包取端口 80，旧版第 5 行放行，新版返回入口链后按第 2 行默认丢弃。复查时两侧均传 `--ctstate RELATED` |
+| [missing.json](../../vscode-extension/test/fixtures/m19/missing.json) | 缺少状态，两侧第 5 行提示需提供 `ctstate`。尚未开始追踪，结果未知 |
+| [budget.json](../../vscode-extension/test/fixtures/m19/budget.json) | 已指定 `RELATED`，但合计 5 步预算不足以完成右侧追踪，结果仍未知 |
 
 ### 生成和核对绑定摘要
 
@@ -72,7 +85,7 @@ python scripts/range_binding.py report.json before.v6 after.v6
 
 [生成脚本](../../scripts/range_binding.py)依次计算三份文件原始字节的 SHA-256，保留 BOM 与换行。将标识 `moon-fwcheck-range/v1`、报告摘要、左侧摘要、右侧摘要写成四行 ASCII，每行以 LF 结束，摘要用小写十六进制，再对这四行计算 SHA-256。脚本只初筛输入并生成摘要，不验证报告语义或签发来源证明。
 
-接收方点「复算并定位」，先输入从生成方独立取得的摘要，再依次选两份已保存的规则。勿从待核对副本或随附的清单自行取得预期值。[内置样例](../../vscode-extension/src/rangeTrust.ts)严格绑定同一份报告和有序的两份规则，无需输入摘要。改动任意一份原件都需重新核对。缺少可信摘要时仍可阅读、筛选和复制。
+接收方点「复算并定位」，先输入从生成方独立取得的摘要，再依次选两份已保存的规则。勿从待核对副本或随附的清单自行取得预期值。[内置样例](../../vscode-extension/src/rangeTrust.ts)严格绑定同一份报告和有序的两份规则，无需输入摘要。改动任意一份原件都需重新核对。紧凑报告须绑定所选文件的原始字节，展开后的副本不能沿用原摘要。缺少可信摘要时仍可阅读、筛选和复制未指定状态的完整格代表包。
 
 ## 在仓库根目录构建
 
@@ -99,7 +112,7 @@ npm --prefix vscode-extension run test:host
 
 `--vsix` 仅传入刚构建的可信安装包。脚本从包内加载引擎，分别用 `policy.json` 和 `regressions.json` 打开 11 组报告，验证归因、放行变化和回放，拒绝伪造字段或删去推定放行前提后重算摘要的副本。接收网络产物时另用独立提供的 SHA-256 [验收](../../scripts/check_artifacts.py)。
 
-上述检查通过后，在仓库根目录运行 `python scripts/package_playgrounds.py`。生成的 `_build/Moon-Fwcheck-Playgrounds-0.11.1.zip` 内含安装包、[上手说明](../../docs/quickstart.txt)、许可证、三套合成演示、两组 M18 样例及 `SHA256SUMS`。`moon-fwcheck-range/templates` 中两份范围查询分别取自 05、10 的 `query.json`，用于命令行 `compare-range`。打包时只收录指定文件，保留已有同名 ZIP。新增回归和完整评审目录留在本地。
+上述检查通过后，在仓库根目录运行 `python scripts/package_playgrounds.py`。生成的 `_build/Moon-Fwcheck-Playgrounds-0.12.0.zip` 内含安装包、[上手说明](../../docs/quickstart.txt)、许可证、三套合成演示、两组 M18 样例、四份 M19 报告及 `SHA256SUMS`。`moon-fwcheck-range/templates` 中两份范围查询分别取自 05、10 的 `query.json`，用于命令行 `compare-range`。打包时只收录指定文件，保留已有同名 ZIP。新增回归和完整评审目录留在本地。
 
 Linux 无桌面环境时在 npm 命令前加 `xvfb-run -a`。默认下载固定版 VS Code 1.151.1，也可将 `VSCODE_EXECUTABLE_PATH` 设为已有的 VS Code 可执行文件（Windows 为 `Code.exe`）。[测试程序](../../vscode-extension/test/run.cjs)用临时配置和独立扩展目录安装 VSIX，在空窗口和已有工程里分别启动[真实宿主测试](../../vscode-extension/test/host.cjs)。预览测试只给两份规则和查询，核对筛选、原编号、双侧实际选区、交换方向、未保存修改和过期跳转。另测诊断、跨批第 2 与第 66 条、两类策略证据和过期报告拒绝行为。不会安装到个人配置。
 

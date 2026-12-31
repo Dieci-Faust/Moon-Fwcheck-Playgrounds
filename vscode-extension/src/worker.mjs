@@ -84,9 +84,19 @@ async function openRange({ rangeReport: path, fingerprint, display, action, inde
   if (projection.error) return projection;
   const report = JSON.parse(snapshot.raw);
   const result = { projection, fingerprint: snapshot.fingerprint };
-  return display ? { ...result, family: report.model?.family, labels: packetLabels(report, projection),
-    html: rangeHtml(basename(path), report, projection) }
-    : { ...result, report };
+  if (!display) return { ...result, report };
+  // The engine checked both tables and every reference against this snapshot.
+  // Link shared steps only for rendering, without expanding the JSON on disk.
+  if (report.format === "fwcheck-range-steps-v1") {
+    for (const cell of report.cells) {
+      for (const side of ["left", "right"]) {
+        const trace = cell[side];
+        if (trace) trace.steps = trace.stepRefs.map(id => report.stepTables[side][Math.floor(id / 2)]);
+      }
+    }
+  }
+  return { ...result, family: report.model?.family, labels: packetLabels(report, projection),
+    html: rangeHtml(basename(path), report, projection) };
 }
 
 if (Object.hasOwn(workerData, "rangeReport")) {

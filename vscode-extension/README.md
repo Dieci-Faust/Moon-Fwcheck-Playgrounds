@@ -78,11 +78,19 @@
 
 **从样本换到范围**　用 `moon-fwcheck-range/10-ssh` 的两份规则和 `packets.json` 做「比较两版」，四条样本全都相同。再点「打开范围比较报告」，从刚才的查询目录选 `report.json`。这次只有来源地址在变，所以 255 个组合对应 255 个失去放行的来源地址。勾选「动作未变」查看保留放行的 `192.0.2.10`。其他报告若端口也变，同一个地址可以对应多个组合。
 
-**换自己的规则**　扩展读取已有范围报告。0.11.1 整包的 `moon-fwcheck-range/templates` 提供两份生成用查询，按「先读我」说明在副本上改地址和端口，再用支持 M18 的 CLI 生成新报告。模板、`packets.json` 和 `report.json` 各有用途。
+**换自己的规则**　扩展读取已有范围报告。整包的 `moon-fwcheck-range/templates` 提供两份生成用查询，按「先读我」说明在副本上改地址和端口，再用支持 [M18 的 CLI](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/386e411c9cdebaacb054f087d2387673b885abc1/docs/m18.md) 生成新报告。模板、`packets.json` 和 `report.json` 各有用途。
 
-**核对来源**　11 组原始样例的摘要已内置。其他报告需先输入生成方通过独立可信渠道给出的 64 位十六进制绑定摘要。生成方可在 Playgrounds 仓库运行 `python scripts/range_binding.py report.json before.v6 after.v6`，使用同一次生成的原件，保留换行、BOM 和文件顺序。接收方不要自行对待核对的副本计算预期值。没有可信摘要时取消定位，仍可阅读、筛选和复制。
+**核对来源**　11 组 M18 原始样例的摘要已内置。其他报告在定位前需输入生成方通过独立可信渠道给出的 64 位十六进制绑定摘要。生成方可在 Playgrounds 仓库运行 `python scripts/range_binding.py report.json before.v6 after.v6`，使用同一次生成的原件，保留换行、BOM 和文件顺序。接收方不要自行对待核对的副本计算预期值。没有可信摘要时取消定位，仍可阅读和筛选。
 
-**外部报告，未复算。** 该提示指整个范围。扩展检查报告内部的覆盖、计数和路径记录，不访问其中的 URI。即使选中的单包复算成功，也无法据此验证其他组合或线上可达性。编辑或替换报告会使视图过期，保存或还原后重新打开。复查整个范围应保留两版规则、查询、预算及 [M18 CLI 版本](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/386e411c9cdebaacb054f087d2387673b885abc1/docs/m18.md)。
+**外部报告，未复算。** 该提示指整个范围。扩展检查报告内部的覆盖、计数和路径记录，不访问其中的 URI。即使选中的单包复算成功，也无法据此验证其他组合或线上可达性。编辑或替换报告会使视图过期，保存或还原后重新打开。复查整个范围应保留两版规则、查询、预算及生成报告的 CLI 版本。
+
+### 打开紧凑报告或带连接状态的报告
+
+扩展 0.12.0 的试用包在 `moon-fwcheck-range/m19` 下提供四份报告。先试 `related.json` 和 `related-compact.json`，再对照缺少状态的 `missing.json` 和步数不足的 `budget.json`。旧版 v0.11.1 只支持不含 `ctstate` 的普通范围报告。
+
+- **紧凑报告**　直接选择 Moon-Fwcheck v0.3.7 预发布版或更新源码输出的 `compact-json` 文件，无需展开。未指定连接状态的完整格可照常复制和定位。定位用的摘要须绑定所选紧凑文件的原始字节。
+- **固定连接状态**　[上游 M19 源码](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/22f268a1a9c86242fde2bf9df34ba166f8835980/docs/m19.md#回放差异)可在普通或紧凑报告中指定一个 `ctstate`。先核对 `NEW`、`ESTABLISHED` 或 `RELATED`，再看两侧路径。结论仅适用于这个状态，扩展不会从抓包推断状态。
+- **为什么不能复制或定位？**　CLI 的 `compare` 和扩展内置的 0.3.0 引擎无法复现这个状态。请保留状态，用生成报告的源码对两份规则分别执行 `trace`，传入同一代表包、入口、接口、单包预算和 `--ctstate`。接口名显示在引号中，未指定的接口省略对应参数。按 `model.ctstate` 传入原值，例如复查 `related.json` 时传 `--ctstate RELATED`。省略状态后，这组规则的结论会从有差异变为未知。
 
 ## 按抓包记录号查看双版路径
 

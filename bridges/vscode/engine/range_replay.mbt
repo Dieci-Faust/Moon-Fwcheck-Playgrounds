@@ -48,6 +48,13 @@ fn RangeSample::select(
       "未知格没有完整的双侧追踪，无法使用代表包",
     )
   }
+  // Neither compare nor the pinned root package can carry the M19 state.
+  // Dropping it would change the query even if a verdict happened to agree.
+  if model.get("ctstate") is Some(String(state)) {
+    raise Rejected(
+      "固定连接状态的报告仅供查看，请用源码版 trace --ctstate \{state} 分别复核两侧",
+    )
+  }
   // Both the copied query and the replay use all four lower bounds from
   // this cell. The stop chain can differ from the shared entry chain.
   let query : Map[String, Json] = {

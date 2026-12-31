@@ -5,6 +5,7 @@ priv struct RangeModel {
   chain : String
   input : Json
   output : Json
+  ctstate : Json
 }
 
 ///|
@@ -36,6 +37,9 @@ fn RangeModel::parse(value : Json) -> RangeModel raise ReviewError {
       "family" | "proto" | "table" | "chain" => ()
       "inIface" if chain != "OUTPUT" && range_name(v) => ()
       "outIface" if chain != "INPUT" && range_name(v) => ()
+      "ctstate" if v is ("NEW" | "ESTABLISHED" | "RELATED") => ()
+      "ctstate" =>
+        raise Rejected("ctstate 必须是 NEW、ESTABLISHED 或 RELATED")
       _ => raise Rejected("模型字段、网卡名称或方向无效")
     }
   }
@@ -45,6 +49,7 @@ fn RangeModel::parse(value : Json) -> RangeModel raise ReviewError {
     chain,
     input: fields.get("inIface").unwrap_or(Json::null()),
     output: fields.get("outIface").unwrap_or(Json::null()),
+    ctstate: fields.get("ctstate").unwrap_or(Json::null()),
   }
 }
 
@@ -73,6 +78,7 @@ fn range_diagnostics(
   items : Array[Json],
   sources : (String, String, RangeModel)?,
 ) -> Unit raise ReviewError {
+  let mut saw_right = false
   for item in items {
     let fields = range_fields(item, [
       "side", "sourceUri", "tableIndex", "span", "code", "message",
@@ -86,12 +92,18 @@ fn range_diagnostics(
       (fields["span"] is Null || range_span(fields["span"], diagnostic=true)) else {
       raise Rejected("诊断字段或源位置无效")
     }
+    guard !saw_right || fields["side"] is "right" else {
+      raise Rejected("诊断应按左侧、右侧排列")
+    }
+    saw_right = fields["side"] is "right"
     if !(fields["tableIndex"] is Null) {
       ignore(range_int(fields["tableIndex"], 19999))
     }
     match sources {
       Some((left, right, model)) => {
         guard uri == (if fields["side"] is "left" { left } else { right }) &&
+          !(fields["tableIndex"] is Null) &&
+          range_span(fields["span"]) &&
           code
           is ("table"
           | "chain"
@@ -113,6 +125,11 @@ fn range_diagnostics(
           }
           guard valid else {
             raise Rejected("缺少网卡的诊断与模型不一致")
+          }
+        }
+        if message == "supply ctstate for conntrack state conditions" {
+          guard code == "state" && model.ctstate is Null else {
+            raise Rejected("缺少 ctstate 的诊断与模型不一致")
           }
         }
       }
@@ -150,13 +167,20 @@ fn RangeModel::check_packet(
   value : Json,
   box : RangeBox,
 ) -> Unit raise ReviewError {
-  let p = range_fields(value, [
+  // M19 omits ctstate on both model and packets when unspecified. Unlike
+  // the interface fields, an explicit null is not a valid packet field.
+  let names = [
     "sourceIp", "destinationIp", "sourcePort", "destinationPort", "protocol", "inIface",
     "outIface",
-  ])
+  ]
+  if !(self.ctstate is Null) {
+    names.push("ctstate")
+  }
+  let p = range_fields(value, names)
   guard p["protocol"] == self.proto &&
     p["inIface"] == self.input &&
     p["outIface"] == self.output &&
+    p.get("ctstate").unwrap_or(Json::null()) == self.ctstate &&
     range_addr(p["sourceIp"], self.ipv6) == box.axes[0].0 &&
     range_addr(p["destinationIp"], self.ipv6) == box.axes[1].0 &&
     range_int(p["sourcePort"], 65535) == box.axes[2].0.to_int() &&

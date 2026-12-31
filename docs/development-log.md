@@ -1,5 +1,12 @@
 # 开发日志
 
+## 2026-12-31 · P15.4 读取紧凑范围报告与固定连接状态
+
+- 本仓以 [`8e26d27`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/commit/8e26d2740ef2320f1db9623522344c885d5a384f) 为起点。[源码版 0.12.0](../vscode-extension/package.json)兼容上游 [v0.3.7 预发布版的紧凑输出](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/v0.3.7/benchmarks/compact/README.md)与 [`22f268a` 的 M19](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/22f268a1a9c86242fde2bf9df34ba166f8835980/docs/m19.md)。Mooncakes 根包和自动对照 CLI 保持 0.3.0。
+- [读取器](../bridges/vscode/engine/range_compact.mbt)按原格号、左右表和执行次序解析步骤引用，原始字节继续用于摘要核对。查询地址须对齐网络边界，格子按四轴顺序连续覆盖。带连接状态的报告只允许阅读和筛选。没有样本预览时，文件选择器从本次窗口里上次成功选择报告的目录开始。
+- [本地验收](compatibility.md#p154-紧凑报告与固定连接状态)对照 33 组普通和紧凑报告。开发版整包新增[四份 M19 报告](../vscode-extension/test/fixtures/m19/)，保留 v0.11.1 正式附件。[外评排除清单](holdout.md#维护排除记录)追加两份 UFW 规则的摘要，合计 18 个家族、52 个不同摘要。
+- 复审后区分实际接口名与未指定的接口，复查沿用报告中的状态。新增保持追踪路径不变的步骤表反例，并在测试和接收验收中分别核对 M19 紧凑格式及展开结果。
+
 ## 2026-12-29 · 发布 v0.11.1，保留 v0.9.0 回滚点
 
 - [正式版 v0.11.1](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.11.1) 的附注标签指向[提交 `9132a95`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/commit/9132a9529a3628183b5abae24e5c8ebbe566f2d6)。[三平台验收](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52647442463)的 23 个作业全部通过。第二台机器重建了相同的评审记录并完成离线复验。

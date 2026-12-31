@@ -1,5 +1,5 @@
 ///|
-// A projection of the external M18 document. Never read the source URIs or
+// A projection of an external compare-range document. Never read the source URIs or
 // treat the report as a policy that this engine has evaluated.
 fn range_fields(
   value : Json,
@@ -70,36 +70,56 @@ fn RangeBox::volume(self : RangeBox) -> BigInt {
 }
 
 ///|
-// At most 256 allocated cells and four unallocated tail rectangles. Check
-// containment and all pairwise intersections, then require exact volume.
-// This also handles a locally partitioned grid without expanding any axis.
+// Only the original query must name a single address or an aligned CIDR.
+// A partition cell may cover an arbitrary subinterval of that network.
+fn RangeBox::check_networks(self : RangeBox) -> Unit raise ReviewError {
+  for i in 0..<2 {
+    let (lo, hi) = self.axes[i]
+    let width = hi - lo + 1
+    guard (width & (width - 1)).is_zero() && (lo % width).is_zero() else {
+      raise Rejected(
+        "查询的源和目的范围必须是单个地址或完整 CIDR",
+      )
+    }
+  }
+}
+
+///|
+// The CLI emits nested intervals, fastest axis first: dport, sport, dst,
+// src. Reset exhausted axes, advance one axis and preserve all outer bounds.
+// Adjacent cells suffice even when different subnets have different port cuts.
 fn RangeBox::check(
   self : RangeBox,
   domain : RangeBox,
-  seen : Array[RangeBox],
+  previous : RangeBox?,
 ) -> Unit raise ReviewError {
-  for i, (lo, hi) in self.axes {
+  let mut advance = true
+  for i = 3; i >= 0; i = i - 1 {
+    let (lo, hi) = self.axes[i]
     let (a, b) = domain.axes[i]
     guard a <= lo && hi <= b else { raise Rejected("格子超出报告范围") }
-  }
-  for other in seen {
-    let mut ordered = false
-    let mut separated = false
-    for i, (lo, hi) in self.axes {
-      let (a, b) = other.axes[i]
-      if !ordered && a != lo {
-        guard a < lo else {
-          raise Rejected("格子顺序与四轴下界不符")
+    if previous is Some(prev) {
+      let (start, end) = prev.axes[i]
+      if !advance {
+        guard lo == start && hi == end else {
+          raise Rejected(
+            "格子在内层区间尚未覆盖完整时改变了外层范围",
+          )
         }
-        ordered = true
+        continue
       }
-      if b < lo || hi < a {
-        separated = true
+      if end < b {
+        guard lo == end + 1 else {
+          raise Rejected("相邻格存在缺口或重叠")
+        }
+        advance = false
+        continue
       }
     }
-    guard separated else {
-      raise Rejected("范围报告含重叠或重复的格子")
-    }
+    guard lo == a else { raise Rejected("格子未从区间下界开始") }
+  }
+  if advance && previous is Some(_) {
+    raise Rejected("范围报告重复覆盖查询")
   }
 }
 
@@ -200,10 +220,19 @@ fn range_projection(report : Json) -> Json raise ReviewError {
     range_diagnostics(diagnostics, None)
     return { "inputError": true }
   }
-  let doc = range_fields(report, [
+  let names = [
     "model", "region", "budget", "cells", "diagnostics", "verdict", "firstDifference",
     "leftUri", "rightUri",
-  ])
+  ]
+  let compact = fields.contains("format")
+  if compact {
+    guard fields["format"] is "fwcheck-range-steps-v1" else {
+      raise Rejected("不支持此范围报告格式")
+    }
+    names.push("format")
+    names.push("stepTables")
+  }
+  let doc = range_fields(report, names)
   guard doc["leftUri"] is String(left) &&
     doc["rightUri"] is String(right) &&
     !left.is_empty() &&
@@ -215,19 +244,23 @@ fn range_projection(report : Json) -> Json raise ReviewError {
   let unsupported = !diagnostics.is_empty()
   let model = RangeModel::parse(doc["model"])
   let domain = RangeBox::parse(doc["region"], model.ipv6)
+  domain.check_networks()
   let budget = RangeBudget::parse(doc["budget"])
   guard cells.length() <=
     (if unsupported || budget.regions == 0 { 1 } else { budget.regions + 4 }) else {
     raise Rejected("格子数与诊断或预算不符")
   }
   range_diagnostics(diagnostics, Some((left, right, model)))
+  if compact {
+    resolve_range_steps(doc["stepTables"], cells, budget.total)
+  }
   let totals : Map[String, BigInt] = {
     "gained": 0,
     "lost": 0,
     "sameVerdict": 0,
     "unknown": 0,
   }
-  let seen = []
+  let mut previous = None
   let rows : Array[Json] = []
   let mut first = Json::null()
   let mut volume = BigInt(0)
@@ -236,8 +269,8 @@ fn range_projection(report : Json) -> Json raise ReviewError {
       "region", "leftSteps", "rightSteps", "left", "right", "reason",
     ])
     let box = RangeBox::parse(fields["region"], model.ipv6)
-    box.check(domain, seen)
-    seen.push(box)
+    box.check(domain, previous)
+    previous = Some(box)
     let kind = budget.classify(fields, model, box, i, unsupported) catch {
       Rejected(message) => raise Rejected("格 \{i}，\{message}")
       InvalidLocation => raise InvalidLocation
@@ -276,7 +309,14 @@ fn range_projection(report : Json) -> Json raise ReviewError {
   for key, n in totals {
     counts[key] = Json::string(n.to_string())
   }
-  { "counts": Json::object(counts), "cells": Json::array(rows) }
+  let projection : Map[String, Json] = {
+    "counts": Json::object(counts),
+    "cells": Json::array(rows),
+  }
+  if !(model.ctstate is Null) {
+    projection["ctstate"] = model.ctstate
+  }
+  Json::object(projection)
 }
 
 ///|
@@ -303,7 +343,7 @@ fn checked_range(text : String) -> (Json, Json) raise ReviewError {
 }
 
 ///|
-/// Check the original M18 report and return counts as decimal strings.
+/// Check a full or compact report and return counts as decimal strings.
 /// A diagnostics-only document has no verdict. This never replays rules.
 #export_name("rangeReport")
 pub fn range_report(text : String) -> String {

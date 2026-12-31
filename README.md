@@ -83,7 +83,14 @@ Windows、Linux 和 macOS 上使用同一套离线 iptables 规则模型。请�
 
 **外部报告，未复算。** [查看器](vscode-extension/README.md#打开范围比较报告)检查单份 JSON 内的区域覆盖、步数和结论。双栏定位只复算所选代表包，不能证明整个范围的结论或线上可达性。扩展不会打开报告中的 URI。
 
-[11 组样例](vscode-extension/test/fixtures/m18/)的原件摘要已内置。其他报告要定位时，请先向生成方索取[独立交付的绑定摘要](bridges/vscode/README.md#生成和核对绑定摘要)，再选择左右两份原始规则。拿不到摘要仍可查看报告和复制代表包。
+[11 组样例](vscode-extension/test/fixtures/m18/)的原件摘要已内置。其他报告要定位时，请先向生成方索取[独立交付的绑定摘要](bridges/vscode/README.md#生成和核对绑定摘要)，再选择左右两份原始规则。拿不到摘要仍可查看报告。复制代表包无需摘要。
+
+### 紧凑报告和固定连接状态（仅源码版）
+
+以下功能需要[从本仓源码构建扩展 0.12.0](bridges/vscode/README.md#在仓库根目录构建)。开发版试用包的 `moon-fwcheck-range/m19` 中有[四份对照报告](vscode-extension/test/fixtures/m19/)。已发布的 v0.11.1 只支持不含 `ctstate` 的普通范围报告。
+
+- **紧凑报告**　可直接打开 [Moon-Fwcheck v0.3.7 预发布版](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.7)用 `compare-range --format compact-json` 生成的报告。未指定连接状态时，完整格仍可复制代表包和复算定位。绑定摘要须使用紧凑报告原件。
+- **固定连接状态**　打开 [related.json](vscode-extension/test/fixtures/m19/related.json) 或[同一查询的紧凑报告](vscode-extension/test/fixtures/m19/related-compact.json)。在 `RELATED` 条件下，TCP 80–81 从放行变为丢弃。[省略状态](vscode-extension/test/fixtures/m19/missing.json)后，这个例子只能得到未知。带状态的报告可查看路径，不能复制代表包或复算定位。请按[上游 M19 示例](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/22f268a1a9c86242fde2bf9df34ba166f8835980/docs/m19.md#回放差异)用生成报告的源码分别对两份规则执行 `trace --ctstate RELATED`。
 
 ## 区分既有违反和新增回归
 

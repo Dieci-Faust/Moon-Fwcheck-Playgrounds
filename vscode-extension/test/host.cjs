@@ -594,7 +594,7 @@ async function checkRangeReport(dir, opened) {
   const name = "范围 # 7.json";
   const file = path.join(dir, name);
   const fixtures = path.join(process.env.FWCHECK_BUILD, "test", "fixtures", "m18");
-  const choose = () => commands.executeCommand("moon-fwcheck.openRangeReport", vscode.Uri.file(file));
+  const choose = (report = file) => commands.executeCommand("moon-fwcheck.openRangeReport", vscode.Uri.file(report));
   async function locate(sample, index, ext, leftLine, rightLine, declaration) {
     const before = vscode.Uri.file(path.join(dir, "原版." + ext));
     const after = vscode.Uri.file(path.join(dir, "候选." + ext));
@@ -648,8 +648,18 @@ async function checkRangeReport(dir, opened) {
     assert.equal(await choose(), false);
   });
   assert.equal((await choose()).cells[0].kind, "lost");
+  const fixed = path.join(dir, "关联状态 # 1.json");
+  await fs.copyFile(path.join(fixtures, "../m19/related-compact.json"), fixed);
+  assert.equal(JSON.parse(await fs.readFile(fixed, "utf8")).format, "fwcheck-range-steps-v1");
+  const related = await choose(fixed);
+  assert.equal(related.ctstate, "RELATED");
+  assert.deepEqual(related.cells, [{ kind: "lost", count: "2" }]);
+  await waitForTab(path.basename(fixed));
+  await fs.appendFile(fixed, "\n");
+  await waitForTab("已过期");
+  assert.equal((await choose()).counts.lost, "255");
   await window.tabGroups.close(await waitForTab(name));
-  console.log("PASS installed range report: standalone JSON, stale bytes and unsaved hard-link edit");
+  console.log("PASS installed range reports: M18, compact M19, stale bytes and unsaved hard-link edit");
 }
 
 exports.run = async () => {

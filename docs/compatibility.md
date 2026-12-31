@@ -2,6 +2,30 @@
 
 2026-12-26 · 基线为 [`Dieci-Faust/moon_fwcheck@0.3.0`](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0)。P1 的[模块清单](../bridges/minimal-consumer/moon.mod)只有这一项依赖。下面列出的其他包用于独立试验。
 
+## P15.4 紧凑报告与固定连接状态
+
+2026-12-31 · 本地候选扩展 0.12.0，Windows x64、VS Code 1.151.1、MoonBit RC3、Node.js 26.13.0、Python 3.12.6。公开版仍为 [v0.11.1](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.11.1)。[本仓原提交的 23 个作业](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52649392208)已通过，以下结果来自本次 Windows 本地验证。
+
+**实际界面**　用 Computer Use 在两个独立便携配置中分别载入解开的正式版和候选版 VSIX。从盾牌点「打开范围比较报告」，选择[同一批文件](../vscode-extension/test/fixtures/m19/)。正式版打开 `related.json` 时提示「模型字段、网卡名称或方向无效」，打开 `related-compact.json` 时提示「范围报告字段缺失或包含不支持的字段」。候选版重走原入口，两份都能打开，切换时保留所选目录。
+
+| 模拟新手的问题 | 候选版实测 |
+| --- | --- |
+| 两份报告显示的结果相同吗？RELATED 意味着什么？ | 两者都标出「固定连接状态 RELATED · 只读」和「外部报告，未复算」。紧凑版另有格式标识。仅对与已有连接相关的流量，`192.0.2.10:42000` 到 `198.51.100.20` 的 TCP 80、81 从放行变为丢弃 |
+| 哪条规则决定了结果？怎样复查？ | 首差格 0，代表包取端口 80，旧版第 5 行放行，新版第 2 行默认丢弃。没有复制或定位按钮，提示用同版 CLI 分别运行 `trace`，保留 `--ctstate RELATED`。取消再勾选「收回放行」，同一格隐藏后恢复 |
+| 两份未知结果有何不同？ | `missing.json` 双侧第 5 行均缺少状态，0 步。按场景提供状态后重跑。`budget.json` 已给出状态，右侧到第 2 行之前用完 5 步总预算。页面建议提高 `maxTotalSteps`。两者均有 2 个组合未知 |
+
+**模拟问答**　独立上下文的子智能体先提问，收到实测界面信息后能区分连接状态与访问变化、两个端口与一个来源、两类未知和筛选隐藏的结果。它追问如何确认规则顺序和 CLI 版本。报告只提供来源名称，试用包的 `moon-fwcheck-range/SOURCE.txt` 补充了生成提交及两份规则的顺序。外部报告需向生成方核实原件与版本。模拟问答和开发者操作均不计入[独立使用者反馈](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/issues/2)。未手动走安装向导。
+
+**接口复测**　修订前，名为“未提供”的接口与省略的接口显示相同。用上游 IPv6 转发示例固定 UDP 53、`NEW`、出接口 `wan0`，从盾牌重新打开两份紧凑报告。修订版给实际接口名加引号。勾选「动作未变」展开格 0，双侧均跳过第 7 行，按第 4 行默认丢弃。提示使用 `--ctstate NEW` 和两个接口参数。省略入接口时，界面显示「未指定（省略参数）」，双侧第 7 行提示缺少入接口，0 步且结果未知。再打开 `related-compact.json`，提示使用 `--ctstate RELATED`，无需传接口。模拟新手能区分两种输入，也指出外部报告没有 CLI 版本号，复查前需向生成方确认。
+
+**上游实测**　以 [`22f268a`](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/22f268a1a9c86242fde2bf9df34ba166f8835980) 的 Wasm CLI 生成 33 对报告。11 组 M18 查询各跑全局和局部分区，另将 UFW 的 `NEW`、`ESTABLISHED`、`RELATED`、缺状态、总步数 5 各跑两种分区，最后跑一组[四轴长路径](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/22f268a1a9c86242fde2bf9df34ba166f8835980/benchmarks/m164/check_output.py)。上游展开器逐字节还原全部普通报告，扩展读到的两种编码投影一致，11 份全局普通报告与 M18 存档相同。长路径普通版 16,777,216 字节、紧凑版 3,043,147 字节，均只收回 1 个组合的放行。
+
+另用同一构建执行[上游单包复查](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/22f268a1a9c86242fde2bf9df34ba166f8835980/docs/m19.md#回放差异)。固定 `--ctstate RELATED`，端口 80 与 81 各查左右两侧。端口 80 的两条路径与原报告逐字段一致。端口 81 仅代表包的目的端口不同，两侧执行步骤、最终动作和停止位置均相同。
+
+**覆盖校验**　两个来源与两个端口共有 4 个组合。先给两个来源共同分配 80，再按来源单独分配 81，虽然总体积正确且互不相交，却在端口尚未遍历完时改变了来源区间。新的相邻格检查与上游一致，拒收该排列。用 256 个来源各一格、每格两端口且总预算为零的合成报告对照同一版 JS 引擎修改前后，未知计数均为 512。预热 8 次后交替测 15 轮、每轮 6 次，单份 `rangeReport` 耗时中位数约从 2.57 ms 降至 1.22 ms。此数字只适用于本机这组输入。
+
+**自动化**　七模块 Wasm 和 JS 每后端各 150 项，编辑器占 62 项。Node 83 项、12 组双版预览、M18 的 32 个完整格和 22 个未知格、26 项留出集初筛、回放及四地址评审复验均通过。真实宿主在空窗口和已有工程分别安装了候选包，检查 M19 紧凑报告、过期处理与切回 M18。开发 ZIP 内 63 项摘要通过，独立 VSIX 和包内 VSIX 相同。[接收端](../scripts/check_artifacts.py)用其中的扩展重开三套演示、两组 M18、四份 M19 与四地址评审。Windows 文件符号链接测试受本机权限限制，目录联接和硬链接已测。
+
 ## v0.11.1 发布附件和 Actions 构建
 
 2026-12-29 · 校验[正式下载](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.11.1)时使用同页的 [SHA256SUMS.txt](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.11.1/SHA256SUMS.txt)。公开 ZIP 中的扩展与单独下载的 VSIX 逐字节相同，均来自通过本地安装测试的 Windows 构建。两者与 [Ubuntu 构建](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52647442463)的 VSIX 摘要不同。

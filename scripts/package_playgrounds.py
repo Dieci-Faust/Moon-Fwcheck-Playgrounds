@@ -1,4 +1,4 @@
-"""Bundle the tested VSIX, three replay demos and two public range examples."""
+"""Bundle the tested VSIX, three replay demos and selected M18 and M19 examples."""
 
 import argparse
 import hashlib
@@ -26,6 +26,7 @@ RANGE_FILES = (
     "10-ssh/report.json", "10-ssh/before.v4", "10-ssh/after.v4", "10-ssh/packets.json",
 )
 RANGE_TEMPLATES = ("05-budget-7", "10-ssh")
+STATE_REPORTS = ("related.json", "related-compact.json", "missing.json", "budget.json")
 RANGE_SOURCE = """Moon-Fwcheck M18 · Apache-2.0，许可全文见同目录 LICENSE
 https://github.com/Dieci-Faust/Moon-Fwcheck/tree/386e411c9cdebaacb054f087d2387673b885abc1/examples/compare
 
@@ -34,6 +35,14 @@ https://github.com/Dieci-Faust/Moon-Fwcheck/tree/386e411c9cdebaacb054f087d238767
 两个 report.json 均为 compare-range 的原始输出，采用 global 分区。
 templates 中的范围查询保留各例 query.json 的原始字节，文件名改为对应样例名。
 复现说明见 https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/tree/main/vscode-extension/test/fixtures/m18
+
+Moon-Fwcheck M19 · Apache-2.0，许可全文见同目录 LICENSE
+https://github.com/Dieci-Faust/Moon-Fwcheck/tree/22f268a1a9c86242fde2bf9df34ba166f8835980/examples/compare
+
+m19 目录保留上面提交 22f268a 的 CLI 生成的四份原始报告。
+左侧为 ufw-before.v4，右侧为 ufw-after.v4。原始规则和查询 ufw-related.json 见上方链接。
+related.json 和 related-compact.json 固定 RELATED，missing.json 省略状态，budget.json 限制总步数为 5。
+复现说明见 https://github.com/Dieci-Faust/Moon-Fwcheck/blob/22f268a1a9c86242fde2bf9df34ba166f8835980/docs/m19.md
 """
 
 
@@ -60,10 +69,12 @@ def kit_files(vsix, demos):
             files[f"moon-fwcheck-{demo}/{name}"] = (demos[demo] / name).read_bytes()
     # Copy only explicitly selected M18 handoff bytes, including the original
     # CRLF rules. The installed extension binds each report to the exact pair.
-    samples = ROOT / "vscode-extension/test/fixtures/m18"
-    selected = {name: name for name in RANGE_FILES}
+    samples = ROOT / "vscode-extension/test/fixtures"
+    selected = {name: f"m18/{name}" for name in RANGE_FILES}
     for case in RANGE_TEMPLATES:
-        selected[f"templates/{case}.json"] = f"{case}/query.json"
+        selected[f"templates/{case}.json"] = f"m18/{case}/query.json"
+    for name in STATE_REPORTS:
+        selected[f"m19/{name}"] = f"m19/{name}"
     for destination, name in selected.items():
         source = samples / name
         if source.resolve(strict=True) != source or not source.is_file():

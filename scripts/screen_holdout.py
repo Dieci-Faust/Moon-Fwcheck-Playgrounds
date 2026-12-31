@@ -24,6 +24,12 @@ M18 = Path("vscode-extension/test/fixtures/m18")
 # its old family, including on removal or rename. Keep all prior entries.
 # Review changed paths and re-pin both hashes after extending the exclusions.
 HISTORY: dict[str, set[str]] = {
+    # Moon-Fwcheck 22f268a, examples/compare/ufw-before.v4 and ufw-after.v4.
+    # The pinned M10 knows the family but predates both M19 inputs.
+    "ufw-framework": {
+        "1bd28d7253c6e27a7b13af355f15c882fc8090c08f5a09966a603fb00effbb2d",
+        "30e63ae07992b0f53efca684b807c66b219403b467613503120843af08a93509",
+    },
     # Moon-Fwcheck 386e411, M18 handoff. The pinned M10 index predates
     # dns-transports and records only one of these six inputs.
     "dns-transports": {
@@ -93,7 +99,7 @@ HISTORY: dict[str, set[str]] = {
 }
 FILES_SHA256 = "da9401a6114a3708f95e53a89c3b420dcdb5f6d40fd475bc6a4ece612b858702"
 IPSET_SOURCES_SHA256 = "4cfae05488dfc365c6462af80a95813cec4576da3a497cd37e64d71943fa4e25"
-INVENTORY_SHA256 = "f3619e2ae0183b9b7a02bd59b7435ecb2c385d3dcaf6927afce709c7e799a6d6"
+INVENTORY_SHA256 = "b661134de907ab7d06472ddfc7910eec1f4262137a4a473f72cf36cbee7a19c8"
 
 
 class ScreenError(Exception):

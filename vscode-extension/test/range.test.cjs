@@ -12,6 +12,7 @@ const { Worker } = require("node:worker_threads");
 
 const samples = path.join(__dirname, "fixtures/m18");
 const file = (folder, name = "report.json") => path.join(samples, folder, name);
+const m19 = name => path.join(__dirname, "fixtures/m19", name + ".json");
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 
 async function send(workerData) {
@@ -65,6 +66,133 @@ test("the worker preserves all 11 M18 reports and matches the published counts a
     assert.equal(projection.cells.findIndex(c => ["gained", "lost"].includes(c.kind)),
       firstDifference ?? -1, folder);
   }
+});
+
+test("full and compact UFW reports preserve RELATED on screen and refuse stateless actions", async () => {
+  const full = JSON.parse(await fs.readFile(m19("related")));
+  assert.equal(full.format, undefined);
+  const { format, stepTables, ...expanded } = JSON.parse(await fs.readFile(m19("related-compact")));
+  assert.equal(format, "fwcheck-range-steps-v1");
+  for (const cell of expanded.cells) {
+    for (const [tag, side] of ["left", "right"].entries()) {
+      const { stepRefs, ...trace } = cell[side];
+      trace.steps = stepRefs.map(id => {
+        assert.equal(id % 2, tag);
+        return stepTables[side][Math.floor(id / 2)];
+      });
+      cell[side] = trace;
+    }
+  }
+  assert.deepEqual(expanded, full);
+  for (const name of ["related", "related-compact"]) {
+    const rangeReport = m19(name);
+    const { projection, fingerprint, labels, html } = await send({ rangeReport, display: true });
+    assert.equal(fingerprint, sha(await fs.readFile(rangeReport)));
+    assert.equal(html.includes("紧凑报告"), name === "related-compact");
+    assert.deepEqual(projection, {
+      ctstate: "RELATED", cells: [{ kind: "lost", count: "2" }],
+      counts: { gained: "0", lost: "2", sameVerdict: "0", unknown: "0" },
+    });
+    assert.deepEqual(labels, []);
+    assert.match(html, /固定连接状态 RELATED[\s\S]*只读[\s\S]*仅适用于/);
+    assert.match(html, /格 0 · 首差[\s\S]*ACCEPT → DROP/);
+    assert.match(html, /ufw-before-input · 第 5 行[\s\S]*INPUT · 第 2 行/);
+    assert.match(html, /trace[\s\S]*--ctstate RELATED/);
+    assert.doesNotMatch(html, /<button|<script/);
+    for (const action of ["copy", "locate"]) {
+      const result = await send({ rangeReport, fingerprint, action, index: 0, before: "", after: "" });
+      assert.deepEqual(Object.keys(result), ["error"]);
+      assert.match(result.error, /trace --ctstate RELATED/);
+    }
+  }
+});
+
+test("a literal interface name stays distinct from an omitted interface during manual replay", async t => {
+  const name = await tempReport(t);
+  const report = JSON.parse(await fs.readFile(m19("related")));
+  assert.match(await display(m19("related")), /入接口 未指定（省略参数）[\s\S]*无需传入接口参数/);
+  for (const [iface, shown] of [["未提供", "未提供"], ["未指定", "未指定"], ["a<b&c", "a&lt;b&amp;c"]]) {
+    report.model.inIface = iface;
+    for (const side of ["left", "right"]) report.cells[0][side].packet.inIface = iface;
+    await fs.writeFile(name, JSON.stringify(report));
+    const html = await display(name);
+    assert.ok(html.includes(`入接口 “<code>${shown}</code>”`));
+    assert.doesNotMatch(html, /出接口 |--out-iface|入接口 未指定（省略参数）/);
+    assert.match(html, /--ctstate RELATED[\s\S]*--in-iface/);
+  }
+});
+
+test("missing state and insufficient budget leave the same two ports unknown for different reasons", async () => {
+  const missing = await display(m19("missing"));
+  assert.equal(missing.match(/缺少连接状态 ctstate/g)?.length, 2);
+  assert.doesNotMatch(missing, /固定连接状态/);
+  const limited = await display(m19("budget"));
+  assert.match(limited, /固定连接状态 RELATED/);
+  assert.match(limited, /右侧 · 总步数已用完[\s\S]*下一步是第 2 行/);
+  for (const html of [missing, limited]) {
+    assert.match(html, /仍有 2 个组合未知/);
+    assert.doesNotMatch(html, /<button|<script|代表包/);
+  }
+});
+
+test("missing-state evidence needs ordered diagnostics with table and rule locations", async t => {
+  const file = await tempReport(t);
+  const raw = await fs.readFile(m19("missing"));
+  for (const change of [
+    d => d.reverse(),
+    d => d[0].span = null,
+    d => d[1].tableIndex = null,
+  ]) {
+    const report = JSON.parse(raw);
+    change(report.diagnostics);
+    await fs.writeFile(file, JSON.stringify(report));
+    await reject(file, String(change));
+  }
+});
+
+test("compact multi-cell paths, copy and replay match M18 while trust stays bound to the compact bytes", async t => {
+  const rangeReport = await tempReport(t);
+  const original = file("05-budget-7");
+  const full = await load(original);
+  const compact = { format: "fwcheck-range-steps-v1", ...structuredClone(full.report) };
+  // The right trace repeats across cells. On the left, line 7 is skipped
+  // in the first cell and matched in the second, so it needs two entries.
+  const [first, second] = compact.cells;
+  assert.deepEqual(first.right.steps, second.right.steps);
+  compact.stepTables = { left: [...first.left.steps, ...second.left.steps], right: first.right.steps };
+  for (const [trace, refs] of [
+    [first.left, [0, 2]], [first.right, [1, 3]], [second.left, [4]], [second.right, [1, 3]],
+  ]) {
+    delete trace.steps;
+    trace.stepRefs = refs;
+  }
+  const raw = JSON.stringify(compact);
+  await fs.writeFile(rangeReport, raw);
+  const { fingerprint, projection } = await load(rangeReport);
+  assert.equal(fingerprint, sha(raw));
+  assert.deepEqual(projection, full.projection);
+  await reject(rangeReport, "a full report digest cannot authorize the compact report", full.fingerprint);
+  const html = await display(rangeReport);
+  const paths = text => text.match(/<ol>[\s\S]*?<\/ol>/g);
+  assert.match(html, /紧凑报告/);
+  assert.equal(paths(html).length, 4);
+  assert.deepEqual(paths(html), paths(await display(original)));
+
+  const before = await fs.readFile(file("05-budget-7", "before.v6"), "utf8");
+  const after = await fs.readFile(file("05-budget-7", "after.v6"), "utf8");
+  for (const action of ["copy", "locate"]) {
+    const query = { action, index: 1, before, after };
+    const expected = await send({ ...query, rangeReport: original, fingerprint: full.fingerprint });
+    assert.equal(expected.error, undefined);
+    assert.deepEqual(await send({ ...query, rangeReport, fingerprint }), expected);
+    assert.ok((await send({ ...query, rangeReport, fingerprint, index: 2 })).error);
+  }
+
+  first.left.stepRefs[0] = 1; // Wrong side, in a different cell that is hidden by default.
+  const invalid = JSON.stringify(compact);
+  await fs.writeFile(rangeReport, invalid);
+  await reject(rangeReport, "cross-side reference");
+  assert.ok((await send({ rangeReport, fingerprint: sha(invalid), action: "copy", index: 1 })).error);
 });
 
 test("a confirmed FORWARD difference and an unfinished cell coexist at seven steps", async () => {
@@ -174,6 +302,34 @@ test("closed IPv6 and port intervals multiply exactly on all four axes", async t
   assert.equal(full.projection.counts.unknown, (2n ** 288n).toString());
 });
 
+test("the query must be an aligned network and each local port partition must finish before changing sources", async t => {
+  const name = await tempReport(t);
+  const report = JSON.parse(await fs.readFile(m19("budget")));
+  const address = n => "192.0.2." + n;
+  const cell = (start, end, low, high) => ({
+    region: { ...report.region, src: [address(start), address(end)], dport: [low, high] },
+    left: null, right: null, leftSteps: 0, rightSteps: 0,
+    reason: { kind: "stepBudget", side: "left", span: null },
+  });
+  report.budget.stepsUsed = report.budget.maxTotalSteps = 0;
+  report.budget.regionsUsed = 3;
+  report.region.src = [address(0), address(1)];
+  report.cells = [cell(0, 0, 80, 80), cell(0, 0, 81, 81), cell(1, 1, 80, 81)];
+  await fs.writeFile(name, JSON.stringify(report));
+  assert.equal((await load(name)).projection.counts.unknown, "4");
+  // The same disjoint cover by volume, but now the outer interval changes mid-row.
+  report.cells = [cell(0, 1, 80, 80), cell(0, 0, 81, 81), cell(1, 1, 81, 81)];
+  await fs.writeFile(name, JSON.stringify(report));
+  await reject(name, "invalid carry between cells");
+  report.budget.regionsUsed = 1;
+  for (const [lo, hi] of [[1, 2], [0, 2]]) {
+    report.region.src = [address(lo), address(hi)];
+    report.cells = [cell(lo, hi, 80, 81)];
+    await fs.writeFile(name, JSON.stringify(report));
+    await reject(name, "not a CIDR");
+  }
+});
+
 test("reject gaps, overlap with equal total volume, false conclusions and inconsistent traces", async t => {
   const name = await tempReport(t);
   const original = await fs.readFile(file("01-forward"), "utf8");
@@ -246,7 +402,7 @@ test("the view defaults to changes and unknowns, keeping original cell numbers a
   assert.deepEqual(Array.from(html.matchAll(/<input type="checkbox" id="(\w+)" checked>/g), m => m[1]),
     ["gained", "lost", "unknown"]);
   assert.match(html, /<input type="checkbox" id="sameVerdict">/);
-  assert.match(html, /filter \/ FORWARD[\s\S]*IPv6 · UDP[\s\S]*入接口 lan0[\s\S]*出接口 wan0/);
+  assert.match(html, /filter \/ FORWARD[\s\S]*IPv6 · UDP[\s\S]*入接口 “<code>lan0<\/code>”[\s\S]*出接口 “<code>wan0<\/code>”/);
   assert.match(html, /总步数 <b>7 \/ 7/);
   assert.match(html, /仍有 1 个组合未知/);
   assert.match(html, /<details class="lost" open>\s*<summary><b>格 1 · 首差/);
@@ -313,6 +469,7 @@ test("IPv6 aliases do not add combinations and exhausted M18 limits cannot be ra
 
 test("the view explains missing interfaces and retains the full decimal IPv6 count", async () => {
   const unknown = await display(file("06-no-egress"));
+  assert.match(unknown, /出接口 未指定（省略参数）/);
   assert.doesNotMatch(unknown, /<button|<script/);
   for (const side of ["左侧", "右侧"]) {
     assert.ok(unknown.includes(side + " · 第 7 行"));

@@ -32,6 +32,15 @@ def check_range_templates(kit):
     print("PASS M18 range templates match the original query bytes and expected inputs", flush=True)
 
 
+def check_m19_reports(kit):
+    # Check each filename independently of the producer's selection and checksums.
+    for name in ("related", "related-compact", "missing", "budget"):
+        data = (kit / "moon-fwcheck-range/m19" / f"{name}.json").read_bytes()
+        original = ROOT / "vscode-extension/test/fixtures/m19" / f"{name}.json"
+        if data != original.read_bytes():
+            raise ValueError(f"M19 report differs from the handoff: {name}")
+
+
 def unpack(vsix, expected, work):
     # Authenticate the exact bytes used below before opening or executing them.
     # The expected digest must travel separately from the downloaded files.
@@ -199,6 +208,43 @@ const rangePreview = await preview(rangeSsh, await readFile(join(folder, "packet
 assert.deepEqual(rangePreview.summary, { verdictChanged: 0, pathChanged: 0, same: 4, undecided: 0 });
 console.log("PASS downloaded M18: trusted pairs, copied packets, FORWARD L7/L4 and SSH L8/L3, four samples same");
 
+let related, relatedPaths;
+for (const name of ["related", "related-compact", "missing", "budget"]) {
+  const rangeReport = join(dir, "moon-fwcheck-range", "m19", name + ".json");
+  const raw = await readFile(rangeReport, "utf8");
+  const { format, stepTables, ...report } = JSON.parse(raw);
+  const compact = name === "related-compact";
+  assert.equal(format, compact ? "fwcheck-range-steps-v1" : undefined, name);
+  assert.equal(stepTables !== undefined, compact, name);
+  const { projection, html } = await runWorker({ rangeReport, display: true });
+  assert.equal(html.includes("紧凑报告"), compact, name);
+  assert.equal(projection.ctstate, name === "missing" ? undefined : "RELATED");
+  assert.deepEqual(projection.cells, [{ kind: name.startsWith("related") ? "lost" : "unknown", count: "2" }]);
+  assert.doesNotMatch(html, /<button|<script/);
+  if (!name.startsWith("related")) {
+    assert.match(html, name === "missing" ? /缺少连接状态 ctstate/ : /stepBudget/);
+    continue;
+  }
+  assert.match(html, /ufw-before-input · 第 5 行[\s\S]*INPUT · 第 2 行/);
+  const paths = html.match(/<ol>[\s\S]*?<\/ol>/g);
+  assert.equal(paths?.length, 2);
+  if (!compact) {
+    related = raw;
+    relatedPaths = paths;
+    continue;
+  }
+  // This single-cell fixture uses each step exactly once, in table order.
+  for (const [side, refs] of [["left", [0, 2]], ["right", [1, 3, 5, 7]]]) {
+    const trace = report.cells[0][side];
+    assert.deepEqual(trace.stepRefs, refs);
+    delete trace.stepRefs;
+    trace.steps = stepTables[side];
+  }
+  assert.equal(JSON.stringify(report) + "\n", related);
+  assert.deepEqual(paths, relatedPaths);
+}
+console.log("PASS downloaded M19: full and compact RELATED, missing state and interrupted right trace");
+
 const capture = await open("capture");
 assert.deepEqual(capture.summary, { verdictChanged: 33, pathChanged: 17, same: 16, undecided: 0 });
 assert.deepEqual(capture.sources.map(s => s.family), ["ipv4", "ipv4", "ipv6"]);
@@ -241,6 +287,7 @@ def main():
             if (kit / name).read_bytes() != data:
                 raise ValueError(f"Playgrounds kit differs from standalone artifacts or checkout: {name}")
         check_range_templates(kit)
+        check_m19_reports(kit)
         print("PASS Playgrounds kit, licenses, checksums and standalone demos", flush=True)
         command = ["node", "--input-type=module", "-", str(kit)]
         if args.regressions:
