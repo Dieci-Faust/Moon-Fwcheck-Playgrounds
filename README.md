@@ -1,10 +1,10 @@
 # Moon-Fwcheck-Playgrounds
 
-**[下载完整试用包 v0.11.1（ZIP）](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.11.1/Moon-Fwcheck-Playgrounds-0.11.1.zip)** · [仅下载 VS Code 扩展（VSIX）](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.11.1/Moon-Fwcheck-0.11.1.vsix) · [发布说明](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.11.1) · [SHA-256 校验清单](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.11.1/SHA256SUMS.txt)
+**[下载完整试用包 v0.12.0（ZIP）](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.12.0/Moon-Fwcheck-Playgrounds-0.12.0.zip)** · [仅下载 VS Code 扩展（VSIX）](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.12.0/Moon-Fwcheck-0.12.0.vsix) · [发布说明](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.12.0) · [SHA-256 校验清单](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.12.0/SHA256SUMS.txt)
 
 **改完防火墙规则，哪些流量的裁决变了？哪些地址刚刚失去访问权限？** 这里用 MoonBit 社区包把离线抓包、规则比较、策略验证和 VS Code 定位串起来。你可以从合成样例开始，也可以用自己的两版规则和脱敏输入，在本地复验同一份报告。
 
-**第一次使用选 ZIP**，无需登录 GitHub。包内有扩展、[中文上手说明](docs/quickstart.txt)、[三套回放演示](#选一个演示)和[两组范围比较样例](#打开范围比较报告)。只升级扩展可选 VSIX，原有演示仍能使用。需要回滚时可[下载上一版 v0.9.0](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.9.0)，按下方步骤安装旧版 VSIX。旧版不含范围比较报告入口。
+**第一次使用选 ZIP**，无需登录 GitHub。包内有扩展、[中文上手说明](docs/quickstart.txt)、[三套回放演示](#选一个演示)、[两组 M18 范围比较样例](#打开范围比较报告)和[四份 M19 报告](#紧凑报告和固定连接状态)。只升级扩展可选 VSIX，原有演示仍能使用。需要回滚时可[下载上一版 v0.11.1](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.11.1)，按下方步骤安装旧版 VSIX。v0.11.1 只支持不含 `ctstate` 的普通范围报告。
 
 [比较两版规则](#直接比较两版规则) · [打开范围比较报告](#打开范围比较报告) · [看懂未裁决](#为什么有时无法裁决) · [区分既有违反和新增回归](#区分既有违反和新增回归) · [复核判定依据](#怎样复核判定依据)
 
@@ -13,7 +13,7 @@
 只需要桌面版 VS Code 1.96 或更新版本。**不用打开终端，也不用安装 Python、Node.js 或 MoonBit。** 分析在本机完成，不发送数据包，也不修改防火墙。
 
 1. 把完整试用包 ZIP 解压到一个文件夹。找到 `moon-fwcheck.vsix`，保留旁边的演示文件夹和 `moon-fwcheck-range`。
-2. 打开 VS Code，点左侧「扩展」→ 右上角「…」→「从 VSIX 安装」，选择解压后的 `moon-fwcheck.vsix` 或单独下载的 `Moon-Fwcheck-0.11.1.vsix`。如果出现「重新加载窗口」，点它。
+2. 打开 VS Code，点左侧「扩展」→ 右上角「…」→「从 VSIX 安装」，选择解压后的 `moon-fwcheck.vsix` 或单独下载的 `Moon-Fwcheck-0.12.0.vsix`。如果出现「重新加载窗口」，点它。
 3. 点左侧的 **Moon-Fwcheck 盾牌** →「打开示例」。第 4 行先放行，因此第 5 行的丢弃不会生效。悬停在其中一行可以同时看到两条规则，点侧栏行号即可来回定位。
 4. 在侧栏搜索 `192.0.2.10 443`。第 4 行写的是 `192.0.2.0/24`，也会被找到。点「试用数据」看三条查询的结果，第一条由第 4 行放行。想看原因再展开「执行路径」。
 
@@ -39,7 +39,7 @@
 
 ## 直接比较两版规则
 
-安装 0.11.1 后，点盾牌 →「比较两版」。依次选择旧版、新版和查询 JSON。可以用 `moon-fwcheck-replay` 里的 `before.v4`、`after.v4`、`packets.json`。筛选「仅路径变化」，展开保留原编号 `#4` 的查询，点「首次分歧」和「停止位置」。两侧都在第 6 行出现分歧，分别在第 6、8 行放行。
+安装 0.12.0 后，点盾牌 →「比较两版」。依次选择旧版、新版和查询 JSON。可以用 `moon-fwcheck-replay` 里的 `before.v4`、`after.v4`、`packets.json`。筛选「仅路径变化」，展开保留原编号 `#4` 的查询，点「首次分歧」和「停止位置」。两侧都在第 6 行出现分歧，分别在第 6、8 行放行。
 
 每批可比较 1–64 条同一地址族的 TCP 或 UDP 五元组，固定从 `filter/INPUT` 开始。预览会标明未保存的文件，编辑后点刷新重算。缺少链声明而推定的默认放行会单独标出，不计入新增或收回放行。[如何筛选和交换两版](vscode-extension/README.md#直接比较两版规则)。
 
@@ -64,7 +64,7 @@ Windows、Linux 和 macOS 上使用同一套离线 iptables 规则模型。请�
 
 ## 打开范围比较报告
 
-**v0.11.1 支持查看范围报告、复制代表包和双栏定位。** [安装扩展](#第一次用先装-vs-code-扩展)后，打开完整试用包中 `moon-fwcheck-range` 文件夹，试下面两组样例。查看报告只需选一个 `report.json`，无需安装生成报告的命令行工具。
+**v0.12.0 支持普通和紧凑范围报告。** 未指定连接状态时，可以复制完整格的代表包，并在双栏中定位规则。[安装扩展](#第一次用先装-vs-code-扩展)后，打开完整试用包中 `moon-fwcheck-range` 文件夹，试下面两组样例。查看报告只需选一个 `report.json`，无需安装生成报告的命令行工具。
 
 **四个样本都没变，整个网段也没变吗？** 在盾牌侧栏点「比较两版」，依次选择 [10-ssh](vscode-extension/test/fixtures/m18/10-ssh/) 中的 `before.v4`、`after.v4` 和 `packets.json`。四条查询全相同。再点「打开范围比较报告」，从刚才的目录选 `report.json`。固定目的地址、协议和两端端口后，每个组合对应一个来源地址。256 个来源中有 255 个收回放行。勾选「动作未变」可看到唯一保留放行的 `192.0.2.10`。这里的新规则与上面缩到 `/25` 的策略演示不同。
 
@@ -85,12 +85,12 @@ Windows、Linux 和 macOS 上使用同一套离线 iptables 规则模型。请�
 
 [11 组样例](vscode-extension/test/fixtures/m18/)的原件摘要已内置。其他报告要定位时，请先向生成方索取[独立交付的绑定摘要](bridges/vscode/README.md#生成和核对绑定摘要)，再选择左右两份原始规则。拿不到摘要仍可查看报告。复制代表包无需摘要。
 
-### 紧凑报告和固定连接状态（仅源码版）
+### 紧凑报告和固定连接状态
 
-以下功能需要[从本仓源码构建扩展 0.12.0](bridges/vscode/README.md#在仓库根目录构建)。开发版试用包的 `moon-fwcheck-range/m19` 中有[四份对照报告](vscode-extension/test/fixtures/m19/)。已发布的 v0.11.1 只支持不含 `ctstate` 的普通范围报告。
+安装扩展 0.12.0 后，点「打开范围比较报告」，从完整试用包的 `moon-fwcheck-range/m19` 中选择[四份对照报告](vscode-extension/test/fixtures/m19/)中的任意一份。
 
 - **紧凑报告**　可直接打开 [Moon-Fwcheck v0.3.7 预发布版](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.7)用 `compare-range --format compact-json` 生成的报告。未指定连接状态时，完整格仍可复制代表包和复算定位。绑定摘要须使用紧凑报告原件。
-- **固定连接状态**　打开 [related.json](vscode-extension/test/fixtures/m19/related.json) 或[同一查询的紧凑报告](vscode-extension/test/fixtures/m19/related-compact.json)。在 `RELATED` 条件下，TCP 80–81 从放行变为丢弃。[省略状态](vscode-extension/test/fixtures/m19/missing.json)后，这个例子只能得到未知。带状态的报告可查看路径，不能复制代表包或复算定位。请按[上游 M19 示例](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/22f268a1a9c86242fde2bf9df34ba166f8835980/docs/m19.md#回放差异)用生成报告的源码分别对两份规则执行 `trace --ctstate RELATED`。
+- **固定连接状态**　打开 [related.json](vscode-extension/test/fixtures/m19/related.json) 或[同一查询的紧凑报告](vscode-extension/test/fixtures/m19/related-compact.json)。在 `RELATED` 条件下，TCP 80–81 从放行变为丢弃。[省略状态](vscode-extension/test/fixtures/m19/missing.json)后，这个例子只能得到未知。[budget.json](vscode-extension/test/fixtures/m19/budget.json) 保留了状态，但 5 步预算不足以完成右侧追踪，结果仍未知。带状态的报告可查看已有路径，不能复制代表包或复算定位。复查时将 `model.ctstate` 原值传给 `--ctstate`。本例按[上游 M19 示例](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/22f268a1a9c86242fde2bf9df34ba166f8835980/docs/m19.md#回放差异)用生成报告的同版 CLI 分别对两份规则执行 `trace --ctstate RELATED`。
 
 ## 区分既有违反和新增回归
 
@@ -108,7 +108,7 @@ Windows、Linux 和 macOS 上使用同一套离线 iptables 规则模型。请�
 
 **新增回归一定意味着失去放行吗？** 取决于要求。规则从 `DROP` 改为 `REJECT` 时，精确要求 `DROP` 会出现回归，要求 `NO_ACCEPT` 仍然符合。两版都拒绝流量。
 
-**扩展 0.11.1** 在两种报告里单列新增放行、收回放行和拒绝方式变化。用[两个地址的 SSH 对照](bridges/policy/README.md#按网段核对放行变化)查看 `.0` 改为 REJECT、`.1` 新增放行的区别。未裁决或依赖推定默认放行的地址单列。
+**扩展 0.12.0** 在两种报告里单列新增放行、收回放行和拒绝方式变化。用[两个地址的 SSH 对照](bridges/policy/README.md#按网段核对放行变化)查看 `.0` 改为 REJECT、`.1` 新增放行的区别。未裁决或依赖推定默认放行的地址单列。
 
 ## 怎样复核判定依据
 
@@ -234,7 +234,7 @@ python scripts/review.py --baseline bridges/policy/fixtures --candidate bridges/
 | [P7/P9/P10/P13/P14 策略验证](bridges/policy/) | 用 IPSet 计算回归并选包，按要求区分违反来源、放行和拒绝方式变化 | `python scripts/check_consumer.py policy` |
 | [Moon-Nftcheck 联合回放](bridges/nftcheck/) | 用 `Dieci-Faust/moon_nftcheck@0.1.0` 追踪 nftables 单链、多链和同优先级链，与 iptables INPUT 逐包对照 | `python scripts/check_consumer.py nftcheck` |
 
-**为什么 HTTPS 在入口链放行后仍被丢弃？** 运行 `moon -C bridges/nftcheck run . --target wasm`，查看 `multichain.nft` 的第 2 条查询。iptables 在第 6 行放行。nft 在第 11 行放行后继续到另一张表，被第 3 行的默认策略丢弃。[用自己的文件或 MoonCap 管道复现](bridges/nftcheck/README.md#用自己的文件)。这项离线实验随源码提供，v0.11.1 扩展仍只处理 iptables。
+**为什么 HTTPS 在入口链放行后仍被丢弃？** 运行 `moon -C bridges/nftcheck run . --target wasm`，查看 `multichain.nft` 的第 2 条查询。iptables 在第 6 行放行。nft 在第 11 行放行后继续到另一张表，被第 3 行的默认策略丢弃。[用自己的文件或 MoonCap 管道复现](bridges/nftcheck/README.md#用自己的文件)。这项离线实验随源码提供，v0.12.0 扩展仍只处理 iptables。
 
 只想运行 MoonBit 示例，可执行 `moon -C bridges/minimal-consumer run . --target wasm` 或替换为上表其他模块的目录。另有可读标准输入的 [地址归并](bridges/ipset/README.md#用自己的清单)、[查询转换](bridges/mooncap/README.md#复用离线转换器)和 [SARIF 合并与核对](bridges/sarif/README.md#合并与核对)命令。
 

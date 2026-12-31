@@ -2,9 +2,15 @@
 
 2026-12-26 · 基线为 [`Dieci-Faust/moon_fwcheck@0.3.0`](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0)。P1 的[模块清单](../bridges/minimal-consumer/moon.mod)只有这一项依赖。下面列出的其他包用于独立试验。
 
+## v0.12.0 发布附件和 Actions 构建
+
+2026-12-31 · [发布提交 `c0a8cbc`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52917007597)的 23 个作业全部通过。匿名下载[正式附件](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.12.0)，对照同页的 [SHA256SUMS.txt](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.12.0/SHA256SUMS.txt) 核对 ZIP 与单独的 VSIX。包内 63 项摘要均一致，两份 VSIX 逐字节相同。用下载的扩展重开三套演示、两组 M18 样例、四份 M19 报告和本地合成的四地址评审。
+
+正式附件采用通过安装测试的 Windows 构建。与同一提交的 Ubuntu 整包比较，仅 VSIX 和内部校验清单不同。解包后 `engine.mjs` 与 `policy.mjs` 各两行数字的指数补零方式不同，统一指数写法后内容相同。校验各自的下载时请使用对应来源的摘要。
+
 ## P15.4 紧凑报告与固定连接状态
 
-2026-12-31 · 本地候选扩展 0.12.0，Windows x64、VS Code 1.151.1、MoonBit RC3、Node.js 26.13.0、Python 3.12.6。公开版仍为 [v0.11.1](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.11.1)。[本仓原提交的 23 个作业](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52649392208)已通过，以下结果来自本次 Windows 本地验证。
+2026-12-31 · 本地候选扩展 0.12.0，Windows x64、VS Code 1.151.1、MoonBit RC3、Node.js 26.13.0、Python 3.12.6。复测时的上一正式版为 [v0.11.1](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.11.1)。[本仓原提交的 23 个作业](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52649392208)已通过，以下结果来自本次 Windows 本地验证。
 
 **实际界面**　用 Computer Use 在两个独立便携配置中分别载入解开的正式版和候选版 VSIX。从盾牌点「打开范围比较报告」，选择[同一批文件](../vscode-extension/test/fixtures/m19/)。正式版打开 `related.json` 时提示「模型字段、网卡名称或方向无效」，打开 `related-compact.json` 时提示「范围报告字段缺失或包含不支持的字段」。候选版重走原入口，两份都能打开，切换时保留所选目录。
 

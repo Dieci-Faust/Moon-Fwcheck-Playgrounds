@@ -2,9 +2,9 @@
 
 [运行演示](README.md) · [开发交接](agent.md) · [兼容性实测](docs/compatibility.md) · [开发日志](docs/development-log.md)
 
-**[v0.11.1 已发布](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.11.1)，在 VS Code 里打开[范围比较报告](#p15-打开范围比较报告)，查看变化覆盖的组合，复制代表包并定位两版规则。** 上一正式版本 [v0.9.0](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.9.0) 保留为回滚点。
+**[v0.12.0 已发布](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.12.0)，支持[紧凑报告和固定连接状态](#p154-紧凑报告与固定连接状态)。** 未指定连接状态的完整格可复制代表包并定位两版规则。带状态的报告可查看路径和筛选。上一正式版本 [v0.11.1](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.11.1) 保留为回滚点。
 
-[发布提交的验收](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52647442463)通过全部 23 个作业，包括 Windows、Ubuntu、macOS 的 VS Code 安装测试和第二台机器的离线复验。已匿名下载[完整试用包](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.11.1/Moon-Fwcheck-Playgrounds-0.11.1.zip)、单独的扩展和校验清单，核对摘要并重开三套演示和两组范围样例。三个[可独立导入的 MoonBit 模块](README.md#社区包怎样协作)均已发布 0.1.0。
+[发布提交的验收](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52917007597)通过全部 23 个作业，包括 Windows、Ubuntu、macOS 的 VS Code 安装测试和第二台机器的离线复验。已匿名下载[完整试用包](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.12.0/Moon-Fwcheck-Playgrounds-0.12.0.zip)、单独的扩展和校验清单，核对摘要并重开三套演示、两组 M18 样例和四份 M19 报告。三个[可独立导入的 MoonBit 模块](README.md#社区包怎样协作)均已发布 0.1.0。
 
 ## 接下来做什么
 
@@ -23,7 +23,7 @@
 
 [第七个独立模块](bridges/nftcheck/)已接入 Moon-Nftcheck 0.1.0 和 Moon-Fwcheck 0.3.0，复用 MoonCap 的四条 IPv4 TCP 查询。运行 `python scripts/check_consumer.py nftcheck`，核对单链、不同优先级与同优先级共 12 条路径。重点检查后链能否推翻前链放行、同级丢弃能否归到唯一链，以及最后一条查询缺少接口时是否整批停止。
 
-这项联合回放随源码提供，未打入 v0.11.1 扩展。上述查询属于已见回归，后续内核对照应分别记录最终动作与有证据支持的路径。同优先级的可能顺序不能当作实际执行顺序，离线回放不计入现有 28 项内核实测。
+这项联合回放随源码提供，未打入 v0.12.0 扩展。上述查询属于已见回归，后续内核对照应分别记录最终动作与有证据支持的路径。同优先级的可能顺序不能当作实际执行顺序，离线回放不计入现有 28 项内核实测。
 
 ## P15 打开范围比较报告
 
@@ -53,7 +53,7 @@
 
 ### P15.4 紧凑报告与固定连接状态
 
-[源码版 0.12.0](bridges/vscode/README.md#紧凑格式与固定连接状态仅源码版)直接读取 `fwcheck-range-steps-v1`。同一查询的两种编码须给出相同的计数、首差、双侧步骤和停止行。对不含状态的完整格，复制与复算结果也要相同。绑定摘要始终使用实际选中的原件。
+[扩展 0.12.0](bridges/vscode/README.md#紧凑格式与固定连接状态)直接读取 `fwcheck-range-steps-v1`。同一查询的两种编码须给出相同的计数、首差、双侧步骤和停止行。对不含状态的完整格，复制与复算结果也要相同。绑定摘要始终使用实际选中的原件。
 
 打开 [M19 四份报告](vscode-extension/test/fixtures/m19/)，核对两种编码都在固定 `RELATED` 时收回 TCP 80、81 的放行，区分遗漏状态和总步数不足。两者均为未知。带状态的报告须在页面、命令和引擎三处阻止无状态复算。待正式根包与相应调用入口支持同一条件后，再评估本地复算。
 
@@ -105,7 +105,7 @@ Windows、Ubuntu 和 macOS 使用同一套离线规则模型。验收分三部�
 
 ## P13 按要求解释违反来源
 
-用扩展 0.11.1 打开 `policy.json` 或 `regressions.json`，[策略视图](vscode-extension/src/replay.ts)按每条要求解释**新版违反的地址从哪里来**。沿用 P7 的 IPv4 TCP 和 `filter/INPUT` 入口，固定目的地址、源端口和目的端口，使用[已校验的范围报告](scripts/policy-review.mjs)和 [与 P10 共用的集合运算](bridges/policy/engine/project.mbt)在本地计算。
+用扩展 0.12.0 打开 `policy.json` 或 `regressions.json`，[策略视图](vscode-extension/src/replay.ts)按每条要求解释**新版违反的地址从哪里来**。沿用 P7 的 IPv4 TCP 和 `filter/INPUT` 入口，固定目的地址、源端口和目的端口，使用[已校验的范围报告](scripts/policy-review.mjs)和 [与 P10 共用的集合运算](bridges/policy/engine/project.mbt)在本地计算。
 
 两组演示都要求 `192.0.2.0/30` 能访问 TCP 22，新版均在第 2 行默认丢弃。旧版规则不同，下面用地址的最后一段标记范围。
 
@@ -140,7 +140,7 @@ Windows、Ubuntu 和 macOS 使用同一套离线规则模型。验收分三部�
 
 ## P9 回放新增回归
 
-**哪个包能直接证明这次改动让原本符合的地址违反了要求？** [四地址样例](bridges/policy/README.md#首个反例和新增回归)的两版都违反同一条要求。P7 选出的新版首个反例 `.0` 一直被丢弃。IPSet 算出的回归范围是 `192.0.2.2/31`。运行 `python scripts/regressions.py` 后在扩展 0.11.1 打开 `_build/regressions/regressions.json`，点「回归代表包」查看 `.2`，可见旧版第 3 行放行、新版第 2 行默认丢弃。
+**哪个包能直接证明这次改动让原本符合的地址违反了要求？** [四地址样例](bridges/policy/README.md#首个反例和新增回归)的两版都违反同一条要求。P7 选出的新版首个反例 `.0` 一直被丢弃。IPSet 算出的回归范围是 `192.0.2.2/31`。运行 `python scripts/regressions.py` 后在扩展 0.12.0 打开 `_build/regressions/regressions.json`，点「回归代表包」查看 `.2`，可见旧版第 3 行放行、新版第 2 行默认丢弃。
 
 ### 实施顺序
 

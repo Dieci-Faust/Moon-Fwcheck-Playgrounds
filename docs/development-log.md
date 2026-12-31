@@ -1,5 +1,10 @@
 # 开发日志
 
+## 2026-12-31 · 发布 v0.12.0
+
+- [v0.12.0](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.12.0) 的附注标签指向[提交 `c0a8cbc`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/commit/c0a8cbceecbf66309c71c910ac626fe85f76df18)。[三平台与跨机验收](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52917007597)共 23 个作业通过。已核对四份 Actions 产物并[复验公开下载](compatibility.md#v0120-发布附件和-actions-构建)。
+- 同步整包、扩展和校验清单的下载链接。保留 [v0.11.1](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.11.1) 及原始附件供回滚。
+
 ## 2026-12-31 · P15.4 读取紧凑范围报告与固定连接状态
 
 - 本仓以 [`8e26d27`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/commit/8e26d2740ef2320f1db9623522344c885d5a384f) 为起点。[源码版 0.12.0](../vscode-extension/package.json)兼容上游 [v0.3.7 预发布版的紧凑输出](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/v0.3.7/benchmarks/compact/README.md)与 [`22f268a` 的 M19](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/22f268a1a9c86242fde2bf9df34ba166f8835980/docs/m19.md)。Mooncakes 根包和自动对照 CLI 保持 0.3.0。

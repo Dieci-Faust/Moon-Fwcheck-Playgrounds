@@ -4,15 +4,15 @@
 
 ## 安装和试用
 
-1. [下载完整试用包 v0.11.1（ZIP）](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.11.1/Moon-Fwcheck-Playgrounds-0.11.1.zip)并全部解压。整包保留三套回放演示，另附[两组范围比较示例和查询模板](#p15-只读范围报告)。已有演示或自己的报告时，也可以[只下载新版 VSIX](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.11.1/Moon-Fwcheck-0.11.1.vsix)。
-2. 在 VS Code 桌面版 1.96 或更新版本打开「扩展」视图，点右上角 `…`，选择「从 VSIX 安装」，选中解压后的 `moon-fwcheck.vsix` 或单独下载的 `Moon-Fwcheck-0.11.1.vsix`。如果提示重新加载窗口，点它。
+1. [下载完整试用包 v0.12.0（ZIP）](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.12.0/Moon-Fwcheck-Playgrounds-0.12.0.zip)并全部解压。整包保留三套回放演示，另附[两组 M18 范围比较示例和查询模板](#p15-只读范围报告)及[四份 M19 报告](#紧凑格式与固定连接状态)。已有演示或自己的报告时，也可以[只下载新版 VSIX](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.12.0/Moon-Fwcheck-0.12.0.vsix)。
+2. 在 VS Code 桌面版 1.96 或更新版本打开「扩展」视图，点右上角 `…`，选择「从 VSIX 安装」，选中解压后的 `moon-fwcheck.vsix` 或单独下载的 `Moon-Fwcheck-0.12.0.vsix`。如果提示重新加载窗口，点它。
 3. 点左侧盾牌 →「打开示例」。悬停在第 4 或第 5 行对照两条规则，点击侧栏行号来回定位。搜 `192.0.2.10 443` 可找到两条关联规则，点「试用数据」可直接追踪。更多操作见[扩展使用说明](../../vscode-extension/README.md)。
 
 安装包内含分析器，运行时无需额外工具。安装包仅用于实验，未发布到 Marketplace。要在 MoonBit 中调用追踪和预览接口，见 [fwcheck_vscode 0.1.0](https://mooncakes.io/docs/Dieci-Faust/fwcheck_vscode) 和[调用示例](MOONCAKES.md)。
 
 要看[三套演示](../../README.md#选一个演示)，点盾牌侧栏「打开回放报告」，选择 `moon-fwcheck-replay/replay.json` 对照两版规则的首次分歧和停止位置，选择 `moon-fwcheck-policy/policy.json` 核对[范围要求与反例](../policy/)，或选择 `moon-fwcheck-capture/capture.json` 按[原始记录号](../../docs/replay.md#p8-双栈演示)查看 IPv4、IPv6 与 TCP、UDP 混合回放。
 
-需要回滚时，从 [v0.9.0 发布页](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.9.0)下载 `Moon-Fwcheck-0.9.0.vsix`，按第 2 步安装。旧版仍能打开三套回放演示，但没有「打开范围比较报告」、复制范围格代表包和复算定位功能。
+需要回滚时，从 [v0.11.1 发布页](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.11.1)下载 `Moon-Fwcheck-0.11.1.vsix`，按第 2 步安装。旧版仍能打开三套回放演示和两组 M18 样例，不支持紧凑报告或带 `ctstate` 的报告。
 
 扩展 0.5.0 起支持[新增回归回放](../policy/README.md#首个反例和新增回归)。本地执行 `python scripts/regressions.py` 后打开 `_build/regressions/regressions.json`，可分别定位原来就被丢弃的 `.0` 和因本次改动被丢弃的 `.2`。同目录的 `policy.json` 保留原有读取方式。
 
@@ -45,7 +45,7 @@
 
 ## P15 只读范围报告
 
-[安装 v0.11.1](#安装和试用)后，点盾牌侧栏「打开范围比较报告」，从整包的 `moon-fwcheck-range` 里选一份 `report.json`。查看或定位示例无需另装命令行工具。Mooncakes 0.1.0 尚无此功能。
+[安装 v0.12.0](#安装和试用)后，点盾牌侧栏「打开范围比较报告」，从整包的 `moon-fwcheck-range` 里选一份 `report.json`。查看或定位示例无需另装命令行工具。Mooncakes 0.1.0 尚无此功能。
 
 | 示例 | 试一试 |
 | --- | --- |
@@ -62,9 +62,9 @@
 - [代表包](engine/range_replay.mbt)的 `rangePacket(text, index)` 返回含 `family` 和 `packets` 的 JSON 字符串。剪贴板只写入单元素 `packets` 数组。入口和网卡使用报告模型，单包预算取 `maxSteps`。CLI 另传 `--family`。未知格与含 `ctstate` 的报告均不允许复制或定位。
 - `rangeReplay(text, index, before, after)` 复算指定包的两侧完整追踪，逐项相同才返回 `left` 和 `right` 的 UTF-16 停止位置。每侧至多 256 KiB，须有单张完整 `*filter` 表及显式入口。引擎只检查这一包，宿主另行核对原件、文件身份和当前编辑快照。
 
-### 紧凑格式与固定连接状态（仅源码版）
+### 紧凑格式与固定连接状态
 
-[从本仓源码构建](#在仓库根目录构建)的扩展 0.12.0 可直接读取两种新增输入。已发布的 Playgrounds v0.11.1 只支持不含 `ctstate` 的普通范围报告。内置引擎和自动对照用的 CLI 仍固定为 Moon-Fwcheck v0.3.0。
+[安装扩展 0.12.0](#安装和试用)后，点「打开范围比较报告」，选择整包 `moon-fwcheck-range/m19` 中的四份报告逐一对照。内置引擎和自动对照用的 CLI 仍固定为 Moon-Fwcheck v0.3.0。
 
 - [v0.3.7 预发布版的紧凑格式](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/v0.3.7/benchmarks/compact/README.md)由 `compare-range --format compact-json` 生成。读取器按 `fwcheck-range-steps-v1` 校验两侧步骤表和引用，再核对路径、预算及结论。未指定连接状态时，完整格与普通报告一样支持复制和定位。
 - [M19 源码](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/22f268a1a9c86242fde2bf9df34ba166f8835980/docs/m19.md)在普通和紧凑报告中都支持固定 `ctstate`。v0.3.7 尚无此参数。模型与两侧完整追踪的代表包须同时省略状态，或一致指定 `NEW`、`ESTABLISHED`、`RELATED` 之一。带状态时只能查看报告，`compare` 与内置引擎无法按该状态复算。请保留这个条件，按[上游回放步骤](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/22f268a1a9c86242fde2bf9df34ba166f8835980/docs/m19.md#回放差异)用生成报告的 CLI 分别对两份原始规则运行 `trace --ctstate`。

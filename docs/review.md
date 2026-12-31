@@ -94,8 +94,8 @@ python scripts/review.py --expect-sha256 EXPECTED_SHA256 --offline --verify _bui
 
 第一台运行 [P10 验收](../scripts/check_review.py)，把合成样例的记录摘要传给第二台。第二台从同一提交独立生成，比较摘要并离线复验。公开摘要仅解释合成样例，不自动决定实际变更能否合并。
 
-接收作业还下载同次运行的四份产物，检查压缩包摘要，再核对构建作业传递的 VSIX 文件摘要。它用[下载的扩展](../scripts/check_artifacts.py)打开三套回放演示和重建的四地址报告，核对选区、裁决和跳转前的文件检查。两组范围比较示例另核对模板、代表包和两侧停止位置。评审包不另行上传。
+接收作业还下载同次运行的四份产物，检查压缩包摘要，再核对构建作业传递的 VSIX 文件摘要。它用[下载的扩展](../scripts/check_artifacts.py)打开三套回放演示和重建的四地址报告，核对选区、裁决和跳转前的文件检查。两组 M18 示例另核对模板、代表包和两侧停止位置。四份 M19 报告核对普通与紧凑格式的路径一致性、缺失连接状态和右侧预算耗尽的提示，以及只读限制。评审包不另行上传。
 
-试用扩展可直接[下载 v0.11.1 整包](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.11.1/Moon-Fwcheck-Playgrounds-0.11.1.zip)，无需登录 GitHub。包内有三套回放演示，另有 [`moon-fwcheck-range` 下的两组示例和查询模板](../bridges/vscode/README.md#p15-只读范围报告)。本节的四地址评审记录需按[开头的步骤](#先看一次结果)单独生成。
+试用扩展可直接[下载 v0.12.0 整包](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.12.0/Moon-Fwcheck-Playgrounds-0.12.0.zip)，无需登录 GitHub。包内有三套回放演示，`moon-fwcheck-range` 下另有[两组 M18 示例和查询模板](../bridges/vscode/README.md#p15-只读范围报告)及[四份 M19 报告](../bridges/vscode/README.md#紧凑格式与固定连接状态)。本节的四地址评审记录需按[开头的步骤](#先看一次结果)单独生成。
 
 若要核对特定提交的 Actions 产物，下载时仍需登录，匿名请求可能返回 `401`。如果所在网络不允许下载，可[从源码构建](../bridges/vscode/README.md#在仓库根目录构建)并在本地生成演示。

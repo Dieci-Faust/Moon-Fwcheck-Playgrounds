@@ -23,7 +23,7 @@ python scripts/policy.py --offline --verify _build/policy
 
 **这两条命令都会返回 4。** 演示刻意保留第一个反例 `192.0.2.128`。首次生成在 `_build/policy/`，再次运行默认命令会核对已有样例。复验只读取报告包中的快照和要求，重新运行两侧范围验证与代表包回放，并逐字节核对报告。原有文件不会被覆盖。
 
-直接查看结果可[下载 v0.11.1 整包](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.11.1/Moon-Fwcheck-Playgrounds-0.11.1.zip)并[安装扩展](../vscode/README.md#安装和试用)。点盾牌侧栏「打开回放报告」，选择 **`moon-fwcheck-policy/policy.json`**。
+直接查看结果可[下载 v0.12.0 整包](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.12.0/Moon-Fwcheck-Playgrounds-0.12.0.zip)并[安装扩展](../vscode/README.md#安装和试用)。点盾牌侧栏「打开回放报告」，选择 **`moon-fwcheck-policy/policy.json`**。
 
 1. 在「Moon-Fwcheck · 策略核对」展开第 1 项，查看旧版符合、新版违反的地址集合。
 2. 点「首次分歧」，两侧都应选中第 8 行的 `-A`。旧版匹配，新版跳过。
@@ -35,7 +35,7 @@ python scripts/policy.py --offline --verify _build/policy
 
 ## 按网段核对放行变化
 
-[安装扩展 0.11.1](../vscode/README.md#安装和试用)后，用「打开回放报告」选择 `policy.json` 或 `regressions.json`。下面的[两版 SSH 规则和要求](fixtures/access/)针对同一来源范围，各执行一次精确 DROP 和 NO_ACCEPT 验证。
+[安装扩展 0.12.0](../vscode/README.md#安装和试用)后，用「打开回放报告」选择 `policy.json` 或 `regressions.json`。下面的[两版 SSH 规则和要求](fixtures/access/)针对同一来源范围，各执行一次精确 DROP 和 NO_ACCEPT 验证。
 
 ```sh
 python scripts/regressions.py --before bridges/policy/fixtures/access/before.v4 --after bridges/policy/fixtures/access/after.v4 --requirements bridges/policy/fixtures/access/requirements.json --out _build/p14-access
@@ -143,7 +143,7 @@ python scripts/regressions.py --before bridges/policy/fixtures/four/before-unkno
 python scripts/regressions.py --offline --verify _build/p13-origins-demo
 ```
 
-[安装 v0.11.1 扩展](../vscode/README.md#安装和试用)后，点「打开回放报告」，选择 `_build/p13-origins-demo/regressions.json`。新版默认丢弃全部四个地址，汇总仅记 **1 项违反**。
+[安装 v0.12.0 扩展](../vscode/README.md#安装和试用)后，点「打开回放报告」，选择 `_build/p13-origins-demo/regressions.json`。新版默认丢弃全部四个地址，汇总仅记 **1 项违反**。
 
 | 界面分组 | 源地址 | 旧版依据 |
 | --- | --- | --- |
