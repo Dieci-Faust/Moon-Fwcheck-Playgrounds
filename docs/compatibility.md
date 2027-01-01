@@ -2,6 +2,104 @@
 
 2026-12-26 · 基线为 [`Dieci-Faust/moon_fwcheck@0.3.0`](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0)。P1 的[模块清单](../bridges/minimal-consumer/moon.mod)只有这一项依赖。下面列出的其他包用于独立试验。
 
+## P19 首次选点和筛选焦点
+
+第四轮跨仓复审用 Node 24 独立重打候选，VSIX 和 ZIP 摘要与下方记录一致。无头 Chromium 复跑 220、481、1024 三种宽度的键盘和鼠标流程。额外发现选中 13 后收起格 5 再重建，可见的标题会失去焦点，转入 [P20](../ROADMAP.md#p20-复制所选包的复核信息)。构建时的补丁只记录 P19 开发工作树，不含后加的复审文档。
+
+2027-01-01（UTC） · Windows x64，VS Code 1.151.1，MoonBit 1.0.0-rc3+59b6157b9，Node 26.13.0，npm 11.20.0，Python 3.12.6。开始时 `main` 工作区干净，HEAD 与注释标签 `checkpoint-2027-01-01-r3` 解引用均为 `8746954e1c13067b3b6f21559f1d2108bbcfac86`。先记录[验收路径](../ROADMAP.md#p19-首次选点前的状态和焦点)，再从[键盘走读](../bridges/vscode/README.md#p19-先筛选再选包)验证同一面板的重建。未改引擎、报告格式、规则样本、宿主信任边界或已发布附件。
+
+### P19 从反例到修复
+
+[页面测试桩](../vscode-extension/test/range.test.cjs)原先把四个筛选框与所有详情都置为关闭。现在读取 worker 实际输出的 `checked` 和 `open`，模拟焦点事件与 `activeElement`。09 初始勾选新增、收回和未知，仅格 3 展开。将校准后的测试与核过摘要的 P18 原包中的脚本放在独立副本中，五个既有对照通过，三个新反例失败，见本机 `_build/p19-8746954/red.log`。
+
+| 同一 09 面板重建前 | P18 | P19 |
+| --- | --- | --- |
+| 仅勾选「动作未变」 | 勾选丢失 | 四项均勾选，焦点在筛选框，入口 0 |
+| 勾选后右移 0 → 1，未选包 | 入口回到 0 | 首行 22 列，入口与焦点都在 1，仍只展开格 3。没有选点，也没有回看或复算请求 |
+| 选 13，返回后右移至 14，再聚焦筛选框 | 重新聚焦矩阵 | 只聚焦或实际切换后都回到对应的筛选框。入口 14 唯一，选点仍为 13 |
+
+[页面](../vscode-extension/src/rangeView.ts)分开保存筛选、唯一 Tab 入口、当前焦点和可为空的选点。只接受当前面板标识、固定字段、合法布尔数组、存在的入口及白名单内的焦点。选点须按实际行列反查原格，全部校验完才恢复显示。状态中无路径、查询文本、摘要或核对结果。只有有效的已选完整格才向[宿主](../vscode-extension/src/range.ts)请求回看，按精确坐标接收文字。未选包、未知、隐藏或过期、换点、旧按钮、原件替换、编辑、同字节重开、不同报告和迟到消息分别保留拒绝或清除路径。筛选隐藏详情不会使原件重新可信。紧凑报告仍可恢复，固定状态和全未知报告保持只读。
+
+### P19 宿主与体验
+
+- **安装测试。** 使用未插桩的同一份 VSIX，`npm --prefix vscode-extension run test:host` 在全新扩展目录和独立配置安装，空窗口、已有工程均在每个进程原 90 秒时限内通过。测了双侧选区、未保存硬链接编辑、报告变化与旧操作。这些命令级结果单独记录在本轮根目录 `source-host.log`。
+- **真实宿主内的合成操作。** 对已核验 VSIX 的临时解包副本插入 Webview 观察脚本，文件选择器按顺序返回包内 `before.v4`、`after.v4`，扩展、worker、面板隐藏与重建、双栏定位由实际 VS Code 运行。用 DOM `focus()`、`click()` 和合成方向键检查焦点、唯一入口、所选包和主机消息。09 只筛动作未变时点 13 自动勾选收回放行。格 5 的 `.3:22` 与代表包 `.2:22` 分开显示，选中左第 3 行 `-A` 和右第 2 行 `:INPUT`。返回时显示上次 ACCEPT → 默认 DROP，不再追踪。筛选后重新聚焦唯一入口到 23 列，点详情里的「返回矩阵」回到 22 列，改选格 6 后旧文字清空。
+- **窄屏复审。** 独立审阅发现只看焦点会漏掉部分遮挡。修正前 220 CSS 像素的实际宿主中，索引 1 的右缘约 247，滚动区右缘约 205，见 `ui-220-b8c302/host.log`。现在聚焦时滚到最近可见位置，300 像素以内缩窄固定首列。在最终 VSIX 上用无头 Chromium 加载实际 worker HTML，模拟 VS Code 状态接口，220、481 两种宽度与 12–16 像素五档字号下，32 个按钮正反向共 640 次可见性检查通过。另测 41 种无效状态、旧按钮和迟到结果。独立解包的页面、宿主及所选包 Node 测试 69 项通过。见 `_build/p19-review/candidate-z8kp8ujj/`。
+- **界面走读。** Computer Use 对缓存版窗口报窗口归属不符，改用本机安装的同版 VS Code 和新测试配置，目视核对筛选数字、双栏选区、两个包、上次核对文字与回到「动作未变」的焦点框。尝试滚动、点击返回、Enter 和 Tab，页面探针只确认合成事件，见 `ui-481-bf1424/host.log`。模拟新手先问是否联网、筛选数量和移动是否等于选包，随后追问只看动作未变为何可选格 5、Tab 与返回按钮分别到哪一列。补充[包内说明](quickstart.txt)并复走后，能解释筛选只控制详情、Tab 到 23、返回到 22、换包须另核对。
+- **待验。** 尚无真人从安装、手选两份原件、切回到用 Tab 和 Enter 改选的完整记录。合成聚焦不验证键盘实际遍历顺序。未测其他平台、跨机复现或远端 CI，未跑会创建临时提交的 P10 包装测试。以上均未计入独立真人试用人数。
+
+### P19 候选与复跑
+
+**只用 `_build/p19-8746954/verified/` 内的最终候选。** 本轮根目录的初包保留供对照。根据模拟新手追问补充「先读我」，加测 Tab 与返回按钮后在第二个新副本重建，VSIX 摘要相同。版本号仍为 0.12.0。与 P18 相比，包内运行代码仅 `dist/rangeView.js` 改变，另有扩展说明和 `shield.svg` 的 Windows 检出换行差异（LF 301 字节，CRLF 305 字节，归一后相同）。请用同批摘要，勿套用其他系统构建的摘要。
+
+| 文件 | 本机独立计算的 SHA-256 |
+| --- | --- |
+| `P19-candidate.zip` | `cb1b2ef8accf60e790114227d622b6e4fa09fac7f0791e24db052dc7974805a8` |
+| `P19-candidate/moon-fwcheck.vsix` | `e5ce05fad87f45692a7e30a65908f8209e0e1f201f09f524ed4f51281170921a` |
+
+**验收记录**
+
+- `verified/ui-220-d09589/host.log` 和 `verified/ui-481-bcb157/host.log` 各记录五次重建。依次检查只改筛选、移动未选、双栏切回、聚焦筛选框和切换筛选。实际面板宽 220、481 CSS 像素，页面宽 213、464。修正后首行 22 列按钮左右边界约 139–205、215–295，均在固定首列与滚动区右缘之间（允许 1 像素舍入）。右移至 14 后，切换筛选未把焦点移回矩阵。
+- `verified/source-vscode.log` 记录编辑器引擎 Wasm、JS 各 69 项，发布输出逐字节一致。七模块合计每端 157 项，其余六个模块日志在本轮根目录。Node 110 项通过，无跳过。12 组预览、09 的 32 个实包（含 20 个非代表包）、64 条 CLI 轨迹与 UTF-16 坐标、11 份 M18、36 条公开查询通过。M19 包、核验器及打包 Python 测试分别为 4、5、12 项。P6–P9 演示、P13/P14 两个入口与伪造反例通过，P10 本地离线生成与复验均为完整证据、退出 4。
+- `verified/clean.log` 使用无本地 `dist`、无 `node_modules` 的新源码副本。ZIP、解压与目录 81 个成员相同，80 项内部摘要通过。07、08、09 各 32 个组合，已判分别为 6、8、32，未知为 26、24、0。96 项逐一核对方向和格号，46 项按实际查询核对两侧追踪，50 项拒绝复算。另用已核实的 M19 本地归档构建核对四份报告原字节，退出 4/4/3/3，左右追踪均退出 0。
+- `verified/mixed.log` 和 `_build/p19-mix/run-d67dd8b4/summary.json` 有 3 个成功对照和 60 次预期拒绝。单独换入 P16 的 worker 或 range、P17 的 range、rangeView、engine 或 input、P18 的 rangeView，同时替换构建目录和 VSIX。另测 Id、Publisher、Version、无身份、重复身份以及额外、空、缺失成员。15 组均在创建 ZIP 和目录前拒绝，接收端先用原摘要拒绝，再重算 VSIX 摘要与内部清单，仍按对应原因拒绝。独立重打 ZIP 的摘要相同。
+- 第三轮[接收端](../scripts/check_artifacts.py)只读首个 Identity，在重算摘要后会接受带第二条身份的扩展，见 `_build/p19-mix/duplicate.log`。现在与[打包端](../scripts/package_playgrounds.py)共用唯一身份及完整成员核对。外部摘要仍须先独立验证。两端用可信检出的测试，保留全量宿主状态和 P18 引擎、页面用例，分别检查 P18 和 P19 页面用例确实执行。仅替换 P18 页面即触发四条 P19 失败。
+
+**复核现有候选。** 在本仓根目录用 PowerShell 7 运行，使用可信源码及本机已核实的 CLI。前两项摘要固定取自上表。接收命令只执行核对过的包和可信检出的测试。
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
+$v = '_build/p19-8746954/verified'
+$zipSha = 'cb1b2ef8accf60e790114227d622b6e4fa09fac7f0791e24db052dc7974805a8'
+$vsixSha = 'e5ce05fad87f45692a7e30a65908f8209e0e1f201f09f524ed4f51281170921a'
+if ((Get-FileHash "$v/P19-candidate.zip").Hash -ne $zipSha) { throw 'ZIP SHA-256' }
+$out = "$v/receive-$([guid]::NewGuid().ToString('N'))"
+Expand-Archive -LiteralPath "$v/P19-candidate.zip" -DestinationPath "$out/moon-fwcheck-vsix"
+foreach ($n in 'replay','policy','capture') {
+    Copy-Item -Recurse -LiteralPath "$v/source/_build/$n-demo" -Destination "$out/moon-fwcheck-$n"
+}
+python -B scripts/check_artifacts.py $out --vsix-sha256 $vsixSha --regressions "$v/source/_build/review-demo"
+python -I "$out/moon-fwcheck-vsix/moon-fwcheck-range/m19/verify.py" --cli _build/m19-offline-0d9341f/tools/m19/main.wasm --sha256 6ef42745e1b7c67625d9e7fe920241bd928ad97b42f3d9f176017342b915091a
+```
+
+**从源码重建。** 使用第三轮基线归档，仅覆盖本轮修改的已跟踪文件。本地 `verified/P19.patch` 保存相对该基线的源码、测试及文档差异。各副本只预置本机注册表依赖 `.mooncakes`、npm 离线缓存和固定 CLI。没有复制旧的 `dist`、VSIX、模块构建或 `node_modules`。以下是本机命令，`export.py` 等辅助程序只留在本地验收目录。在其他机器上从含本轮改动的全新副本进入 `Push-Location` 之后的步骤，另行指定本机已核验的 CLI、离线依赖与 VS Code 路径。已有同名附件时不用原工作区构建。
+
+```powershell
+$v = '_build/p19-8746954/verified'
+$fresh = 'rerun-' + [guid]::NewGuid().ToString('N').Substring(0,8)
+python -B "$v/export.py" $fresh
+foreach ($m in 'vscode','policy','sarif','mooncap','minimal-consumer','ipset','nftcheck') {
+    Copy-Item -Recurse -LiteralPath "bridges/$m/.mooncakes" -Destination "$v/$fresh/bridges/$m/.mooncakes"
+}
+$env:npm_config_offline = 'true'
+$env:PYTHONUTF8 = '1'
+$cli = (Resolve-Path '_build/fwcheck-v0.3.0.wasm').Path
+$env:VSCODE_EXECUTABLE_PATH = (Resolve-Path 'vscode-extension/_build/vscode-test/vscode-win32-x64-archive-1.151.1/Code.exe').Path
+Push-Location "$v/$fresh"
+try {
+    foreach ($m in 'minimal-consumer','ipset','policy','nftcheck') { python -B scripts/check_consumer.py $m }
+    foreach ($m in 'mooncap','sarif','vscode') { python -B scripts/check_consumer.py $m --cli $cli }
+    python -B scripts/check_cases.py
+    node scripts/check_case_editor.mjs
+    foreach ($n in 'm19_kit','m19_verify','package_playgrounds') { python -B "scripts/test_$n.py" }
+    foreach ($n in 'replay','policy','capture') { python -B "scripts/check_$n.py" --cli $cli }
+    python -B scripts/check_regressions.py --cli $cli --vsix vscode-extension/_build/moon-fwcheck.vsix
+    npm --prefix vscode-extension run test:host
+    python -B scripts/package_playgrounds.py --directory _build/P19-candidate
+    python -B scripts/package_playgrounds.py
+} finally { Pop-Location }
+```
+
+P10 使用[上一轮的离线生成与复验命令](#p17-从源码复跑)，在新副本运行时单独检查两次返回 4，不将该业务退出码视作测试失败。本机还有以下对照，仍在本仓根目录执行。UI 脚本按本机窗口大小及缩放选择 220、481 像素，实际宽度不符会失败。每次生成新目录，混搭检查只读取前三轮保留的旧候选。
+
+```powershell
+python -B "$v/ui.py" P19-candidate 220 $vsixSha
+python -B "$v/ui.py" P19-candidate 481 $vsixSha
+python -B _build/p19-mix/mix.py "$v/source" "$v/P19-candidate.zip" $zipSha $vsixSha
+python -X utf8 _build/p19-review/check-candidate.py "$v/P19-candidate/moon-fwcheck.vsix" $vsixSha
+```
+
 ## P18 双栏定位后回到报告
 
 2027-01-01（UTC） · Windows x64，VS Code 1.151.1，MoonBit 1.0.0-rc3+59b6157b9，Node 26.13.0，Python 3.12.6。先读第三轮总目标并记录[本仓范围与反例](../ROADMAP.md#p18-页面生命周期)。基线 `0d9341fd2029d4b822ca149dc87d8d41e8e94869`，沿用 P17 打包复审后的未提交工作及十份未跟踪原件和测试。内置引擎仍使用已发布的 0.3.0。

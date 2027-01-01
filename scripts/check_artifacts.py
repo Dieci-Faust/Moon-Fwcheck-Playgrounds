@@ -2,15 +2,13 @@
 
 import argparse
 import hashlib
-import io
 import json
 import subprocess
 import tempfile
-import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
-from package_playgrounds import DEMOS, check_files, check_range_host, kit_files
+from package_playgrounds import DEMOS, check_files, check_range_host, kit_files, vsix_members
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -76,19 +74,7 @@ def unpack(vsix, expected, work):
     if hashlib.sha256(raw).hexdigest() != expected:
         raise ValueError("VSIX SHA-256 differs from the producer job")
     package = json.loads((ROOT / "vscode-extension/package.json").read_bytes())
-    names = ["[Content_Types].xml", "extension.vsixmanifest", "extension/package.json",
-             "extension/readme.md", *("extension/" + name for name in package["files"])]
-    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
-        if sorted(archive.namelist()) != sorted(names):
-            raise ValueError("Unexpected VSIX file set")
-        files = {name: archive.read(name) for name in names}
-    if not all(files.values()) or json.loads(files["extension/package.json"]) != package:
-        raise ValueError("Empty VSIX entry or package.json differs from the checkout")
-    identity = ET.fromstring(files["extension.vsixmanifest"]).find("{*}Metadata/{*}Identity")
-    if identity is None or any(identity.get(key) != package[field] for key, field in (
-        ("Id", "name"), ("Publisher", "publisher"), ("Version", "version"),
-    )):
-        raise ValueError("VSIX identity differs from the checkout")
+    files = vsix_members(raw, package)
     for name in package["files"]:
         (work / Path(name).name).write_bytes(files["extension/" + name])
     print("PASS VSIX", package["version"], expected, flush=True)
@@ -388,7 +374,7 @@ def main():
         check_m19_reports(kit)
         print("PASS Playgrounds kit, licenses, checksums and standalone demos", flush=True)
         check_range_host(ROOT / "vscode-extension", Path(temp))
-        print("PASS P17/P18 worker source, host state, view restoration and IPv6 checks against the authenticated VSIX",
+        print("PASS P17/P18/P19 worker source, host state, view restoration and IPv6 checks against the authenticated VSIX",
               flush=True)
         command = ["node", "--input-type=module", "-", str(kit)]
         if args.regressions:
@@ -399,5 +385,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, ValueError, ET.ParseError, zipfile.BadZipFile, subprocess.SubprocessError) as error:
+    except (OSError, ValueError, zipfile.BadZipFile, subprocess.SubprocessError) as error:
         raise SystemExit(f"Artifact verification failed: {error}") from error

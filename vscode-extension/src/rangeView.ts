@@ -215,7 +215,7 @@ function matrixView(report: Report, projection: RangeProjection, ready: boolean)
   }
   const { sources, ports, indices } = matrix;
   const instructions = ready
-    ? "点选组合查看所选包和原格详情。完整格可分别复算所选包与代表包。Tab 进入矩阵，方向键移动，Enter 查看。"
+    ? "Tab 进入矩阵，方向键只移动焦点。按 Enter 或点选组合查看所选包和原格详情。切回同一标签可从上次位置继续。完整格可分别复算所选包与代表包。"
     : "按格号对照下方详情。勾选对应类别，展开原格查看证据。";
   const rows = indices.map((row, r) => {
     const source = endpoint(sources[r]!);
@@ -315,12 +315,15 @@ export function rangeHtml(filename: string, report: Report, projection: Projecti
     // A fresh render has its own scope, even when identical bytes are reopened.
     const scope = '${randomBytes(16).toString("hex")}';
     const matrix = [], filters = [...document.querySelectorAll('.filters input')];
-    let entry, selection, atMatrix = false;
+    let entry, selection;
     function save() {
-      if (!selection) return;
-      const { index, row, column, target } = selection;
-      vscode.setState({ scope, index, row, column, open: target.open,
-        filters: filters.map(f => f.checked), tab: matrix.indexOf(entry), atMatrix });
+      // The tab stop, active control and selected packet can all differ.
+      const active = document.activeElement;
+      const focus = active === entry ? 'matrix' : selection?.target.contains(active) ? 'detail' :
+        filters.find(f => f === active)?.id ?? null;
+      const point = selection ? { index: selection.index, row: selection.row,
+        column: selection.column, open: selection.target.open } : null;
+      vscode.setState({ scope, filters: filters.map(f => f.checked), tab: matrix.indexOf(entry), focus, point });
     }
     function enter(button) {
       if (entry === button) return;
@@ -345,7 +348,6 @@ export function rangeHtml(filename: string, report: Report, projection: Projecti
           if (current !== selection || !target.open || !filter.checked) return;
           current.listening = true;
           view.querySelector('.last-check').textContent = '';
-          atMatrix = false;
           save();
           vscode.postMessage({ action: 'point', index, row, column });
         });
@@ -353,7 +355,6 @@ export function rangeHtml(filename: string, report: Report, projection: Projecti
       view.querySelector('.back').addEventListener('click', () => {
         if (current !== selection) return;
         button.focus();
-        button.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       });
       target.querySelector('.packets').prepend(view);
       selection = current;
@@ -365,15 +366,14 @@ export function rangeHtml(filename: string, report: Report, projection: Projecti
         matrix.push(button);
         button.addEventListener('focus', () => {
           enter(button);
-          atMatrix = true;
-          save();
+          // Automatic focus scrolling can leave a partially visible column clipped.
+          button.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         });
       }
       button.addEventListener('click', () => {
         if (selection?.listening) vscode.postMessage({ action: 'forget' });
         selection?.view.remove();
         selection = undefined;
-        atMatrix = false;
         const target = document.getElementById('cell-' + button.dataset.cell);
         const filter = document.getElementById(target.className);
         filter.checked = true;
@@ -382,9 +382,8 @@ export function rangeHtml(filename: string, report: Report, projection: Projecti
           selectPoint(button, target, filter);
         }
         target.open = true;
-        if (inMatrix) save();
-        else if (matrix.length) vscode.setState(undefined);
         target.querySelector('summary').focus();
+        if (matrix.length) save();
         target.scrollIntoView({ block: 'start' });
       });
       if (!inMatrix) return;
@@ -401,34 +400,43 @@ export function rangeHtml(filename: string, report: Report, projection: Projecti
     });
     // Use only the current, checked DOM. Never persist text, a file, a trust
     // decision or a result. Restoring the display cannot invoke a button.
+    function exact(value, keys) {
+      return value && typeof value === 'object' && !Array.isArray(value) &&
+        Object.keys(value).length === keys.length && keys.every(k => Object.hasOwn(value,k));
+    }
     function restore(s) {
-      const keys = ['scope','index','row','column','open','filters','tab','atMatrix'];
-      if (!s || typeof s !== 'object' || Array.isArray(s) || Object.keys(s).length !== keys.length ||
-          !keys.every(k => Object.hasOwn(s,k)) || s.scope !== scope ||
-          !Number.isSafeInteger(s.index) || s.index < 0 || s.index >= 260 ||
-          ![s.row,s.column].every(n => Number.isSafeInteger(n) && n >= 0 && n < 16) ||
+      if (!exact(s, ['scope','filters','tab','focus','point']) || s.scope !== scope ||
           !Number.isSafeInteger(s.tab) || s.tab < 0 || s.tab >= matrix.length ||
-          typeof s.open !== 'boolean' || typeof s.atMatrix !== 'boolean' ||
-          !Array.isArray(s.filters) || s.filters.length !== filters.length ||
-          !filters.every((_,i) => typeof s.filters[i] === 'boolean')) return;
-      const row = matrix[0].closest('table').rows[s.row + 1];
-      const button = row?.cells[s.column + 1]?.querySelector('button');
-      const target = document.getElementById('cell-' + s.index);
-      if (!button || !matrix.includes(button) || Number(button.dataset.cell) !== s.index || !target) return;
-      const filter = document.getElementById(target.className);
+          !Array.isArray(s.filters) || s.filters.length !== filters.length || Object.keys(s.filters).length !== filters.length ||
+          !filters.every((_,i) => Object.hasOwn(s.filters,i) && typeof s.filters[i] === 'boolean')) return;
+      const focusedFilter = filters.find(f => f.id === s.focus);
+      const point = s.point;
+      if (!focusedFilter && s.focus !== null && s.focus !== 'matrix' &&
+          !(s.focus === 'detail' && point !== null)) return;
+      if (point !== null) {
+        if (!exact(point, ['index','row','column','open']) || typeof point.open !== 'boolean' ||
+            !Number.isSafeInteger(point.index) || point.index < 0 || point.index >= 260 ||
+            ![point.row,point.column].every(n => Number.isSafeInteger(n) && n >= 0 && n < 16)) return;
+        const row = matrix[0].closest('table').rows[point.row + 1];
+        const button = row?.cells[point.column + 1]?.querySelector('button');
+        const target = document.getElementById('cell-' + point.index);
+        if (!button || !matrix.includes(button) || Number(button.dataset.cell) !== point.index || !target) return;
+        target.open = point.open;
+        selectPoint(button, target, document.getElementById(target.className));
+      }
       filters.forEach((f,i) => { f.checked = s.filters[i]; });
       enter(matrix[s.tab]);
-      target.open = s.open;
-      selectPoint(button, target, filter);
-      atMatrix = s.atMatrix;
-      if (atMatrix) entry.focus();
-      else if (s.open && filter.checked) {
+      if (focusedFilter) focusedFilter.focus();
+      else if (s.focus === 'matrix') entry.focus();
+      if (!selection) return;
+      const { target, index, row, column } = selection;
+      if (s.focus === 'detail' && target.open && document.getElementById(target.className).checked) {
         selection.view.querySelector('.back').focus();
         target.scrollIntoView({ block: 'start' });
       }
       if (target.className !== 'unknown') {
         selection.listening = true;
-        vscode.postMessage({ action: 'recall', index: s.index, row: s.row, column: s.column });
+        vscode.postMessage({ action: 'recall', index, row, column });
       }
     }
     if (matrix.length) {
@@ -436,6 +444,7 @@ export function rangeHtml(filename: string, report: Report, projection: Projecti
       document.addEventListener('visibilitychange', () => {
         if (document.hidden && selection) selection.view.querySelector('.last-check').textContent = '';
       });
+      document.addEventListener('focusin', save);
       filters.forEach(f => f.addEventListener('change', save));
       document.querySelectorAll('details').forEach(d => d.addEventListener('toggle', () => {
         if (selection?.target === d) save();
@@ -523,6 +532,10 @@ export function rangeHtml(filename: string, report: Report, projection: Projecti
       .weight { float: none; display: block }
       .matrix button, .matrix span { padding: .3em .45em }
       .matrix strong { display: block }
+    }
+    @media(max-width: 300px) {
+      .table-scroll { scroll-padding-inline-start: 6.5em }
+      .matrix th:first-child { width: 5.5em; min-width: 5.5em; max-width: 5.5em }
     }
   </style></head><body>
   <header><span>范围比较　·　${escape(filename)}${report.format === "fwcheck-range-steps-v1" ? "　·　紧凑报告" : ""}</span><b>外部报告，未复算</b></header>

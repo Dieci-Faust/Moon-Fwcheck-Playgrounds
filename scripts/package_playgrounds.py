@@ -118,48 +118,60 @@ def check_range_host(extension, build):
     if build != extension:
         # On receipt use the authenticated dist, but only checkout tests and fixtures.
         shutil.copytree(extension / "test/fixtures", build / "test/fixtures")
-    for suite, label in (("state", "P17/P18 host state"), ("range", "P18 view"), ("point", "P18 engine")):
+    for suite, label in (("state", "P17/P18 host state"), ("range", "P18/P19 view"), ("point", "P18 engine")):
         test = f"test/{suite}.test.cjs"
         if build != extension:
             shutil.copyfile(extension / test, build / test)
         # Preserve the entire host suite. Run the targeted lifecycle and IPv6
         # regressions against the actual view and engine via the worker.
-        args = [] if suite == "state" else ["--test-name-pattern=^P18"]
+        required = ["P18", "P19"] if suite == "range" else ["P18"]
+        args = [] if suite == "state" else [f"--test-name-pattern=^({'|'.join(required)}) "]
         result = subprocess.run(["node", "--test", "--test-reporter=tap", *args, test], cwd=build,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=60)
         if result.returncode:
             raise ValueError(f"{label} checks failed\n" + result.stdout.decode(errors="replace"))
         # Node also reports success for an unmatched pattern (the file itself
         # appears as a passing test) and for skipped or TODO tests.
-        if not any(re.match(rb"ok \d+ - P18\b", line) and b" # SKIP" not in line and b" # TODO" not in line
-                   for line in result.stdout.splitlines()):
-            raise ValueError(f"No P18 checks ran in {test}")
+        for milestone in required:
+            prefix = rb"ok \d+ - " + milestone.encode() + rb"\b"
+            if not any(re.match(prefix, line) and b" # SKIP" not in line and b" # TODO" not in line
+                       for line in result.stdout.splitlines()):
+                raise ValueError(f"No {milestone} checks ran in {test}")
+
+
+def vsix_members(raw, package):
+    # The producer and receiver must agree on the entire file set and a single identity.
+    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+        expected = {"[Content_Types].xml", "extension.vsixmanifest", "extension/package.json",
+                    "extension/readme.md", *("extension/" + name for name in package["files"])}
+        if sorted(archive.namelist()) != sorted(expected):
+            raise ValueError("Unexpected VSIX file set")
+        members = {name: archive.read(name) for name in expected}
+        if not all(members.values()) or json.loads(members["extension/package.json"]) != package:
+            raise ValueError("Empty VSIX entry or mismatched package.json")
+        try:
+            manifest = ET.fromstring(members["extension.vsixmanifest"])
+        except ET.ParseError as error:
+            raise ValueError("Invalid VSIX manifest") from error
+        identities = manifest.findall("{*}Metadata/{*}Identity")
+        if len(identities) != 1 or any(identities[0].get(key) != package[field] for key, field in (
+            ("Id", "name"), ("Publisher", "publisher"), ("Version", "version"),
+        )):
+            raise ValueError("VSIX identity differs from the checkout")
+        return members
 
 
 def check_built_vsix(extension, package, files):
     # Inspect precisely the bytes going into the kit. Never execute the archive.
     rebuild = "Rebuild the VSIX with python scripts/check_consumer.py vscode"
-    with zipfile.ZipFile(io.BytesIO(files["moon-fwcheck.vsix"])) as archive:
-        expected = {"[Content_Types].xml", "extension.vsixmanifest", "extension/package.json",
-                    "extension/readme.md", *("extension/" + name for name in package["files"])}
-        if sorted(archive.namelist()) != sorted(expected):
-            raise ValueError(f"Unexpected VSIX file set. {rebuild}")
-        members = {name: archive.read(name) for name in expected}
-        if not all(members.values()) or json.loads(members["extension/package.json"]) != package:
-            raise ValueError(f"Empty VSIX entry or mismatched package.json. {rebuild}")
-        try:
-            manifest = ET.fromstring(members["extension.vsixmanifest"])
-        except ET.ParseError as error:
-            raise ValueError(f"Invalid VSIX manifest. {rebuild}") from error
-        identities = manifest.findall("{*}Metadata/{*}Identity")
-        if len(identities) != 1 or any(identities[0].get(key) != package[field] for key, field in (
-            ("Id", "name"), ("Publisher", "publisher"), ("Version", "version"),
-        )):
-            raise ValueError(f"VSIX identity differs from the checkout. {rebuild}")
-        for name in ("README.md", *package["files"]):
-            member = "extension/" + ("readme.md" if name == "README.md" else name)
-            if members[member] != (extension / name).read_bytes():
-                raise ValueError(f"VSIX differs from {name}. {rebuild}")
+    try:
+        members = vsix_members(files["moon-fwcheck.vsix"], package)
+    except ValueError as error:
+        raise ValueError(f"{error}. {rebuild}") from error
+    for name in ("README.md", *package["files"]):
+        member = "extension/" + ("readme.md" if name == "README.md" else name)
+        if members[member] != (extension / name).read_bytes():
+            raise ValueError(f"VSIX differs from {name}. {rebuild}")
     # Both the VSIX and dist can still be from the same earlier 0.12.0 build.
     # Probe the trusted local engine and renderer with the kit's complete example.
     probe = """

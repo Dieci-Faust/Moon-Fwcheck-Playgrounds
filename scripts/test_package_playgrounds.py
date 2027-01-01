@@ -1,6 +1,7 @@
 """Exercise both output modes without touching the checkout's build or VSIX."""
 
 import contextlib
+import hashlib
 import io
 import json
 import sys
@@ -10,6 +11,7 @@ import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
+import check_artifacts as receiver
 import package_playgrounds as package
 
 
@@ -36,6 +38,7 @@ class PackageTest(unittest.TestCase):
         """)
         (self.extension / "test/range.test.cjs").write_bytes(header + b"""
             test("P18 restore", () => assert.match(require("../dist/rangeView.js").rangeHtml(), /result/));
+            test("P19 filter", () => assert.match(require("../dist/rangeView.js").rangeHtml(), /filters/));
         """)
         (self.extension / "test/point.test.cjs").write_bytes(header + b"""
             test("P18 explain", async () => {
@@ -46,7 +49,7 @@ class PackageTest(unittest.TestCase):
         self.outputs = [(self.root / "_build/Moon-Fwcheck-Playgrounds-0.12.0.zip", []),
                         (self.root / "new/kit", ["--directory", str(self.root / "new/kit")])]
 
-    def stage(self, *, stale=None, same_build=False, matrix_only=False, p17=False):
+    def stage(self, *, stale=None, same_build=False, matrix_only=False, p17=False, p18=False):
         # Keep the version and package metadata identical for all variants.
         files = {
             "dist/worker.mjs": b"current worker",
@@ -74,6 +77,8 @@ class PackageTest(unittest.TestCase):
                 b'</button>', b'</button><span>result</span>')
             files["dist/engine.mjs"] = files["dist/engine.mjs"].replace(
                 b'const src =', b'if (raw === "alias") return "IPv6"; const src =')
+            if not p18:
+                files["dist/rangeView.js"] = files["dist/rangeView.js"].replace(b'result', b'result filters')
         manifest = json.dumps({"name": "moon-fwcheck", "publisher": "dieci-faust",
                                "version": "0.12.0", "files": list(files)}).encode()
         files.update({"package.json": manifest, "README.md": b"P16"})
@@ -112,6 +117,11 @@ class PackageTest(unittest.TestCase):
                     self.run_package(args)
                 self.assertFalse(output.exists())
                 self.assertFalse((self.root / "new").exists())
+        digest = hashlib.sha256(self.vsix.read_bytes()).hexdigest()
+        with patch.object(receiver, "ROOT", self.root), tempfile.TemporaryDirectory() as work:
+            with self.assertRaisesRegex(ValueError, reason):
+                receiver.unpack(self.vsix, digest, Path(work))
+            self.assertFalse(list(Path(work).iterdir()))
 
     def test_vsix_file_set_and_nonempty_members_are_required_before_writing(self):
         self.stage()
@@ -176,6 +186,30 @@ class PackageTest(unittest.TestCase):
                         self.run_package(args)
                     self.assertFalse(output.exists())
                     self.assertFalse((self.root / "new").exists())
+
+    def test_p18_view_with_matching_dist_cannot_ship_or_pass_receipt(self):
+        self.stage(p18=True)
+        for output, args in self.outputs:
+            with self.assertRaisesRegex(ValueError, r"not ok \d+ - P19 filter"):
+                self.run_package(args)
+            self.assertFalse(output.exists())
+        with tempfile.TemporaryDirectory() as temp:
+            build = Path(temp)
+            digest = hashlib.sha256(self.vsix.read_bytes()).hexdigest()
+            (build / "dist").mkdir()
+            with patch.object(receiver, "ROOT", self.root):
+                receiver.unpack(self.vsix, digest, build / "dist")
+            with self.assertRaisesRegex(ValueError, r"not ok \d+ - P19 filter"):
+                package.check_range_host(self.extension, build)
+
+    def test_p18_alone_does_not_count_as_a_p19_check(self):
+        self.stage()
+        test = self.extension / "test/range.test.cjs"
+        for probe in ("", 'test.skip("P19 skipped")', 'test.todo("P19 todo")'):
+            with self.subTest(probe=probe):
+                test.write_text('const {test} = require("node:test"); test("P18 ok", () => {});' + probe)
+                with self.assertRaisesRegex(ValueError, "No P19 checks ran"):
+                    package.check_range_host(self.extension, self.extension)
 
     def test_missing_or_skipped_checkout_probes_do_not_count(self):
         self.stage()

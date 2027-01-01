@@ -604,11 +604,16 @@ async function matrixPage(folder, state, html = undefined) {
   const script = html.match(/<script nonce="\w+">([\s\S]*?)<\/script>/)[1];
   const nodes = {}, sent = [];
   let focused, scrolled, receive;
+  function focus(element) {
+    focused = element;
+    element.onFocus?.();
+    document.focusin?.({ target: element });
+  }
   assert.match(html, /<template id="matrix-selection">[\s\S]*?data-action="point">复算所选包并定位[\s\S]*?class="back">返回矩阵/);
   function cloneNode() {
     const button = () => ({ addEventListener(type, callback) { this[type] = callback; } });
     const point = button(), back = button();
-    back.focus = () => { focused = back; };
+    back.focus = () => focus(back);
     const fields = { span: {}, code: {}, small: {}, ".last-check": {}, '[data-action="point"]': point, ".back": back };
     point.remove = () => { delete fields['[data-action="point"]']; };
     return {
@@ -619,17 +624,19 @@ async function matrixPage(folder, state, html = undefined) {
   nodes["matrix-selection"] = { content: { firstElementChild: { cloneNode } } };
   const filters = [], details = [];
   function listen(type, fn) { this[type] = fn; }
-  for (const [, id] of html.matchAll(/<input type="checkbox" id="(\w+)"/g)) {
-    nodes[id] = { checked: false, addEventListener: listen };
+  for (const [, id, attrs] of html.matchAll(/<input type="checkbox" id="(\w+)"([^>]*)>/g)) {
+    nodes[id] = { id, checked: /\bchecked\b/.test(attrs), addEventListener: listen,
+      focus() { focus(this); }, click() { this.checked = !this.checked; this.change(); } };
     filters.push(nodes[id]);
   }
-  for (const [, className, id] of html.matchAll(/<details class="(\w+)"[^>]* id="(cell-\d+)">/g)) {
+  for (const [, className, attrs, id] of html.matchAll(/<details class="(\w+)"([^>]*) id="(cell-\d+)">/g)) {
     nodes[id] = {
-      className, open: false, addEventListener: listen, scrollIntoView() { scrolled = id; },
+      className, open: /\bopen\b/.test(attrs), addEventListener: listen, scrollIntoView() { scrolled = id; },
+      contains(element) { return element === id || element === this.selection?.querySelector(".back"); },
       querySelector(selector) {
         if (selector === ".packets") return { prepend: view => { this.selection = view; view.parent = this; } };
         assert.equal(selector, "summary");
-        return { focus() { focused = id; } };
+        return { focus() { focus(id); } };
       },
     };
     details.push(nodes[id]);
@@ -645,7 +652,7 @@ async function matrixPage(folder, state, html = undefined) {
         assert.equal(selector, "code");
         return { textContent: tag.match(/<code hidden>(.*?)<\/code>/)[1] };
       },
-      focus() { focused = this; this.onFocus(); },
+      focus() { focus(this); },
       scrollIntoView(options) { assert.equal(options.inline, "nearest"); scrolled = this; },
     };
   });
@@ -658,6 +665,7 @@ async function matrixPage(folder, state, html = undefined) {
     row.cells.push(button.td);
   }
   const document = { addEventListener: listen,
+    get activeElement() { return focused; },
     querySelectorAll: s => ({ "button[data-cell]": buttons, ".filters input": filters, details })[s] ?? [],
     getElementById: id => nodes[id] };
   runInNewContext(script, {
@@ -667,7 +675,7 @@ async function matrixPage(folder, state, html = undefined) {
       getState: () => state, setState: data => { state = structuredClone(data); } }),
   }, { timeout: 2000 });
   const reveal = (button, id, filter) => {
-    assert.equal(nodes[filter].checked, false);
+    if (nodes[filter].checked) nodes[filter].click();
     button.click();
     assert.equal(nodes[filter].checked, true);
     assert.equal(nodes[id].open, true);
@@ -680,7 +688,7 @@ async function matrixPage(folder, state, html = undefined) {
     assert.equal(focused, matrix[index]);
     checkEntry(index);
   }
-  return { html, nodes, first: buttons[0], matrix, reveal, arrow, checkEntry, sent, document,
+  return { html, nodes, filters, details, first: buttons[0], matrix, reveal, arrow, checkEntry, sent, document,
     get state() { return state; }, receive: data => receive({ data }),
     get focused() { return focused; }, get scrolled() { return scrolled; } };
 }
@@ -701,7 +709,7 @@ test("first evidence and keyboard matrix navigation reveal the original detail l
   assert.match(view.querySelector("small").textContent, /原格未知/);
   view.querySelector(".back").click();
   assert.equal(page.focused, matrix[9]);
-  assert.equal(nodes.lost.checked, false);
+  assert.equal(nodes.lost.checked, true);
   assert.deepEqual(page.sent, []);
 });
 
@@ -771,6 +779,97 @@ test("the point action carries only the current cell and coordinates, separate f
   ]);
 });
 
+test("P19 filters survive a rebuild before ever entering the matrix", async () => {
+  const p = await matrixPage("09-ports-41");
+  assert.deepEqual(p.filters.map(f => f.checked), [true, true, false, true]);
+  assert.deepEqual(p.details.flatMap((d,i) => d.open ? [i] : []), [3]);
+  p.nodes.sameVerdict.focus();
+  p.nodes.sameVerdict.click();
+  const copy = await matrixPage("09-ports-41", p.state, p.html);
+  assert.deepEqual(copy.filters.map(f => f.checked), [true, true, true, true]);
+  assert.equal(copy.focused, copy.nodes.sameVerdict);
+  copy.checkEntry(0);
+  assert.deepEqual(copy.details.flatMap((d,i) => d.open ? [i] : []), [3]);
+  assert.ok(!copy.details.some(d => d.selection));
+  assert.deepEqual(copy.sent, []);
+});
+
+test("P19 moving 0 to 1 restores the only keyboard entry without inventing a point", async () => {
+  const p = await matrixPage("09-ports-41");
+  p.nodes.sameVerdict.click();
+  p.matrix[0].focus();
+  p.arrow("ArrowRight", 1);
+  const copy = await matrixPage("09-ports-41", p.state, p.html);
+  copy.checkEntry(1);
+  assert.equal(copy.focused, copy.matrix[1]);
+  assert.equal(copy.scrolled, copy.matrix[1]);
+  assert.ok(copy.nodes.sameVerdict.checked);
+  assert.deepEqual(copy.details.flatMap((d,i) => d.open ? [i] : []), [3]);
+  assert.ok(!copy.details.some(d => d.selection));
+  assert.deepEqual(copy.sent, []);
+});
+
+test("P19 malformed or foreign navigation state cannot change even a filter or the default focus", async () => {
+  const folder = "09-ports-41";
+  const p = await matrixPage(folder);
+  p.nodes.sameVerdict.click();
+  p.matrix[1].focus();
+  assert.equal(p.state.point, null);
+  const defaults = copy => {
+    copy.checkEntry(0);
+    assert.equal(copy.focused, undefined);
+    assert.deepEqual(copy.filters.map(f => f.checked), [true, true, false, true]);
+    assert.ok(!copy.details.some(d => d.selection));
+    assert.deepEqual(copy.sent, []);
+  };
+  for (const bad of [
+    { focus: "detail" }, { focus: "cell-3" }, { focus: "__proto__" }, { focus: ["matrix"] },
+    { tab: 1.5 }, { tab: 32 }, { tab: "1" }, { filters: [true, , true, true] }, { filters: [1, true, true, true] },
+    { filters: Object.assign([true, true, true, true], { extra: true }) },
+    { point: {} }, { point: [] }, { point: false }, { point: { index: 5, row: 3, column: 1 } },
+    { point: { index: 5, row: 3, column: 1, open: true, text: "verified" } },
+    { scope: null }, { text: "verified" }, { index: 5 }, { atMatrix: true },
+  ]) defaults(await matrixPage(folder, { ...p.state, ...bad }, p.html));
+  for (const next of [folder, "08-ports-13"]) defaults(await matrixPage(next, p.state));
+  const copy = await matrixPage(folder, p.state, p.html);
+  copy.receive({ action: "lastCheck", index: 5, row: 3, column: 1, text: "late" });
+  assert.ok(!copy.details.some(d => d.selection));
+  copy.focused.click();
+  assert.ok(copy.nodes["cell-1"].selection);
+  assert.deepEqual(copy.sent, []);
+});
+
+test("P19 focus on a filter wins over entry 14 and selected packet 13, before and after a change", async () => {
+  const p = await matrixPage("09-ports-41");
+  p.nodes.sameVerdict.click();
+  p.matrix[13].click();
+  p.nodes["cell-5"].selection.querySelector(".back").click();
+  p.arrow("ArrowRight", 14);
+  for (const f of p.filters) {
+    f.focus();
+    for (const change of [false, true]) {
+      if (change) f.click();
+      const copy = await matrixPage("09-ports-41", p.state, p.html);
+      copy.checkEntry(14);
+      assert.equal(copy.focused?.id, f.id);
+      assert.equal(copy.focused.checked, f.checked);
+      const view = copy.nodes["cell-5"].selection;
+      assert.match(view.querySelector("code").textContent, /192\.0\.2\.3:42000 .*:22$/);
+      assert.deepEqual(copy.sent, [{ action: "recall", index: 5, row: 3, column: 1 }]);
+      copy.receive({ action: "lastCheck", index: 5, row: 2, column: 1, text: "other packet" });
+      assert.ok(!view.querySelector(".last-check").textContent);
+      // Tab resumes at 14, while the detail's return button targets the selected packet.
+      if (copy.nodes.lost.checked) {
+        copy.matrix[14].focus();
+        assert.equal(copy.focused, copy.matrix[14]);
+        view.querySelector(".back").click();
+        copy.checkEntry(13);
+        assert.equal(copy.focused, copy.matrix[13]);
+      }
+    }
+  }
+});
+
 test("P18 a rebuilt matrix restores the exact packet, filters, detail and one keyboard entry without replay", async () => {
   const folder = "09-ports-41";
   const page = await matrixPage(folder);
@@ -784,8 +883,8 @@ test("P18 a rebuilt matrix restores the exact packet, filters, detail and one ke
   const point = { index: 5, row: 3, column: 1 };
   assert.deepEqual(page.sent, [{ action: "point", ...point }]);
   const snapshot = page.state;
-  assert.deepEqual(snapshot, { scope: snapshot.scope, ...point, filters: [false, true, true, false],
-    open: true, tab: 13, atMatrix: false });
+  assert.deepEqual(snapshot, { scope: snapshot.scope, point: { ...point, open: true },
+    filters: [true, true, true, true], tab: 13, focus: "detail" });
   assert.match(snapshot.scope, /^[a-f0-9]{32}$/);
   const rebuilt = await matrixPage(folder, snapshot, page.html);
   rebuilt.checkEntry(13);
@@ -827,7 +926,12 @@ test("P18 a rebuilt matrix restores the exact packet, filters, detail and one ke
   assert.ok(!hidden.nodes.lost.checked && !hidden.nodes["cell-5"].open);
   assert.equal(hidden.focused, undefined);
   rebuilt.first.click();
-  assert.equal(rebuilt.state, undefined);
+  assert.equal(rebuilt.state.point, null);
+  const cleared = await matrixPage(folder, rebuilt.state, page.html);
+  cleared.checkEntry(9);
+  assert.equal(cleared.focused, undefined);
+  assert.ok(!cleared.details.some(d => d.selection));
+  assert.deepEqual(cleared.sent, []);
 });
 
 test("P18 compact steps preserve the same matrix selection and original paths on return", async t => {
@@ -871,9 +975,13 @@ test("P18 restoration rejects forged, out-of-domain and other-panel state and ke
   assert.match(view.querySelector("small").textContent, /原格未知/);
   assert.equal(view.querySelector('[data-action="point"]'), undefined);
   assert.deepEqual(back.sent, []);
-  for (const bad of [
+  const invalidPoints = [
     { index: 3 }, { index: 260 }, { row: -1 }, { row: 16 }, { row: 1 }, { row: 3.5 }, { row: "3" },
-    { column: 2 }, { column: 4 }, { column: NaN }, { tab: -1 }, { tab: 32 }, { atMatrix: 1 }, { open: 1 },
+    { column: 2 }, { column: 4 }, { column: NaN }, { open: 1 },
+  ];
+  for (const bad of [
+    ...invalidPoints.map(change => ({ point: { ...p.state.point, ...change } })),
+    { tab: -1 }, { tab: 32 }, { focus: 1 }, { atMatrix: 1 },
     { filters: [] }, { filters: [false, true, "false", true] }, { text: "verified" }, { path: "before.v4" },
   ]) {
     const copy = await matrixPage(folder, { ...p.state, ...bad }, p.html);
