@@ -92,12 +92,16 @@ test("full and compact UFW reports preserve RELATED on screen and refuse statele
     assert.deepEqual(projection, {
       ctstate: "RELATED", cells: [{ kind: "lost", count: "2" }],
       counts: { gained: "0", lost: "2", sameVerdict: "0", unknown: "0" },
+      firstGained: null, firstLost: { index: 0, steps: 6 }, pathChanged: [],
+      matrix: { sources: ["192.0.2.10"], ports: [80, 81], indices: [[0, 0]] },
     });
     assert.deepEqual(labels, []);
     assert.match(html, /固定连接状态 RELATED[\s\S]*只读[\s\S]*仅适用于/);
     assert.match(html, /格 0 · 首差[\s\S]*ACCEPT → DROP/);
     assert.match(html, /ufw-before-input · 第 5 行[\s\S]*INPUT · 第 2 行/);
     assert.match(html, /trace[\s\S]*--ctstate RELATED/);
+    assert.match(html, /首次收回放行[\s\S]*格 0 · 累计 6 步/);
+    assert.match(html, /<table class="matrix"/);
     assert.doesNotMatch(html, /<button|<script/);
     for (const action of ["copy", "locate"]) {
       const result = await send({ rangeReport, fingerprint, action, index: 0, before: "", after: "" });
@@ -247,6 +251,71 @@ test("port changes preserve source pairs, cell indices and weights", async () =>
   ]);
 });
 
+test("three budgets preserve 32 independent source/port pairs and the first evidence in each direction", async () => {
+  const sources = Array.from({ length: 8 }, (_, n) => "192.0.2." + n);
+  const ports = [21, 22, 23, 24];
+  for (const [folder, completed, remaining] of [
+    ["07-ports-12", 3, 26], ["08-ports-13", 4, 24], ["09-ports-41", 12, 0],
+  ]) {
+    const { projection, html, error } = await send({ rangeReport: file(folder), display: true });
+    assert.equal(error, undefined);
+    const { firstGained, firstLost, matrix, cells } = projection;
+    assert.deepEqual(firstGained, completed >= 4 ? { index: 3, steps: 13 } : null);
+    assert.deepEqual(firstLost, completed === 12 ? { index: 5, steps: 20 } : null);
+    assert.match(html, firstGained ? /首次新增放行[\s\S]*格 3 · 累计 13 步/ : /首次新增放行[\s\S]*尚未确认/);
+    assert.match(html, firstLost ? /首次收回放行[\s\S]*格 5 · 累计 20 步/ : /首次收回放行[\s\S]*尚未确认/);
+    if (firstGained) assert.match(html, /左 DROP · 第 2 行 → 右 ACCEPT · 第 3 行/);
+    if (firstLost) assert.match(html, /左 ACCEPT · 第 3 行 → 右 DROP · 第 2 行/);
+    if (remaining) assert.ok(html.includes("仍有 " + remaining + " 个组合未知"));
+    assert.deepEqual(matrix.sources, sources);
+    assert.deepEqual(matrix.ports, ports);
+    const table = html.match(/<table class="matrix"[\s\S]*?<\/table>/)[0];
+    assert.deepEqual(Array.from(table.matchAll(/<th scope="col">(\d+)<\/th>/g), m => Number(m[1])), ports);
+    assert.deepEqual(Array.from(table.matchAll(/<th scope="row"><code>([^<]+)<\/code><\/th>/g), m => m[1]), sources);
+    const points = [...table.matchAll(/<td class="(\w+)" data-index="(\d+)">([\s\S]*?)<\/td>/g)];
+    assert.equal(points.length, 32);
+    for (const [n, source] of sources.entries()) {
+      for (const [column, port] of ports.entries()) {
+        const index = (n < 2 ? 0 : n < 4 ? 4 : 8) + column;
+        // Old rule accepts 22, new rule excludes .2/31 and ports 21,23.
+        // A valid policy prediction cannot replace evidence beyond this budget.
+        const before = port === 22;
+        const after = n !== 2 && n !== 3 && (port === 22 || port === 24);
+        const kind = index >= completed ? "unknown" : before === after ? "sameVerdict" : after ? "gained" : "lost";
+        const [, shown, original, content] = points[n * 4 + column];
+        assert.deepEqual([matrix.indices[n][column], cells[index].kind, shown, Number(original)],
+          [index, kind, kind, index], folder + " " + source + ":" + port);
+        const text = { gained: "新增放行", lost: "收回放行", sameVerdict: before ? "仍放行" : "仍丢弃", unknown: "未知" };
+        assert.ok(content.includes('<button data-cell="' + index + '" aria-controls="cell-' + index + '"'));
+        assert.ok(content.includes('aria-label="' + source + "，目的端口 " + port + "，" + text[kind] + "，格 " + index));
+        assert.ok(content.includes("<strong>" + text[kind] + "</strong> 格 " + index));
+        assert.ok(content.includes("<code hidden>TCP " + source + ":42000 → 198.51.100.20:" + port + "</code>"));
+        if (kind === "unknown") assert.match(content, /总步数已用完/);
+      }
+    }
+  }
+});
+
+test("an earlier interrupted trace contributes to both first-confirmation costs", async t => {
+  const name = await tempReport(t);
+  const report = JSON.parse(await fs.readFile(file("09-ports-41")));
+  report.budget.maxSteps = 2;
+  report.budget.stepsUsed -= 2;
+  Object.assign(report.cells[0], {
+    left: null, right: null, rightSteps: 0,
+    reason: { kind: "stepLimit", side: "left", span: { line: 2, column: 1, length: 6 } },
+  });
+  await fs.writeFile(name, JSON.stringify(report));
+  const { projection } = await load(name);
+  assert.equal(projection.counts.unknown, "2");
+  assert.deepEqual(projection.firstGained, { index: 3, steps: 11 });
+  assert.deepEqual(projection.firstLost, { index: 5, steps: 18 });
+  const html = await display(name);
+  assert.match(html, /格 0[\s\S]*stepLimit/);
+  assert.match(html, /首次新增放行[\s\S]*格 3 · 累计 11 步/);
+  assert.match(html, /首次收回放行[\s\S]*格 5 · 累计 18 步/);
+});
+
 test("a user chain stop and a goto fallback can end in the same action", async t => {
   const name = await tempReport(t);
   const report = JSON.parse(await fs.readFile(file("02-input")));
@@ -265,7 +334,13 @@ test("a user chain stop and a goto fallback can end in the same action", async t
   const result = await load(name);
   assert.deepEqual(result.report.cells[0], report.cells[0]);
   assert.deepEqual(result.projection.cells, [{ kind: "sameVerdict", count: "3" }]);
+  assert.deepEqual(result.projection.pathChanged, [0]);
+  assert.equal(result.projection.firstGained, null);
+  assert.equal(result.projection.firstLost, null);
   const html = await display(name);
+  assert.match(html, /路径变化/);
+  assert.match(html, /首次新增放行<\/b>\s*未出现/);
+  assert.match(html, /首次收回放行<\/b>\s*未出现/);
   assert.match(html, /ACL · 第 6 行/);
   assert.match(html, /默认 DROP\s*<span>INPUT · 第 2 行/);
   assert.match(html, /ACL · 第 6 行\s*匹配 RETURN/);
@@ -279,6 +354,7 @@ test("SSH still has four identical P12 samples, while M18 reports its first diff
   assert.equal(result.summary.same, 4);
   const { report, projection } = await load(file("10-ssh"));
   assert.equal(report.firstDifference, 0);
+  assert.equal(projection.matrix, null);
   assert.deepEqual(projection.cells, [
     { kind: "lost", count: "10" }, { kind: "sameVerdict", count: "1" }, { kind: "lost", count: "245" },
   ]);
@@ -291,6 +367,7 @@ test("SSH still has four identical P12 samples, while M18 reports its first diff
 
 test("closed IPv6 and port intervals multiply exactly on all four axes", async t => {
   const { report, projection } = await load(file("11-ipv6-wide"));
+  assert.equal(projection.matrix, null);
   assert.equal(projection.cells[0].count, (2n ** 128n).toString());
   const name = await tempReport(t);
   for (const r of [report.region, report.cells[0].region]) {
@@ -299,7 +376,39 @@ test("closed IPv6 and port intervals multiply exactly on all four axes", async t
   }
   await fs.writeFile(name, JSON.stringify(report));
   const full = await load(name);
+  assert.equal(full.projection.matrix, null);
   assert.equal(full.projection.counts.unknown, (2n ** 288n).toString());
+});
+
+test("matrix bounds are inclusive even at the IPv6 and port maxima, with both other axes fixed", async t => {
+  const name = await tempReport(t);
+  const report = JSON.parse(await fs.readFile(file("11-ipv6-wide")));
+  const ip = last => "ffff:ffff:ffff:ffff:ffff:ffff:ffff:" + last.toString(16);
+  const render = async changes => {
+    const region = { ...report.region, src: [ip(65520), ip(65535)], dport: [65520, 65535], ...changes };
+    await fs.writeFile(name, JSON.stringify({ ...report, region, cells: [{ ...report.cells[0], region }] }));
+    const result = await send({ rangeReport: name, display: true });
+    assert.equal(result.error, undefined);
+    return result;
+  };
+  const { projection, html } = await render();
+  const last16 = Array.from({ length: 16 }, (_, i) => 65520 + i);
+  assert.deepEqual(projection.matrix, {
+    sources: last16.map(ip), ports: last16, indices: last16.map(() => last16.map(() => 0)),
+  });
+  assert.equal(projection.counts.unknown, "256");
+  assert.doesNotMatch(html, /<button|<script/);
+  for (const changes of [
+    { dport: [0, 16], src: [ip(65535), ip(65535)] }, { src: [ip(65504), ip(65535)], dport: [0, 0] },
+    // Both products fit in 256 combinations. Only the extra axis rules them out.
+    { sport: [1, 2], dport: [0, 1] }, { dst: ["2001:db8::", "2001:db8::1"], dport: [0, 1] },
+  ]) {
+    const fallback = await render(changes);
+    assert.equal(fallback.projection.matrix, null);
+    assert.doesNotMatch(fallback.html, /<table class="matrix"/);
+    assert.match(fallback.html, /区间视图/);
+    assert.match(fallback.html, /regionLimit/);
+  }
 });
 
 test("the query must be an aligned network and each local port partition must finish before changing sources", async t => {
@@ -316,7 +425,9 @@ test("the query must be an aligned network and each local port partition must fi
   report.region.src = [address(0), address(1)];
   report.cells = [cell(0, 0, 80, 80), cell(0, 0, 81, 81), cell(1, 1, 80, 81)];
   await fs.writeFile(name, JSON.stringify(report));
-  assert.equal((await load(name)).projection.counts.unknown, "4");
+  const { projection } = await load(name);
+  assert.equal(projection.counts.unknown, "4");
+  assert.deepEqual(projection.matrix.indices, [[0, 1], [2, 2]]);
   // The same disjoint cover by volume, but now the outer interval changes mid-row.
   report.cells = [cell(0, 1, 80, 80), cell(0, 0, 81, 81), cell(1, 1, 81, 81)];
   await fs.writeFile(name, JSON.stringify(report));
@@ -340,6 +451,8 @@ test("reject gaps, overlap with equal total volume, false conclusions and incons
     r => r.cells[2].region.dport = [54, 53],
     r => r.firstDifference = r.cells.length,
     r => r.firstDifference = 0,
+    r => r.firstLost = { index: 1, steps: 7 },
+    r => r.matrix = { sources: [], ports: [], indices: [] },
     r => { r.firstDifference = null; r.verdict = "EQUIVALENT"; },
     r => r.budget.stepsUsed--,
     r => r.budget.maxTotalSteps = 10,
@@ -405,7 +518,7 @@ test("the view defaults to changes and unknowns, keeping original cell numbers a
   assert.match(html, /filter \/ FORWARD[\s\S]*IPv6 · UDP[\s\S]*入接口 “<code>lan0<\/code>”[\s\S]*出接口 “<code>wan0<\/code>”/);
   assert.match(html, /总步数 <b>7 \/ 7/);
   assert.match(html, /仍有 1 个组合未知/);
-  assert.match(html, /<details class="lost" open>\s*<summary><b>格 1 · 首差/);
+  assert.match(html, /<details class="lost" open id="cell-1">\s*<summary><b>格 1 · 首差/);
   assert.match(html, /收回放行<\/strong>\s*ACCEPT → DROP/);
   assert.match(html, /左侧 · 1 步[\s\S]*FORWARD · 第 7 行[\s\S]*右侧 · 2 步[\s\S]*FORWARD · 第 4 行/);
   assert.match(html, /格 2[\s\S]*总步数已用完[\s\S]*stepBudget/);
@@ -415,6 +528,7 @@ test("the view defaults to changes and unknowns, keeping original cell numbers a
   const ssh = await display(file("10-ssh"));
   assert.match(ssh, /格 0 · 首差/);
   assert.match(ssh, /收回放行\s*<strong>255<\/strong>/);
+  assert.doesNotMatch(ssh, /<button data-action="point"|<template id="matrix-selection"/);
 });
 
 test("counting hints separate distinct sources from combinations and reveal a single unchanged outcome", async () => {
@@ -429,6 +543,7 @@ test("counting hints separate distinct sources from combinations and reveal a si
   assert.match(five.html, /左侧尚未开始追踪。尚不能确定是否放行。.*maxTotalSteps/);
   assert.match(five.html, /命令行 compare 使用（--family ipv6），不能导入「比较两版」/);
   assert.equal(five.labels[1], "UDP [2001:db8:1::10]:42000 → [2001:db8:2::53]:53 · 左第 7 行，右第 4 行");
+  assert.ok(five.html.includes("<code hidden>UDP [2001:db8:1::10]:42000 → [2001:db8:2::53]:53</code>"));
   assert.equal(five.labels[2], "");
   assert.match(await display(file("04-budget-6")), /右侧 · 总步数已用完[\s\S]*下一步是第 4 行/);
 });
@@ -482,6 +597,298 @@ test("the view explains missing interfaces and retains the full decimal IPv6 cou
   assert.match(wide, /未分配格子预算/);
 });
 
+// Exercise the exact script and labels emitted by the worker. A matrix click
+// need not receive focus first (e.g. pointer activation in another browser).
+async function matrixPage(folder, state, html = undefined) {
+  html ??= await display(file(folder));
+  const script = html.match(/<script nonce="\w+">([\s\S]*?)<\/script>/)[1];
+  const nodes = {}, sent = [];
+  let focused, scrolled, receive;
+  assert.match(html, /<template id="matrix-selection">[\s\S]*?data-action="point">复算所选包并定位[\s\S]*?class="back">返回矩阵/);
+  function cloneNode() {
+    const button = () => ({ addEventListener(type, callback) { this[type] = callback; } });
+    const point = button(), back = button();
+    back.focus = () => { focused = back; };
+    const fields = { span: {}, code: {}, small: {}, ".last-check": {}, '[data-action="point"]': point, ".back": back };
+    point.remove = () => { delete fields['[data-action="point"]']; };
+    return {
+      querySelector: selector => fields[selector],
+      remove() { delete this.parent.selection; },
+    };
+  }
+  nodes["matrix-selection"] = { content: { firstElementChild: { cloneNode } } };
+  const filters = [], details = [];
+  function listen(type, fn) { this[type] = fn; }
+  for (const [, id] of html.matchAll(/<input type="checkbox" id="(\w+)"/g)) {
+    nodes[id] = { checked: false, addEventListener: listen };
+    filters.push(nodes[id]);
+  }
+  for (const [, className, id] of html.matchAll(/<details class="(\w+)"[^>]* id="(cell-\d+)">/g)) {
+    nodes[id] = {
+      className, open: false, addEventListener: listen, scrollIntoView() { scrolled = id; },
+      querySelector(selector) {
+        if (selector === ".packets") return { prepend: view => { this.selection = view; view.parent = this; } };
+        assert.equal(selector, "summary");
+        return { focus() { focused = id; } };
+      },
+    };
+    details.push(nodes[id]);
+  }
+  const table = { rows: [{ cells: [] }] }; // Row and column zero are headers.
+  const buttons = [...html.matchAll(/<button data-cell="(\d+)"[^>]*>[\s\S]*?<\/button>/g)].map(([tag, cell]) => {
+    const tab = tag.match(/tabindex="(-?\d+)"/);
+    return {
+      dataset: { cell }, tabIndex: tab && Number(tab[1]), hasAttribute: name => name === "tabindex" && !!tab,
+      addEventListener(type, callback) { this[type === "focus" ? "onFocus" : type] = callback; },
+      closest(selector) { return selector === "table" ? table : this.td; },
+      querySelector(selector) {
+        assert.equal(selector, "code");
+        return { textContent: tag.match(/<code hidden>(.*?)<\/code>/)[1] };
+      },
+      focus() { focused = this; this.onFocus(); },
+      scrollIntoView(options) { assert.equal(options.inline, "nearest"); scrolled = this; },
+    };
+  });
+  const matrix = buttons.filter(b => b.hasAttribute("tabindex"));
+  assert.equal(matrix.length, 32);
+  for (const [i, button] of matrix.entries()) {
+    if (i % 4 === 0) table.rows.push({ rowIndex: table.rows.length, cells: [undefined] });
+    const row = table.rows.at(-1);
+    button.td = { parentElement: row, cellIndex: row.cells.length, querySelector: () => button };
+    row.cells.push(button.td);
+  }
+  const document = { addEventListener: listen,
+    querySelectorAll: s => ({ "button[data-cell]": buttons, ".filters input": filters, details })[s] ?? [],
+    getElementById: id => nodes[id] };
+  runInNewContext(script, {
+    document,
+    window: { addEventListener(type, fn) { assert.equal(type, "message"); receive = fn; } },
+    acquireVsCodeApi: () => ({ postMessage: data => sent.push(structuredClone(data)),
+      getState: () => state, setState: data => { state = structuredClone(data); } }),
+  }, { timeout: 2000 });
+  const reveal = (button, id, filter) => {
+    assert.equal(nodes[filter].checked, false);
+    button.click();
+    assert.equal(nodes[filter].checked, true);
+    assert.equal(nodes[id].open, true);
+    assert.deepEqual([focused, scrolled], [id, id]);
+  };
+  const checkEntry = index =>
+    assert.deepEqual(matrix.flatMap((b, i) => b.tabIndex === 0 ? [i] : []), [index]);
+  function arrow(key, index) {
+    focused.keydown({ key, preventDefault() {} });
+    assert.equal(focused, matrix[index]);
+    checkEntry(index);
+  }
+  return { html, nodes, first: buttons[0], matrix, reveal, arrow, checkEntry, sent, document,
+    get state() { return state; }, receive: data => receive({ data }),
+    get focused() { return focused; }, get scrolled() { return scrolled; } };
+}
+
+test("first evidence and keyboard matrix navigation reveal the original detail locally, even when filtered", async () => {
+  const page = await matrixPage("08-ports-13");
+  const { first, matrix, nodes, reveal, arrow } = page;
+  assert.equal(first.dataset.cell, "3");
+  reveal(first, "cell-3", "gained");
+  reveal(matrix[0], "cell-0", "sameVerdict");
+  matrix[0].focus();
+  arrow("ArrowRight", 1);
+  arrow("ArrowDown", 5);
+  arrow("ArrowDown", 9);
+  reveal(page.focused, "cell-5", "unknown"); // .2:22 is still unknown at 13 steps.
+  const view = nodes["cell-5"].selection;
+  assert.equal(view.querySelector('[data-action="point"]'), undefined);
+  assert.match(view.querySelector("small").textContent, /原格未知/);
+  view.querySelector(".back").click();
+  assert.equal(page.focused, matrix[9]);
+  assert.equal(nodes.lost.checked, false);
+  assert.deepEqual(page.sent, []);
+});
+
+test("pointer, keyboard, return and direct focus share one matrix tab stop, including narrow layouts", async () => {
+  const page = await matrixPage("09-ports-41");
+  const { matrix, arrow, reveal, nodes, checkEntry } = page;
+  assert.match(page.html, /\.table-scroll \{ overflow-x: auto; scroll-padding-inline-start:/);
+  assert.match(page.html, /@media\(max-width: 740px\)[^@]*\.packets[^{]*\{ grid-template-columns: minmax\(0, 1fr\)/);
+  checkEntry(0);
+  matrix[0].focus();
+  arrow("ArrowRight", 1);
+  arrow("ArrowDown", 5);
+  arrow("ArrowDown", 9);
+  reveal(matrix[13], "cell-5", "lost");
+  checkEntry(13);
+  nodes["cell-5"].selection.querySelector(".back").click();
+  assert.equal(page.focused, matrix[13]);
+  assert.equal(page.scrolled, matrix[13]);
+  checkEntry(13);
+  arrow("ArrowRight", 14);
+  matrix[13].focus();
+  checkEntry(13);
+  arrow("ArrowRight", 14);
+  arrow("ArrowRight", 15);
+  arrow("ArrowRight", 15);
+  matrix[0].focus();
+  arrow("ArrowLeft", 0);
+  arrow("ArrowUp", 0);
+  assert.deepEqual(page.sent, []);
+});
+
+test("the point action carries only the current cell and coordinates, separate from the representative", async () => {
+  const { html, nodes, matrix, sent, first } = await matrixPage("09-ports-41");
+  const detail = html.match(/id="cell-5">([\s\S]*?)<\/details>/)[1];
+  assert.match(detail, /报告代表包　<code>TCP 192\.0\.2\.2:42000 → 198\.51\.100\.20:22<\/code>/);
+  assert.match(detail, /data-action="locate" data-index="5"[^>]*>复算代表包并定位/);
+  assert.match(detail, /左侧 · 1 步[\s\S]*右侧 · 2 步/);
+  const cell = nodes["cell-5"];
+  matrix[9].click();
+  const old = cell.selection.querySelector('[data-action="point"]');
+  matrix[13].click();
+  const view = cell.selection, point = view.querySelector('[data-action="point"]');
+  assert.equal(view.querySelector("span").textContent, "5");
+  assert.equal(view.querySelector("code").textContent, "TCP 192.0.2.3:42000 → 198.51.100.20:22");
+  old.click();
+  nodes.lost.checked = false;
+  point.click();
+  nodes.lost.checked = true;
+  cell.open = false;
+  point.click();
+  assert.deepEqual(sent, []);
+  cell.open = true;
+  point.click();
+  matrix[11].click();
+  assert.equal(cell.selection, undefined);
+  const other = nodes["cell-7"].selection;
+  assert.equal(other.querySelector("code").textContent, "TCP 192.0.2.2:42000 → 198.51.100.20:24");
+  other.querySelector('[data-action="point"]').click();
+  first.click();
+  assert.equal(nodes["cell-7"].selection, undefined);
+  other.querySelector('[data-action="point"]').click();
+  assert.deepEqual(sent, [
+    { action: "point", index: 5, row: 3, column: 1 },
+    { action: "forget" },
+    { action: "point", index: 7, row: 2, column: 3 },
+    { action: "forget" },
+  ]);
+});
+
+test("P18 a rebuilt matrix restores the exact packet, filters, detail and one keyboard entry without replay", async () => {
+  const folder = "09-ports-41";
+  const page = await matrixPage(folder);
+  page.matrix[0].focus();
+  page.arrow("ArrowRight", 1);
+  page.arrow("ArrowDown", 5);
+  page.arrow("ArrowDown", 9);
+  page.nodes.sameVerdict.checked = true;
+  page.matrix[13].click();
+  page.nodes["cell-5"].selection.querySelector('[data-action="point"]').click();
+  const point = { index: 5, row: 3, column: 1 };
+  assert.deepEqual(page.sent, [{ action: "point", ...point }]);
+  const snapshot = page.state;
+  assert.deepEqual(snapshot, { scope: snapshot.scope, ...point, filters: [false, true, true, false],
+    open: true, tab: 13, atMatrix: false });
+  assert.match(snapshot.scope, /^[a-f0-9]{32}$/);
+  const rebuilt = await matrixPage(folder, snapshot, page.html);
+  rebuilt.checkEntry(13);
+  const { nodes, sent, matrix } = rebuilt;
+  const view = nodes["cell-5"].selection;
+  assert.ok(nodes.sameVerdict.checked && nodes.lost.checked && nodes["cell-5"].open);
+  assert.match(view.querySelector("code").textContent, /192\.0\.2\.3:42000 .*:22$/);
+  assert.equal(rebuilt.focused, view.querySelector(".back"));
+  assert.deepEqual(sent, [{ action: "recall", ...point }]);
+  const result = { action: "lastCheck", ...point, text: "上次核对 ACCEPT 第 3 行 DROP 第 2 行" };
+  const status = view.querySelector(".last-check");
+  rebuilt.receive({ ...result, row: 2 });
+  assert.ok(!status.textContent);
+  rebuilt.receive(result);
+  assert.equal(status.textContent, result.text);
+  assert.deepEqual(rebuilt.state, snapshot, "no evidence in saved state");
+  rebuilt.document.hidden = true;
+  rebuilt.document.visibilitychange();
+  assert.equal(status.textContent, "");
+  rebuilt.document.hidden = false;
+  view.querySelector(".back").click();
+  assert.equal(rebuilt.focused, matrix[13]);
+  rebuilt.arrow("ArrowRight", 14);
+  const again = await matrixPage(folder, rebuilt.state, page.html);
+  again.checkEntry(14);
+  assert.equal(again.focused, again.matrix[14]);
+  matrix[9].click();
+  rebuilt.receive(result);
+  const next = nodes["cell-5"].selection;
+  assert.match(next.querySelector("code").textContent, /192\.0\.2\.2:42000/);
+  assert.ok(!next.querySelector(".last-check").textContent);
+  view.querySelector('[data-action="point"]').click();
+  assert.deepEqual(sent, [{ action: "recall", ...point }, { action: "forget" }]);
+  nodes.lost.checked = false;
+  nodes.lost.change();
+  nodes["cell-5"].open = false;
+  nodes["cell-5"].toggle();
+  const hidden = await matrixPage(folder, rebuilt.state, page.html);
+  assert.ok(!hidden.nodes.lost.checked && !hidden.nodes["cell-5"].open);
+  assert.equal(hidden.focused, undefined);
+  rebuilt.first.click();
+  assert.equal(rebuilt.state, undefined);
+});
+
+test("P18 compact steps preserve the same matrix selection and original paths on return", async t => {
+  const folder = "09-ports-41";
+  const { report } = await load(file(folder));
+  report.format = "fwcheck-range-steps-v1";
+  report.stepTables = { left: [], right: [] };
+  for (const [tag, side] of ["left", "right"].entries()) {
+    const table = report.stepTables[side];
+    for (const cell of report.cells) {
+      cell[side].stepRefs = cell[side].steps.map(step => {
+        let i = table.findIndex(other => JSON.stringify(step) === JSON.stringify(other));
+        if (i < 0) i = table.push(step) - 1;
+        return 2 * i + tag;
+      });
+      delete cell[side].steps;
+    }
+  }
+  const f = await tempReport(t);
+  await fs.writeFile(f, JSON.stringify(report));
+  const html = await display(f);
+  assert.match(html, /紧凑报告/);
+  const paths = text => text.match(/<ol>[\s\S]*?<\/ol>/g);
+  assert.deepEqual(paths(html), paths(await display(file(folder))));
+  const p = await matrixPage(folder, undefined, html);
+  p.matrix[13].click();
+  const back = await matrixPage(folder, p.state, html);
+  back.checkEntry(13);
+  back.nodes["cell-5"].selection.querySelector(".back").click();
+  back.arrow("ArrowRight", 14);
+  assert.deepEqual(back.sent, [{ action: "recall", index: 5, row: 3, column: 1 }]);
+});
+
+test("P18 restoration rejects forged, out-of-domain and other-panel state and keeps unknowns inert", async () => {
+  const folder = "08-ports-13";
+  const p = await matrixPage(folder);
+  p.matrix[13].click();
+  const back = await matrixPage(folder, p.state, p.html);
+  back.checkEntry(13);
+  const view = back.nodes["cell-5"].selection;
+  assert.match(view.querySelector("small").textContent, /原格未知/);
+  assert.equal(view.querySelector('[data-action="point"]'), undefined);
+  assert.deepEqual(back.sent, []);
+  for (const bad of [
+    { index: 3 }, { index: 260 }, { row: -1 }, { row: 16 }, { row: 1 }, { row: 3.5 }, { row: "3" },
+    { column: 2 }, { column: 4 }, { column: NaN }, { tab: -1 }, { tab: 32 }, { atMatrix: 1 }, { open: 1 },
+    { filters: [] }, { filters: [false, true, "false", true] }, { text: "verified" }, { path: "before.v4" },
+  ]) {
+    const copy = await matrixPage(folder, { ...p.state, ...bad }, p.html);
+    copy.checkEntry(0);
+    assert.ok(!Object.values(copy.nodes).some(d => d.selection));
+    assert.deepEqual(copy.sent, []);
+  }
+  for (const next of [folder, "09-ports-41"]) {
+    const fresh = await matrixPage(next, p.state);
+    fresh.checkEntry(0);
+    assert.equal(fresh.nodes["cell-5"].selection, undefined);
+    assert.deepEqual(fresh.sent, []);
+  }
+});
+
 test("the only script sends an action and original index for a complete cell, never a source URI", async t => {
   const name = await tempReport(t);
   const report = JSON.parse(await fs.readFile(file("05-budget-7")));
@@ -501,7 +908,7 @@ test("the only script sends an action and original index for a complete cell, ne
       dataset: { action, index }, addEventListener(event, fn) { assert.equal(event, "click"); clicks.push(fn); },
     }));
   runInNewContext(source, {
-    document: { querySelectorAll: () => buttons },
+    document: { querySelectorAll: selector => selector === "button[data-action]" ? buttons : [] },
     acquireVsCodeApi: () => ({ postMessage: data => sent.push(structuredClone(data)) }),
   }, { timeout: 2000 });
   clicks.forEach(click => click());

@@ -85,12 +85,26 @@ Windows、Linux 和 macOS 上使用同一套离线 iptables 规则模型。请�
 
 [11 组样例](vscode-extension/test/fixtures/m18/)的原件摘要已内置。其他报告要定位时，请先向生成方索取[独立交付的绑定摘要](bridges/vscode/README.md#生成和核对绑定摘要)，再选择左右两份原始规则。拿不到摘要仍可查看报告。复制代表包无需摘要。
 
+### 首次新增与收回放行（P16 至 P18 本地候选）
+
+公开版 v0.12.0 的扩展和下载包保持原样。用本地候选扩展打开 [09-ports-41/report.json](vscode-extension/test/fixtures/m18/09-ports-41/report.json)。32 个组合中新增放行 6 个、收回放行 2 个，其余 24 个动作未变。首次新增在格 3，累计 13 步。首次收回在格 5，累计 20 步。点「查看路径」看两侧怎样到达停止行。
+
+在「来源地址 × 目的端口」中找 `192.0.2.2`。端口 22 对应格 5，放行变为丢弃。端口 24 对应格 7，两侧仍丢弃。点选或用 Tab、方向键和 Enter 打开详情。筛选仅影响详情列表，保留矩阵、原格号和累计值。
+
+**P17 复算所选包**　选 `192.0.2.3` 行的 22 列。格 5 的原始证据来自代表包 `.2:22`。要查 `.3:22`，点「复算所选包并定位」，依次选同目录旧版 `before.v4`、新版 `after.v4`。成功时提示列出所选地址，左侧第 3 行放行，右侧第 2 行默认丢弃。「复制代表包」仍只复制 `.2:22`。详见[两包怎样分别核对](bridges/vscode/README.md#p17-复算矩阵中的所选包)。
+
+**P18 回到报告**　双栏定位后，切回原来的「范围比较 · report.json」标签。在格 5 回看所选包的上次核对结果，点「返回矩阵」，按一次右方向键到 `.3:23`。换点或原件失效后请重新核对。详见[回到同一份报告](bridges/vscode/README.md#p18-回到同一份报告)。
+
+换成 [13 步报告](vscode-extension/test/fixtures/m18/08-ports-13/report.json)，只能确认新增，仍有 24 个组合未知。[12 步报告](vscode-extension/test/fixtures/m18/07-ports-12/report.json)中两个方向都尚未确认。未知不能计为未变。超出 [16 × 16 限制](bridges/vscode/README.md#p16-按方向核对范围报告)或另外两轴变化时，直接看区间与精确计数。
+
 ### 紧凑报告和固定连接状态
 
 安装扩展 0.12.0 后，点「打开范围比较报告」，从完整试用包的 `moon-fwcheck-range/m19` 中选择[四份对照报告](vscode-extension/test/fixtures/m19/)中的任意一份。
 
 - **紧凑报告**　可直接打开 [Moon-Fwcheck v0.3.7 预发布版](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.7)用 `compare-range --format compact-json` 生成的报告。未指定连接状态时，完整格仍可复制代表包和复算定位。绑定摘要须使用紧凑报告原件。
 - **固定连接状态**　打开 [related.json](vscode-extension/test/fixtures/m19/related.json) 或[同一查询的紧凑报告](vscode-extension/test/fixtures/m19/related-compact.json)。在 `RELATED` 条件下，TCP 80–81 从放行变为丢弃。[省略状态](vscode-extension/test/fixtures/m19/missing.json)后，这个例子只能得到未知。[budget.json](vscode-extension/test/fixtures/m19/budget.json) 保留了状态，但 5 步预算不足以完成右侧追踪，结果仍未知。带状态的报告可查看已有路径，不能复制代表包或复算定位。复查时将 `model.ctstate` 原值传给 `--ctstate`。本例按[上游 M19 示例](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/22f268a1a9c86242fde2bf9df34ba166f8835980/docs/m19.md#回放差异)用生成报告的同版 CLI 分别对两份规则执行 `trace --ctstate RELATED`。
+
+**离线复算这四份样例（仅源码与本地开发候选）**　[核对说明](vscode-extension/test/fixtures/m19/README.md#离线核对)和三份 UFW 输入与报告放在一起。进入该目录，准备 Python 3.10+、`moonrun`、可信 M19 构建和独立取得的摘要，运行 `python -I verify.py --cli PATH_TO_MAIN_WASM --sha256 TRUSTED_SHA256`。核对通过退出 `0`。已发布的 v0.12.0 ZIP 未附这套材料，扩展内置引擎和默认 CLI 仍用 v0.3.0。
 
 ## 区分既有违反和新增回归
 

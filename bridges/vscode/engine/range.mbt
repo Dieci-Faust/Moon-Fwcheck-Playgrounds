@@ -70,6 +70,54 @@ fn RangeBox::volume(self : RangeBox) -> BigInt {
 }
 
 ///|
+// Called only after checking the ordered, disjoint cover of the whole domain.
+// Bound both axes before narrowing any width or allocating any matrix rows.
+fn RangeBox::matrix(
+  self : RangeBox,
+  boxes : Array[RangeBox],
+  ipv6 : Bool,
+) -> Json {
+  let (src, last_src) = self.axes[0]
+  let (dst, last_dst) = self.axes[1]
+  let (sport, last_sport) = self.axes[2]
+  let (port, last_port) = self.axes[3]
+  let height = last_src - src + 1
+  let width = last_port - port + 1
+  guard dst == last_dst && sport == last_sport && height <= 16 && width <= 16 else {
+    return Json::null()
+  }
+  let sources = Array::makei(height.to_int(), i => {
+    let addr = src + BigInt::from_int(i)
+    if ipv6 {
+      @fw.Ipv6Addr::new((addr >> 64).to_uint64(), addr.to_uint64()).to_string()
+    } else {
+      let bytes = addr.to_octets(length=4)
+      "\{bytes[0].to_int()}.\{bytes[1].to_int()}.\{bytes[2].to_int()}.\{bytes[3].to_int()}"
+    }
+  })
+  let ports = Array::makei(width.to_int(), i => port.to_int() + i)
+  let indices = Array::makei(sources.length(), _ => {
+    Array::make(ports.length(), -1)
+  })
+  // Each source interval may have its own port cuts. Paint the original
+  // rectangles, including unknown ones, without joining their projections.
+  for index, box in boxes {
+    let (a, b) = box.axes[0]
+    let (c, d) = box.axes[3]
+    for row in (a - src).to_int()..<=(b - src).to_int() {
+      for column in (c - port).to_int()..<=(d - port).to_int() {
+        indices[row][column] = index
+      }
+    }
+  }
+  {
+    "sources": @json.to_json(sources),
+    "ports": @json.to_json(ports),
+    "indices": @json.to_json(indices),
+  }
+}
+
+///|
 // Only the original query must name a single address or an aligned CIDR.
 // A partition cell may cover an arbitrary subinterval of that network.
 fn RangeBox::check_networks(self : RangeBox) -> Unit raise ReviewError {
@@ -260,23 +308,44 @@ fn range_projection(report : Json) -> Json raise ReviewError {
     "sameVerdict": 0,
     "unknown": 0,
   }
-  let mut previous = None
+  let boxes = []
   let rows : Array[Json] = []
   let mut first = Json::null()
+  let changes : Map[String, Json] = {
+    "gained": Json::null(),
+    "lost": Json::null(),
+  }
+  let path_changed = []
   let mut volume = BigInt(0)
   for i, cell in cells {
     let fields = range_fields(cell, [
       "region", "leftSteps", "rightSteps", "left", "right", "reason",
     ])
     let box = RangeBox::parse(fields["region"], model.ipv6)
-    box.check(domain, previous)
-    previous = Some(box)
+    box.check(domain, boxes.last())
+    boxes.push(box)
     let kind = budget.classify(fields, model, box, i, unsupported) catch {
       Rejected(message) => raise Rejected("格 \{i}，\{message}")
       InvalidLocation => raise InvalidLocation
     }
-    if kind is ("gained" | "lost") && first is Null {
-      first = @json.to_json(i)
+    // classify has charged both sides, including all prior interrupted traces.
+    if kind is ("gained" | "lost") && changes[kind] is Null {
+      if first is Null {
+        first = @json.to_json(i)
+      }
+      changes[kind] = {
+        "index": @json.to_json(i),
+        "steps": @json.to_json(budget.spent),
+      }
+    }
+    // Equivalent spellings of a packet address cannot change a path.
+    if kind == "sameVerdict" &&
+      fields["left"] is Object(before) &&
+      fields["right"] is Object(after) &&
+      ["steps", "stopChain", "stopSpan", "outcome"].any(key => {
+        before[key] != after[key]
+      }) {
+      path_changed.push(i)
     }
     let count = box.volume()
     volume += count
@@ -312,6 +381,10 @@ fn range_projection(report : Json) -> Json raise ReviewError {
   let projection : Map[String, Json] = {
     "counts": Json::object(counts),
     "cells": Json::array(rows),
+    "firstGained": changes["gained"],
+    "firstLost": changes["lost"],
+    "pathChanged": @json.to_json(path_changed),
+    "matrix": domain.matrix(boxes, model.ipv6),
   }
   if !(model.ctstate is Null) {
     projection["ctstate"] = model.ctstate
@@ -343,7 +416,9 @@ fn checked_range(text : String) -> (Json, Json) raise ReviewError {
 }
 
 ///|
-/// Check a full or compact report and return counts as decimal strings.
+/// Check a full or compact report. Return exact decimal counts, the first
+/// evidence per direction, same-verdict path differences and a bounded
+/// source-by-port matrix of original cell indices when applicable.
 /// A diagnostics-only document has no verdict. This never replays rules.
 #export_name("rangeReport")
 pub fn range_report(text : String) -> String {

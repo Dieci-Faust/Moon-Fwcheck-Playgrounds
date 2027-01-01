@@ -2,7 +2,27 @@
 
 ## 从哪里开始
 
-当前已实现 **P0–P10、P12、P12.1、P13、P14、P15–P15.4**。[公开试用包 v0.12.0](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.12.0)新增紧凑报告和固定连接状态读取。上一正式标签 [v0.11.1](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.11.1) 保留为回滚点。[Moon-Nftcheck 联合回放](bridges/nftcheck/)仅随源码提供。维护目标是用已发布的 MoonBit 社区包组成可复现的应用。优先保证裁决、未裁决原因、报告和源码坐标准确，再评估精简主仓的可能性。开发在本仓完成，主仓独立、零第三方依赖。
+**2027-01-01（UTC） · [第三轮复审](docs/compatibility.md#p18-本地候选与复跑)。** 源码检查点 `checkpoint-2027-01-01-r3` 已补齐打包端 VSIX 成员和身份校验，P18 候选摘要保持不变。下轮先读 [P19](ROADMAP.md#p19-首次选点前的状态和焦点)，复现未选点时筛选丢失与筛选焦点被矩阵抢回。保留三档、实际与模拟记录及已发布版本。
+
+**2027-01-01（UTC） · P18 双栏往返。** 最终本机候选在 `_build/p18-local-0d9341f/verified/P18-candidate.zip` 和同名目录。先查[独立摘要、接收与宿主命令](docs/compatibility.md#p18-本地候选与复跑)，再看[返回报告步骤](bridges/vscode/README.md#p18-回到同一份报告)。同为 0.12.0，只在独立配置中试用。保留此前的十份未跟踪文件及旧候选。旧版接收须用当轮检出，当前脚本会拒绝旧版和混搭。
+
+**待复测**　[真实宿主往返](docs/compatibility.md#p18-现场复现与界面)已复现 P17 页面重建，P18 返回和右移的合成事件通过。正常安装测试另行通过。优先用交互桌面从安装、手选原件、双栏切回一直走到 Enter 查看下个组合。不得将组件操作或模拟走读计入真人体验。
+
+**2027-01-01（UTC） · P17 打包复审通过。** [复验记录](docs/compatibility.md#p17-宿主与后台线程混搭复审)已覆盖宿主和后台线程混搭。保留当前检出的 `vscode-extension/src/worker.mjs`、`test/state.test.cjs` 与 `test/fixtures/`。接收端无需本地 `dist/`，仍需独立取得的 VSIX 摘要。
+
+**2027-01-01（UTC） · P17 所选包复算。** 从[本轮验收与命令](docs/compatibility.md#p17-所选包复算与焦点)和[上手步骤](bridges/vscode/README.md#p17-复算矩阵中的所选包)开始。`_build/p17-local-0d9341f/P17-candidate.zip` 和同名目录只用于本机隔离试验。扩展仍标 0.12.0，勿与公开版或 P16 混用。保留 P16、M19 及打包复审的八份未跟踪文件，另有本轮 [MoonBit 测试](bridges/vscode/engine/range_point_wbtest.mbt)和 [Node 测试](vscode-extension/test/point.test.cjs)。仅导出已跟踪差异会漏掉这十份材料。
+
+**优先复测**　[Windows 真实宿主与界面记录](docs/compatibility.md#p17-页面与体验)区分安装测试、组件交互和手动操作。前两次已有工程超时，低负载时按原时限两种窗口均通过。请在独立配置手动选 09 报告、格 5 的 `.3:22`、旧版和新版原件，核实两侧选区，返回矩阵后右移到 `.3:23`。真人体验、跨平台和跨机仍待验证。
+
+**2027-01-01（UTC） · P16 打包复审通过。** [复验记录](docs/compatibility.md#p16-同版旧包与接收检查)说明为何当前工作区保留的 0.12.0 旧 VSIX 会被拒绝。在独立副本中构建并保留同一次生成的 `dist/` 与 VSIX。新加的 [打包测试](scripts/test_package_playgrounds.py) 也须随源码移交。接收端已逐点检查三档 96 个组合的格号和方向。该次打包复审未改扩展和引擎。
+
+**2027-01-01（UTC） · P16 本地候选。** 先看[三档结果和复跑命令](docs/compatibility.md#p16-双向首次证据与小域矩阵)及[试用步骤](bridges/vscode/README.md#p16-按方向核对范围报告)。`_build/p16-local-0d9341f/P16-candidate.zip` 与同名目录为本机候选。使用独立配置，候选 VSIX 与公开版同为 0.12.0，摘要不同。完整保留下方的 M19 成果及新增未跟踪文件 [range_matrix_wbtest.mbt](bridges/vscode/engine/range_matrix_wbtest.mbt)。本地自动化和独立审阅已完成，手动选择文件、点选与键盘操作的完整流程、跨平台及真人体验仍待复测。
+
+**2027-01-01（UTC） · M19 联合验收通过。** [本机候选 ZIP、主仓 0.3.8 模拟构建、独立摘要与恢复步骤](docs/compatibility.md#m19-两仓候选联合验收)已补齐。保留其中列出的六份新增文件。Windows 可能漏报第一组测试失败，已将[两组测试](.github/workflows/minimal-consumer.yml#L73-L78)拆为独立步骤，见[本地复验](docs/development-log.md#2027-01-01utc--codex--m19-联合验收与-windows-失败传播)。本轮未推送，远端三平台与跨机结果待后续核对。
+
+当前已实现 **P0–P10、P12、P12.1、P13、P14、P15–P15.4、P16–P18（本地）**。[公开试用包 v0.12.0](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.12.0)新增紧凑报告和固定连接状态读取。上一正式标签 [v0.11.1](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.11.1) 保留为回滚点。[Moon-Nftcheck 联合回放](bridges/nftcheck/)仅随源码提供。维护目标是用已发布的 MoonBit 社区包组成可复现的应用。优先保证裁决、未裁决原因、报告和源码坐标准确，再评估精简主仓的可能性。开发在本仓完成，主仓独立、零第三方依赖。
+
+**此前的 M19 候选**　从 `0d9341f` 起补齐 [M19 离线复算材料](vscode-extension/test/fixtures/m19/README.md#离线核对)。四份报告、0.12.0 VSIX 和公开附件保持原字节。三份输入和核对脚本只进入候选整包，扩展仍只读固定状态。见[本地验收记录](docs/compatibility.md#m19-离线复算候选)。
 
 | 想了解什么 | 从这里看 |
 | --- | --- |
@@ -86,7 +106,7 @@ node scripts/check_case_editor.mjs
 | [P2 IPSet](bridges/ipset/) | 6 | 每族 6 项变 3 项、20 次裁决一致、步数 112 → 63。跨过例外规则合并的反例必须改变裁决 |
 | [P3/P8 MoonCap](bridges/mooncap/) | 21 | 四包比较有 2 个裁决变化、1 个路径变化和 1 个相同。第 4 项从第 6 行分歧，新版第 8 行放行 |
 | [P4 SARIF](bridges/sarif/) | 11 | 3 个 run 各含 7、4、3 条结果，保留 8 条追踪和 4 处关联位置。删掉 `codeFlows` 仍符合 Schema，但合并工具 `--verify` 必须退出 1 |
-| [P5/P12/P15 编辑器](bridges/vscode/) | 62 | `unicode.v6` 选中 `BAD🌙`，1800 行样例命中第 137、1671 行。另有 83 项 Node 测试、12 组双版 CLI 对照、11 份 M18 和 4 份 M19 范围报告、跨平台摘要和 VSIX 打包检查 |
+| [P5/P12/P15–P18 编辑器](bridges/vscode/) | 69 | `unicode.v6` 选中 `BAD🌙`，1800 行样例命中第 137、1671 行。另有 106 项 Node 测试、12 组双版 CLI 对照、11 份 M18 和 4 份 M19 范围报告、完整矩阵 32 个实际查询与 64 条路径及坐标、跨平台摘要和 VSIX 打包检查 |
 | [P7/P9/P10/P13/P14 策略集合](bridges/policy/) | 32 | 确认回归为 `192.0.2.2/31`。核对最小地址、区域索引和追踪坐标。分开统计旧版已违反、符合或未知的部分 |
 | [Moon-Nftcheck](bridges/nftcheck/) | 9 | 复核 3 份 nft 规则 × 4 条查询的最终动作、路径和行列。第 2 条在多链中先放行再丢弃，同级链按必经和可能分别显示 |
 
@@ -110,7 +130,18 @@ npm --prefix vscode-extension run test:host
 
 `--vsix` 仅用于可信本地构建，加测 P13、P14 的两个入口。省略后仍可独立验收 P9。最后一条需要上节 `check_consumer.py vscode` 生成的 VSIX 和前四条生成的**全部四个** `*-demo/` 目录。默认用 VS Code 1.151.1，也可指定 `VSCODE_EXECUTABLE_PATH`。无桌面 Linux 使用 `xvfb-run -a npm --prefix vscode-extension run test:host`。测试在临时配置和独立扩展目录安装 VSIX，检查[实际选中的文本](vscode-extension/test/host.cjs)。
 
-交付整包时再运行 `python scripts/package_playgrounds.py`。版本取自扩展清单。[打包脚本](scripts/package_playgrounds.py)只选取三套公开演示、M18 的 05 和 10 两个样例、M19 四份报告及相应许可和说明，排除 P9、P10 评审资料和 P13 单独生成的三类来源演示。Actions 在 `moon-fwcheck-vsix` 中分发同一组文件，接收端核对原件，加载下载的 VSIX 复验两组代表包、双侧坐标、固定状态与未知原因和旧演示。
+本地候选使用全新目录。P5 构建会重写 `vscode-extension/_build/moon-fwcheck.vsix`，有旧附件时请从上述模块检查起就在独立源码副本运行。扩展版本仍为 0.12.0，保留已发布的同名 ZIP、VSIX 和外部清单。运行以下命令，再把候选目录内的文件按 ZIP 打包，解压到空目录核对。默认 CI 不要求 M19 CLI。
+
+```sh
+python scripts/test_m19_kit.py
+python scripts/test_m19_verify.py
+python scripts/test_package_playgrounds.py
+python scripts/package_playgrounds.py --directory _build/p18-candidate
+```
+
+[打包脚本](scripts/package_playgrounds.py)选取三套公开演示、M18 的 05、07、08、09、10 五组样例、M19 四份报告、三份输入、核对脚本及相应许可和说明。排除 Wasm、P9、P10 评审资料和 P13 单独生成的三类来源演示。Actions 在 `moon-fwcheck-vsix` 中分发同一组文件，[接收端](scripts/check_artifacts.py)对照可信检出核实脚本和原件，不执行下载的脚本。用独立摘要核对 VSIX 后，复验五组代表包、双侧坐标、首次证据、矩阵、固定状态与未知原因和旧演示。
+
+**真实 M19 复算**　在可信的 `moon-fwcheck-range/m19` 目录执行 `python -I verify.py --cli PATH_TO_MAIN_WASM --sha256 TRUSTED_SHA256`。用上游 `22f268a` 的干净源码归档独立构建，不读取主仓活动工作树。保留 `examples/compare/` 的正斜杠相对路径与先旧后新顺序。四报告按原字节比较，退出码依次为 `4/4/3/3`，两侧 `trace --ctstate RELATED` 均为 `0`，核对脚本成功返回 `0`。旧标签 v0.3.7 与支持状态的构建可能显示同一版本号，须实跑。复测旧 CLI、摘要不符及改动输入或报告时返回 `2`。
 
 | 用户命令 | 默认入口 | 验收用目录 | 用户命令和复验的预期 |
 | --- | --- | --- | --- |
@@ -191,6 +222,24 @@ SARIF 合并保留完整 run，外部对照不能覆盖原件。固定样例有�
 
 改动 [MoonBit 集合运算](bridges/policy/engine/project.mbt)时同步核对 P7 投影、P9 选包和 P10 计数。逐项检查三类互斥且并集为新版违反，新版未裁决另列。复测多段展开、重复项、稀疏索引、切换报告、推定默认放行及没有坐标的路径。范围列表不跳转，不能用某个代表包替代全网段的路径。
 
+### P18 往返与过期
+
+按[核对边界](docs/compatibility.md#p18-状态和安全边界)在 09 保留筛选和格 5 的 `.3:22`，切回报告，返回后右移至 `.3:23`。用当前页面核对恢复的格号、坐标和唯一 Tab 入口。页面状态不得含路径、原件、摘要或复算结果。历史文字须标明返回未复算，按同一面板与包取回。切回时只检查已选规则的元数据及编辑状态，再次复算时重新验证全文与有序绑定。
+
+重点测换点取消、切回前替换原件但通知尚未送达、硬链接编辑、同格换包、同字节重开、紧凑报告和 IPv6 同值异写。打包和接收保留全部 26 项宿主状态测试、后台线程源码核对及 [P18 页面](vscode-extension/test/range.test.cjs)和[引擎](vscode-extension/test/point.test.cjs)定点测试。三份测试文件需保留 `P18 ` 前缀用例。不得从附件获取代替可信检出的测试。
+
+### P17 复算所选包
+
+按[所选包指南](bridges/vscode/README.md#p17-复算矩阵中的所选包)从 09 格 5 选择 `.3:22`，与代表包 `.2:22` 对照。只有「复算所选包并定位」查 `.3`。页面只传 `point` 和格、行、列三个数值索引。保留按原格号操作代表包的旧命令。用[原件绑定](vscode-extension/src/rangeTrust.ts)校验报告和有序两份规则，按[同一报告](bridges/vscode/engine/range_replay.mbt)重新构造查询，核对两包的完整路径。只使用实际追踪得出的停止坐标。核实单点不延伸到整格。
+
+复测[混合焦点](vscode-extension/test/range.test.cjs)的 9 → 13 → 返回或直接聚焦 13 → 14，全程一个 Tab 入口。再查[所选包负例](vscode-extension/test/point.test.cjs)、[宿主](vscode-extension/test/host.cjs)中格 7 同轨迹换序拒绝、[状态测试](vscode-extension/test/state.test.cjs)的过期与文件替换。接收端核实 46 项可复算、50 项未知，P16 同版 VSIX 配旧构建也必须在创建候选前被拒绝。保留 M19 的两步测试及防混包步骤。
+
+### P16 首次证据和矩阵
+
+按[三档表](ROADMAP.md#p16-按方向解释放行变化)复核 07、08、09。先在 [MoonBit](bridges/vscode/engine/range.mbt) 的原有校验中按原序累计左右实际花费，保留此前中断费用。只取双侧完整的首次新增与首次收回。相同动作仅路径变化单列，拒绝方式变化用 P14 对照。筛选不改格号与累计值。按四轴验证完整覆盖，先用精确整数判断目的地址、源端口固定及另两轴各至多 16，再按原矩形逐对映射。超限回退区间。
+
+在[页面](vscode-extension/src/rangeView.ts)上先隐藏收回，再选 09 的 `.2:22`，应恢复显示并展开格 5，复算代表包时选中旧第 3 行和新第 2 行。对照 `.2:24` 仍丢弃和 08 的 `.2:22` 未知。回归须拒绝用 08 的报告摘要定位 09 的同号格。固定状态与全未知报告保持无脚本，按原格号查详情。复测窄屏滚动及 Tab、方向键和 Enter，区分页面脚本、宿主实际选区与手动体验。
+
 ### P15 外部范围报告
 
 从盾牌点「打开范围比较报告」。[后台读取器](vscode-extension/src/worker.mjs)只从用户选择的本地 JSON 加载报告。[MoonBit](bridges/vscode/engine/range.mbt)在原始文本上检查重复键、整数、闭区间、覆盖、预算和结论，[路径检查](bridges/vscode/engine/range_trace.mbt)保留入口与停止链的区别。全域始终标明「外部报告，未复算」。不要解析报告中的 URI 为文件。检查目录链接、硬链接下的未保存编辑、换文件和读取期间变动。延迟通知须用原文件身份和摘要再核对，复测一次迟到通知与持续变化两种情况。
@@ -198,7 +247,7 @@ SARIF 合并保留完整 run，外部对照不能覆盖原件。固定样例有�
 - **P15.1**　只有双侧完整格允许复制和定位。页面只传动作和原格号，拒绝额外字段。禁止命令链接。每次从原始报告按摘要重读，再用 [rangePacket](bridges/vscode/engine/range_replay.mbt) 返回的单元素数组对照固定版 CLI `compare`。地址族另传，保留接口和 `maxSteps`。核对 32 格的两侧路径与 22 个未知格的拒绝结果。
 - **P15.2**　两份已保存规则各限 256 KiB。按[绑定协议](bridges/vscode/README.md#生成和核对绑定摘要)核对三份原件，[内置摘要](vscode-extension/src/rangeTrust.ts)不可由外部值覆盖，其他报告的预期值只经原生输入框取得。复测 `10-ssh` 的 `/24` 改 `/28`，即使代表包路径相同也必须拒绝。只使用 `rangeReplay` 复算的 UTF-16 停止位置。打开双栏后、设置选区前再次核对报告及两份规则，尤其是核对报告期间另一条路径出现脏编辑的情况。
 
-- **P15.3**　按[界面实测](docs/compatibility.md#p153-从样本预览到范围报告)从 10 的三份文件切到同目录报告，只设置文件选择器的起始目录。复测等值 IPv6 地址的不同写法、组合数与来源数、05 未知格和预算到顶时的建议。核对整包 `moon-fwcheck-range/templates` 两份模板的字节及查询字段。模拟新手问答和开发者实测单列，不计入 #2 的独立用户数。
+- **P15.3**　按[界面实测](docs/compatibility.md#p153-从样本预览到范围报告)从 10 的三份文件切到同目录报告，只设置文件选择器的起始目录。复测等值 IPv6 地址的不同写法、组合数与来源数、05 未知格和预算到顶时的建议。核对整包 `moon-fwcheck-range/templates` 下全部模板的字节及查询字段。模拟新手问答和开发者实测单列，不计入 #2 的独立用户数。
 - **P15.4**　[紧凑报告](bridges/vscode/engine/range_compact.mbt)必须按左右表和首次引用顺序核对所有步骤，绑定原始字节。复测相邻格的进位顺序和 CIDR 对齐。选择 [M19 样例](vscode-extension/test/fixtures/m19/)核对固定状态、代表包、缺状态与预算中断。含 `ctstate` 的报告只读，页面、命令及引擎都不能把它交给无状态的 `compare` 或内置追踪。
 
 用 [11 组样例](vscode-extension/test/fixtures/m18/)按[验收表](ROADMAP.md#p15-打开范围比较报告)复测。[格号](vscode-extension/src/rangeView.ts)从 0 起，`firstDifference` 是首差格，和回放的路径分歧分开。四个计数保留十进制字符串。复测 [05 的 0.11.0 窗口](docs/range-report.png)、06 缺出接口、10 的四包全同与 255 个来源收回放行，以及 11 的超大计数。原件保留交接字节，改动时同步核对许可、清单和[已见排除](docs/holdout.md#维护排除记录)。运行期不依赖 M18 CLI。修改引擎后 P10 检查程序摘要会变化，使用新的 `--demo` 目录。

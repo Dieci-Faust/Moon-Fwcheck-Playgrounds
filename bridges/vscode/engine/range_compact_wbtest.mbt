@@ -34,9 +34,20 @@ fn compact_example() -> String raise {
 }
 
 ///|
+// Each extra skipped step raises the cost of the first confirmed change.
+fn check_compact_projection(compact : String, steps : Int32) -> Unit raise {
+  let expected = @json.parse(range_report(mixed_range))
+  guard expected is { "firstGained": Object(first), .. } else {
+    fail("expected a confirmed gain")
+  }
+  first["steps"] = @json.to_json(steps)
+  assert_eq(@json.parse(range_report(compact)), expected)
+}
+
+///|
 test "compact shares inline checks, including interrupted cells with no trace" {
   let compact = compact_example()
-  assert_eq(range_report(compact), range_report(mixed_range))
+  check_compact_projection(compact, 3)
   assert_true(
     @json.parse(range_packet(compact, 0))
     is { "packets": [{ "maxSteps": 2, .. }], .. },
@@ -136,7 +147,7 @@ test "compact rejects duplicate table entries independent of field order, but al
   budget["stepsUsed"] = 5
   budget["maxSteps"] = 3
   right["stepRefs"] = [1, 1, 3]
-  assert_eq(range_report(report.stringify()), range_report(mixed_range))
+  check_compact_projection(report.stringify(), 4)
   steps.insert(1, {
     "event": { "action": { "kind": "drop" }, "kind": "skipped" },
     "span": { "column": 1, "line": 3, "length": 2 },

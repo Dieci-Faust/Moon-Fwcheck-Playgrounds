@@ -42,6 +42,10 @@ test "M18 projects firstDifference zero with remaining unknown combinations" {
           { "kind": "gained", "count": "16" },
           { "kind": "unknown", "count": "16" },
         ],
+        "firstGained": { "index": 0, "steps": 2 },
+        "firstLost": Json::null(),
+        "pathChanged": [],
+        "matrix": Json::null(),
       } : Json),
   )
 }
@@ -67,6 +71,7 @@ test "M18 checks original JSON tokens, bounds, model, packet, path and verdict" 
       ("\"outIface\":\"wan0\"", "\"outIface\":\"bad name\""),
       ("\"sourcePort\":0", "\"sourcePort\":1"),
       ("\"kind\":\"accept\"", "\"kind\":\"drop\""),
+      ("\"verdict\":\"DROP\"", "\"verdict\":\"REJECT\""),
       ("\"kind\":\"matched\"", "\"kind\":\"skipped\""),
       ("\"stopChain\":\"OUTPUT\"", "\"stopChain\":\"ACL\""),
       ("\"firstDifference\":0", "\"firstDifference\":1"),
@@ -169,6 +174,9 @@ test "M18 exact 2^288 volume and unsupported domain checks" {
         "unknown": "497323236409786642155382248146820840100456150797347717440463976893159497012533375533056",
         ..
       },
+      "firstGained": Null,
+      "firstLost": Null,
+      "matrix": Null,
       ..
     },
   )

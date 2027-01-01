@@ -70,6 +70,15 @@ jobs:
       - name: Verify public query order, uncertainty and VS Code stop ranges
         if: matrix.experiment == 'vscode'
         run: node scripts/check_case_editor.mjs
+      - name: Check the M19 kit and its input files
+        if: matrix.experiment == 'vscode'
+        run: python scripts/test_m19_kit.py
+      - name: Test the M19 offline verifier without a state-aware CLI
+        if: matrix.experiment == 'vscode'
+        run: python scripts/test_m19_verify.py
+      - name: Reject stale VSIX builds before packaging
+        if: matrix.experiment == 'vscode'
+        run: python scripts/test_package_playgrounds.py
       - name: Verify SARIF with both backends and Microsoft sarif-tools
         if: matrix.experiment == 'sarif' && runner.os == 'Linux'
         run: python scripts/check_consumer.py sarif --sarif-tools "$(command -v sarif)"

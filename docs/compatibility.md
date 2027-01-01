@@ -2,6 +2,285 @@
 
 2026-12-26 · 基线为 [`Dieci-Faust/moon_fwcheck@0.3.0`](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0)。P1 的[模块清单](../bridges/minimal-consumer/moon.mod)只有这一项依赖。下面列出的其他包用于独立试验。
 
+## P18 双栏定位后回到报告
+
+2027-01-01（UTC） · Windows x64，VS Code 1.151.1，MoonBit 1.0.0-rc3+59b6157b9，Node 26.13.0，Python 3.12.6。先读第三轮总目标并记录[本仓范围与反例](../ROADMAP.md#p18-页面生命周期)。基线 `0d9341fd2029d4b822ca149dc87d8d41e8e94869`，沿用 P17 打包复审后的未提交工作及十份未跟踪原件和测试。内置引擎仍使用已发布的 0.3.0。
+
+### P18 现场复现与界面
+
+用 P17 候选的相同 HTML 重建页面，格 5 已选组合消失，唯一 Tab 入口从 13 回到 0。另用全新 VS Code 配置，在临时解出的扩展中替换两次文件选择的返回值并插入 DOM 观察脚本。原面板生命周期、页面逻辑、后台线程、定位和双栏编辑器由实际宿主执行。文件固定为 09 的旧版 `before.v4` 和新版 `after.v4`。两版的面板均在定位后隐藏，在切回时重新载入脚本一次。未修改候选文件。
+
+| 观察点 | P17 | P18 |
+| --- | --- | --- |
+| 方向键至索引 9，点 13，勾选动作未变 | 展开格 5，选 `.3:22` | 同左，代表包为 `.2:22` |
+| 定位 | 左第 3 行，右第 2 行 | 旧版匹配 ACCEPT，新版跳过第 3 行，按第 2 行默认 DROP |
+| 切回 09，宽度从 305 缩至 220 CSS 像素 | 无选点、详情关闭、勾选丢失，入口 0 | 保留原选点、展开及筛选。上次核对显示本包的裁决和行号，入口 13 |
+| 返回后右移 | 原返回按钮丢失 | 焦点 13 → 14，只有一个 Tab 入口。页面宽 213，无整页横向溢出 |
+
+另在宽度 963 → 481 的隔离窗口重复。用 Computer Use 目视确认左栏旧版 `-A` 与右栏新版 `:INPUT` 选区，切回后看到「上次核对 · 返回时未重新复算」、两个包和代表包原始路径。我尝试使用返回控件和 Enter，探针只记录到合成的返回、右移事件。按钮与键盘的 DOM 断言通过，桌面真实输入能否完整送达待人工复测。另将**未插桩的同一 VSIX** 正常安装到临时配置，单独运行 `npm --prefix vscode-extension run test:host`，空窗口与已有工程均在原 90 秒时限内通过。不把命令级选区测试当作页面往返证据。
+
+模拟新手先问安装、定位、代表包与所选包、文件顺序、返回后继续查相邻端口。根据页面文字能解释旧版第 3 行与新版默认丢弃的原因，能区分上次结果与重新复算，知道右移后按 Enter。追问如何离线保存 `.3` 的完整轨迹，最初需要查源码指南。已在[包内说明](quickstart.txt)补入可信 CLI 核验和两条独立命令。再次走读能说明额外工具和适用边界。实跑两侧 `trace` 均退出 0，完整轨迹、所选地址端口与停止位置一致。上述体验未计入独立真人试用。
+
+### P18 状态和安全边界
+
+- [视图](../vscode-extension/src/rangeView.ts)只在同一面板恢复随机标识对应的格号、行列、筛选、展开和焦点。按当前矩阵检查字段、范围和归属。重新打开同一文件也有新标识。页面持久状态不含可信摘要、文件路径、原件或结果。恢复不模拟按钮操作。
+- [宿主](../vscode-extension/src/range.ts)只在当前会话记住上一次核实的包及其两侧结论和位置。`recall` 按格号和行列取历史文字，`forget` 放弃旧操作。切回先核对原报告身份和摘要、已选规则的[文件标识、元数据](../vscode-extension/src/input.ts)、编辑版本和未保存别名。不根据页面值打开原件，不重放或复制。历史摘要不能证明此刻原件全文仍一致。重新请求定位时须重新选择规则，按原顺序核对全文、绑定及完整轨迹。
+- 独立审阅发现，原件替换通知可能晚于返回，换点后原请求也可能继续选第二份规则。新增通知送达前的替换、硬链接脏编辑和首个选择框内换点的[宿主反例](../vscode-extension/test/state.test.cjs)，修复后通过复审。取消、过期和关闭不会沿用旧结果。[页面回归](../vscode-extension/test/range.test.cjs)覆盖紧凑报告、同格不同包、旧按钮、伪造状态和未知。固定状态只读。
+- [MoonBit](../bridges/vscode/engine/range_replay.mbt)仍按完整追踪严格比较。仅当数值相等且除 IPv6 地址拼写外两条追踪完全一致时提示写法差异，仍然拒绝。另测[地址写法和裁决同时变化](../vscode-extension/test/point.test.cjs)，避免误报为单纯拼写差异。
+
+### P18 本地候选与复跑
+
+第三轮复审在打包前增加完整 VSIX 成员清单与扩展身份校验。加入额外文件或修改发布者时，目录和 ZIP 两种输出均会提前拒绝。两个新回归使 `python -B scripts/test_package_playgrounds.py` 增至 10 项。用同一候选重建，81 个成员及下方摘要均不变。首次选点前的状态与筛选控件焦点列入 [P19](../ROADMAP.md#p19-首次选点前的状态和焦点)。
+
+只用 `_build/p18-local-0d9341f/verified/P18-candidate.zip` 或同名目录。其上一级为本轮开发记录，包含更新指南前的初次打包。最终版只调整 `先读我.txt` 及内部清单，VSIX 不变。公开版、P16、P17 和 P18 同为 0.12.0，请在隔离配置中按摘要区分。下列命令在本仓根目录用 PowerShell 运行，前两个摘要取自独立构建，M19 使用[上轮核实的离线归档构建](#m19-离线复算候选)。默认接收检查不需要 M19 CLI。
+
+```powershell
+$run = '_build/p18-local-0d9341f'
+$kit = "$run/verified"
+$zip = "$kit/P18-candidate.zip"
+$zipSha = '65a2b26f372a491cf9e4cece20167b0621a04f384171f2bedb4a8123bda34172'
+$vsixSha = '5e5fe1bcadaaa9477b445ab9f43c358be5f9bb5e50c0a80d37eb0f20294be9cb'
+if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256 -ErrorAction Stop).Hash -ne $zipSha) { throw 'ZIP SHA-256' }
+$out = Join-Path $kit ('receive-' + [guid]::NewGuid().ToString('N'))
+Expand-Archive -LiteralPath $zip -DestinationPath "$out/moon-fwcheck-vsix" -ErrorAction Stop
+foreach ($name in 'replay','policy','capture') {
+    Copy-Item -LiteralPath "$run/source/_build/$name-demo" -Destination "$out/moon-fwcheck-$name" -Recurse -ErrorAction Stop
+}
+python scripts/check_artifacts.py "$out" --vsix-sha256 $vsixSha --regressions "$run/source/_build/review-demo"
+if ($LASTEXITCODE -ne 0) { throw 'P18 verification failed' }
+python -I "$out/moon-fwcheck-vsix/moon-fwcheck-range/m19/verify.py" --cli _build/m19-offline-0d9341f/tools/m19/main.wasm --sha256 6ef42745e1b7c67625d9e7fe920241bd928ad97b42f3d9f176017342b915091a
+if ($LASTEXITCODE -ne 0) { throw 'M19 verification failed' }
+```
+
+两种输出与干净解压共 81 个成员逐字节相同，80 项内部摘要通过。接收端仅在通过外部 VSIX 摘要、文件清单及原件核对后使用包内构建，测试和样例来自可信检出，无本地 `dist/` 也通过。打包及接收分别测试 P16 的 `worker.mjs`、`range.js` 和 P17 的 `range.js`、`rangeView.js`、`engine.mjs`、`input.js` 单项混入。构建与 VSIX 同时替换，目录和 ZIP 各拒绝 6 次。接收先用原摘要拒绝，再用独立计算的混搭摘要及重算清单触发行为或源码检查，各拒绝 6 次。保留[后台线程源码和整套宿主检查](../scripts/package_playgrounds.py)，并验证 P18 测试实际运行。
+
+七个模块 Wasm、JS 各 157 项，编辑器各 69 项。Node 106 项含 26 项宿主状态、33 项范围报告、6 项所选包。三组 Python 回归 4、5、8 项。三档 96 个组合的格号和方向均通过，46 个已判、50 个未知拒绝复算。09 样例 32 个实际包、64 条完整轨迹与 UTF-16 坐标通过。12 组预览、36 项公开查询及坐标、11 份 M18、P6–P9 演示、P13/P14 两入口与伪造反例通过。P10 新目录离线生成和复验各退出 4，证据完整。M19 四份报告逐字节一致，退出 4/4/3/3，左右 RELATED 各为 0。
+
+从源码复跑使用包含十份未跟踪文件的全新副本。按[模块验收](../agent.md#1-按模块验收)及[构建与演示命令](#p17-从源码复跑)执行，最后改用 `python scripts/package_playgrounds.py --directory _build/p18-candidate`，在没有同名文件的副本另执行不带参数的命令生成 ZIP。已有附件的工作区不直接运行构建。下列辅助脚本仅在本机保留，需有固定 CLI、VS Code 缓存、各轮本地候选与本轮副本。宿主测试在低负载时逐个执行。
+
+```powershell
+python _build/p18-local-0d9341f/probe17.py
+python _build/p18-local-0d9341f/verified/roundtrip.py
+python _build/p18-local-0d9341f/verified/mixed.py
+```
+
+对照日志在本机同一轮的 `p17-live/`、`live-18-e9049f78/`、`verified-ui/` 下的 `host.log`，未插桩安装日志在该轮根目录 `host.log`，最终混搭日志在 `mixed-487b4c/`。未验证独立真人手动安装、选文件和键鼠全程，Windows 文件符号链接权限受限，目录联接与硬链接已测。Python 3.10 只检查语法。未运行会临时提交的 P10 包装测试，未测其他平台、跨机或远端 CI。建议下一步在真实交互桌面复测切回后返回、连续换点和编辑原件。
+
+## P17 所选包复算与焦点
+
+2027-01-01（UTC） · 从 `0d9341fd2029d4b822ca149dc87d8d41e8e94869` 及此前 M19、P16、同版旧包复审的工作区继续。先核对主仓第二轮目标，在本仓写下[验收与边界](../ROADMAP.md#p17-区分所选包与原格代表包)，再处理焦点与复算。Windows x64，MoonBit `1.0.0-rc3+59b6157b9`、Node.js 26.13.0、Python 3.12.6。沿用 Moon-Fwcheck 0.3.0 与 VS Code 1.151.1，离线使用已安装依赖和本机缓存。
+
+### P17 验收口径
+
+- [复算所选包](../bridges/vscode/README.md#p17-复算矩阵中的所选包)与按原格复算代表包分开。交互仅传动作、格号、行列。[宿主](../vscode-extension/src/range.ts)限定所选面板，核对原件摘要、文件身份和编辑快照。[引擎](../bridges/vscode/engine/range_replay.mbt)从重新校验的报告确认原格和固定轴，核对左右代表包，再按所选坐标构造独立查询。实际追踪须与格中轨迹一致，只有来源地址和目的端口随所选点替换。返回实际追踪和重新计算的 UTF-16 位置。两包核对成功也不能推断整格。
+- 独立审阅按矩形、规则和预算逐点核对 07、08、09。三档新增、收回、动作未变、未知分别为 0/0/6/26、2/0/6/24、6/2/24/0。46 个已确认组合，50 个仍未知。格 5 中所选包 `.3:22` 与原格代表包 `.2:22` 在旧版第 3 行放行，新版跳过第 3 行后在第 2 行默认丢弃。按审阅建议用格 7 `.2:24` 验证有序绑定，因两侧完整轨迹完全相同，仅比轨迹无法发现左右颠倒。
+- [MoonBit 回归](../bridges/vscode/engine/range_point_wbtest.mbt)及 [worker 负例](../vscode-extension/test/point.test.cjs)覆盖同格不同地址和目的端口、紧凑 IPv6、未知与固定状态、越界和跨格、相同裁决但路径改变、只让所选包中断或遇不支持条件、只有代表包不符。[宿主状态测试](../vscode-extension/test/state.test.cjs)拒绝过期按钮、额外字段、替代所选地址的响应、外部绑定缺失及定位前的文件修改。
+- 七模块 Wasm 与 JS 各 156 项通过，其中编辑器各 68 项。Node 97 项、12 组预览、11 份 M18 的 32 个完整格及 22 个未知格、36 条公开查询及坐标通过。[CLI 对照](../scripts/check_vscode.py)独立给出 09 的 32 个查询，逐包对照实际查询、左右 64 条完整轨迹及 UTF-16 停止坐标。20 个非代表包均按自身追踪。未对预算不足的格补判。
+
+另从干净解压的 VSIX 读取引擎，用 `bridges/vscode/_build/fwcheck-v0.3.0.wasm` 独立执行 64 次 `trace`。CLI 的 SHA-256 与 [固定值](../scripts/fwcheck_cli.py)一致，为 `9cfbe970609c2362a595ebc93d067b6dc6517fbc13ffdf7d51ca3dcc912423c4`。实际查询、步骤、停止坐标均一致，记录在本机 `_build/p17-local-0d9341f/trace64/`。另分别替换三个索引，30 次非法值均被发布构建的 JS 引擎拒绝。
+
+### P17 本机候选复验
+
+本仓 `_build/p17-local-0d9341f/` 中的 `P17-candidate/` 为暂存目录，`P17-candidate.zip` 为完整 ZIP，`P17-candidate-clean/moon-fwcheck-vsix/` 为新目录解压副本。候选、P16 与公开版均使用 0.12.0 版本号，字节不同。请在独立配置中试用，只用下列摘要核对本次文件。
+
+在本仓根目录用 PowerShell 复跑。脚本用本次独立构建的三个演示作对照。默认接收检查不需要状态 CLI。
+
+```powershell
+$run = '_build/p17-local-0d9341f'
+$zip = "$run/P17-candidate.zip"
+$zipSha = '5531328c18267453628bc210306167020bde06b6220fda6111ea87810f4e73ed'
+$vsixSha = '3eef91fa8176c0fd03a287845f6b4574b73d9040ff8cbe5735084f57576d87fc'
+if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256 -ErrorAction Stop).Hash -ne $zipSha) { throw 'ZIP SHA-256' }
+$out = Join-Path $run ('receive-' + [guid]::NewGuid().ToString('N'))
+Expand-Archive -LiteralPath $zip -DestinationPath "$out/moon-fwcheck-vsix" -ErrorAction Stop
+foreach ($demo in 'replay','policy','capture') {
+    Copy-Item -LiteralPath "$run/source/_build/$demo-demo" -Destination "$out/moon-fwcheck-$demo" -Recurse -ErrorAction Stop
+}
+python scripts/check_artifacts.py "$out" --vsix-sha256 $vsixSha --regressions "$run/source/_build/review-demo"
+if ($LASTEXITCODE -ne 0) { throw 'P17 verification failed' }
+```
+
+两种打包方式得到相同的 81 个成员，80 项内部摘要通过。用原公开 VSIX 和 P16 VSIX 分别搭配其自身构建和本轮构建，全部在产出前被拒绝。保留[防混包测试](../scripts/test_package_playgrounds.py)，增加带矩阵但不支持所选包的同版旧构建。接收检查对照可信构建摘要，验证所有 96 个坐标的格号及方向，核对 46 个已确认点的实际查询、完整轨迹和停止坐标，并拒绝复算 50 个未知点。三档各选一个非代表包实跑 VSIX 的后台线程。
+
+另用[上轮核实过的 M19 构建](#m19-离线复算候选)运行以下独立检查。四份报告逐字节一致，分别退出 4、4、3、3，左右 `trace --ctstate RELATED` 各退出 0。M19 独立测试 4、5 项及防混包 3 项通过。三套旧演示、四地址评审和 P13/P14 两个入口及伪造反例通过。P10 新目录离线生成、复验均退出 4，证据完整。
+
+```powershell
+python -I "$out/moon-fwcheck-vsix/moon-fwcheck-range/m19/verify.py" --cli _build/m19-offline-0d9341f/tools/m19/main.wasm --sha256 6ef42745e1b7c67625d9e7fe920241bd928ad97b42f3d9f176017342b915091a
+if ($LASTEXITCODE -ne 0) { throw 'M19 verification failed' }
+```
+
+### P17 宿主与后台线程混搭复审
+
+2027-01-01（UTC） · Windows x64，Python 3.12.6、Node.js 26.13.0。在仓外临时副本中，将 P17 的 `dist/` 及 VSIX 中的 `range.js` 同时换成 P16 原件。修复前打包和接收均通过，但宿主缺少 `locateRangePoint` 命令。同法换成 P16 的 `worker.mjs` 时，原打包也通过，接收时才在所选包操作失败。
+
+[打包端](../scripts/package_playgrounds.py)保留原有文件和引擎、视图检查，另按[构建脚本](../vscode-extension/scripts/stage.cjs)逐字节核对后台线程与当前源码，复用 [21 项宿主状态测试](../vscode-extension/test/state.test.cjs)检查本地可信构建。[接收端](../scripts/check_artifacts.py)先核对独立给定的 VSIX 摘要、包内文件和整包清单，再用当前检出的后台线程源码、测试和样例检查解出的构建。接收机无本地 `dist/` 时也通过。请沿用[本机候选复验命令](#p17-本机候选复验)，保留当前源码中的这些文件。
+
+- 两种输出各验证七种负例。公开版和 P16 各搭配自身及 P17 构建，P17 搭配 P16 构建，另加上述两种同步混搭。14 次均退出 1，未创建输出。两个混搭包分别给定原候选摘要和独立核实的混搭摘要，前者均在摘要处拒绝，后者分别被宿主状态和后台线程检查拒绝。
+- P17 目录与 ZIP 的全部 81 个成员同原候选一致，重打 ZIP 摘要仍为上文的 `5531328c…`。新目录及原候选干净解压副本通过三套演示、四地址评审和三档 96 个组合，46 个已确认、50 个未知。M19 四份报告离线复算逐字节一致，退出 4、4、3、3，两侧追踪均退出 0。[防混包回归](../scripts/test_package_playgrounds.py)扩至 5 项，与 M19 两组 4、5 项均通过。
+
+此次未重跑真实 VS Code、其他平台及远端 CI。[P18 页面生命周期](../ROADMAP.md#p18-页面生命周期)由独立开发会话负责。
+
+### P17 页面与体验
+
+在 Windows 上单独执行 `npm --prefix vscode-extension run test:host`，用临时配置安装本次 VSIX。前两次空窗口均通过，已有工程在不同的既有演示处达到原 90 秒时限。待机器负载持续降低后再跑，启动前 CPU 约 4%，同一构建和原时限下空窗口及已有工程全部通过。见 `_build/p17-local-0d9341f/host.log`、`host-retry.log` 和 `host-idle.log`。空窗口实跑格 5 和格 7 的所选包命令，检查两侧选区和未知、文件顺序、格号不符等拒绝路径。已有工程另核对既有演示、报告与过期处理。目录联接与硬链接已覆盖。
+
+在隔离测试宿主中，用解压候选的原 worker 输出创建 Webview。另加临时 DOM 断言，未改变候选文件。窄屏宽 305 CSS 像素，页面宽 298，表内可横向滚动。三档均复测从键盘到索引 9、点击 13 展开格 5、返回或直接聚焦 13、右移至 14。每一步矩阵都只保留一个 Tab 入口。另核对筛选恢复、最右列与固定来源列、直接聚焦和旧按钮。09 的 `.3:22` 仅发出 `{action:"point",index:5,row:3,column:1}`，07、08 同格显示原格未知且没有复算按钮。临时脚本和日志在本机 `_build/p17-local-0d9341f/component/`，不随包分发。
+
+用 Computer Use 查看另一隔离窗口的相同组件，宽 963 CSS 像素，三档 DOM 断言也都通过，见同级 `display/host.log`。实见格 5 左栏为所选 `.3:22`、右栏为代表包 `.2:22`，两个复算入口分开，下方保留代表包的左右追踪。预算不足时可见“总步数已用完”和“无完整路径”，仅可返回。尝试点击「返回矩阵」后画面未见跳转，无法确认此次桌面点击是否送达。该项只记录合成事件通过。测试面板仅收取消息，未手动安装、用文件选择器选择原件或从按钮走完双栏定位。后续应在交互桌面从头复测，尤其是返回后紧接着按右方向键的焦点位置。
+
+模拟新手先问如何选文件、核实地址和其余条件、区分 `.2` 与 `.3`、找到放行与丢弃依据、用可信原件独立复查。追问 `/31` 与原始路径归属后，已在[包内上手说明](quickstart.txt)解释该段覆盖两个地址，结果提示消失后可重新复算，另可单独运行[两条 trace 命令](../bridges/vscode/README.md#p17-复算矩阵中的所选包)。复问时能按实际页面文字解释两包、原格、规则顺序和未知限制。入口与接口显示在页面上方。详情中的原始路径始终属于代表包，所选包的成功提示不长期保存。模拟走读和合成事件均未计入真人体验。
+
+本轮未验证两位独立使用者、Windows 文件符号链接、Linux、macOS、跨机及远端 CI。Python 3.10 只检查语法。跳过会临时暂存并提交的 `check_review.py`，P10 只在本机新目录验证离线生成和复验。
+
+### P17 从源码复跑
+
+以下命令在**全新且包含未跟踪源码的副本**根目录执行。先准备本仓固定工具及离线缓存、已核验的 CLI 和 VS Code 可执行文件。若已有历史附件，切勿在其构建目录重新运行 P5。其余六个模块按[模块验收](../agent.md#1-按模块验收)运行。安装测试使用全新配置，在低负载时单独运行。
+
+```powershell
+$env:npm_config_offline = 'true'
+$cli = (Resolve-Path -LiteralPath 'bridges/vscode/_build/fwcheck-v0.3.0.wasm').Path
+python scripts/check_consumer.py vscode --cli "$cli"
+python scripts/check_cases.py
+node scripts/check_case_editor.mjs
+python scripts/test_m19_kit.py
+python scripts/test_m19_verify.py
+python scripts/test_package_playgrounds.py
+python scripts/check_replay.py --cli "$cli"
+python scripts/check_policy.py --cli "$cli"
+python scripts/check_capture.py --cli "$cli"
+python scripts/check_regressions.py --cli "$cli" --vsix vscode-extension/_build/moon-fwcheck.vsix
+npm --prefix vscode-extension run test:host
+python scripts/package_playgrounds.py --directory _build/p17-candidate
+```
+
+检查程序已变化，另在新目录运行 `python scripts/review.py --cli "$cli" --offline --out _build/review-demo`，再将 `--out` 换成 `--verify`。标准四地址样例两次均应退出 4 且证据完整。此前 P16、M19 的接收命令须配套使用当轮代码与材料。当前脚本会拒绝同版号旧扩展。
+
+## P16 双向首次证据与小域矩阵
+
+2027-01-01（UTC） · Windows x64，MoonBit `1.0.0-rc3+59b6157b9`、Node.js 26.13.0、Python 3.12.6、VS Code 1.151.1。在 `0d9341f` 和上一轮 M19 未提交成果上开发。先写[范围及验收表](../ROADMAP.md#p16-按方向解释放行变化)，再在独立源码副本中构建和打包。只用于本地开发。候选 VSIX 沿用 0.12.0 版本号，内容与公开附件不同，请用隔离配置和独立摘要区分。
+
+### 复验这份候选
+
+仓根下 `_build/p16-local-0d9341f/` 保存本机的 `P16-candidate/` 暂存目录、同名 ZIP、`P16-candidate-clean/moon-fwcheck-vsix/` 干净解压副本、`source/` 构建副本和日志。以下 PowerShell 命令用本次 ZIP 再解压一次，每次都建新目录。需有 Node.js、本仓验收脚本及构建副本中独立生成的三套演示。按接收端的目录约定，将三套演示放到解压目录旁作对照。若不再保留本机的四地址评审目录，可省略最后的 `--regressions` 及其参数。
+
+```powershell
+$run = '_build/p16-local-0d9341f'
+$zip = "$run/P16-candidate.zip"
+$zipSha = 'ce68877949033c6b768971513e19168571e59d24e10f5f2e431acafa3d5e137c'
+$vsixSha = '954cdbb642f7592290317c49c7e065a0f78ba874fa8441eaabba8069c9c9ea84'
+if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256 -ErrorAction Stop).Hash -ne $zipSha) { throw 'ZIP SHA-256' }
+$out = Join-Path $run ('receive-' + [guid]::NewGuid().ToString('N'))
+Expand-Archive -LiteralPath $zip -DestinationPath "$out/moon-fwcheck-vsix" -ErrorAction Stop
+foreach ($demo in 'replay','policy','capture') {
+    Copy-Item -LiteralPath "$run/source/_build/$demo-demo" -Destination "$out/moon-fwcheck-$demo" -Recurse -ErrorAction Stop
+}
+python scripts/check_artifacts.py "$out" --vsix-sha256 $vsixSha --regressions "$run/source/_build/review-demo"
+if ($LASTEXITCODE -ne 0) { throw 'P16 verification failed' }
+```
+
+接收检查通过全部 80 项内部摘要、三套演示、五份 M18 原查询及报告、四份 M19 报告与核对材料、四地址评审。另用[上轮来源已核实的 M19 构建](#m19-离线复算候选)复算新包，四次退出 4、4、3、3，原字节一致，左右追踪均为 0。接收检查本身无需支持状态的 CLI。
+
+```powershell
+python -I "$out/moon-fwcheck-vsix/moon-fwcheck-range/m19/verify.py" --cli _build/m19-offline-0d9341f/tools/m19/main.wasm --sha256 6ef42745e1b7c67625d9e7fe920241bd928ad97b42f3d9f176017342b915091a
+```
+
+**从源码重跑**　另取完整的本轮源码副本，包含下节所列六份 M19 文件和新增的 [MoonBit 测试](../bridges/vscode/engine/range_matrix_wbtest.mbt)。按[模块检查](../agent.md#1-按模块验收)和[构建指南](../bridges/vscode/README.md#在仓库根目录构建)运行，保留原工作区的 `vscode-extension/_build/moon-fwcheck.vsix`。以下命令在新副本根目录执行。主仓公开 v0.3.0 CLI 可由脚本按固定摘要准备。宿主在低负载下单独跑，保留原 90 秒时限。
+
+```sh
+python scripts/check_consumer.py vscode
+python scripts/check_cases.py
+node scripts/check_case_editor.mjs
+python scripts/check_replay.py
+python scripts/check_policy.py
+python scripts/check_capture.py
+python scripts/check_regressions.py --vsix vscode-extension/_build/moon-fwcheck.vsix
+npm --prefix vscode-extension run test:host
+python scripts/test_m19_kit.py
+python scripts/test_m19_verify.py
+python scripts/test_package_playgrounds.py
+python scripts/package_playgrounds.py --directory _build/p16-candidate
+```
+
+重新构建须记录新摘要，若重做 P10，请为变更后的检查程序新建评审目录。当前源码会产出 P16 整包。下方 M19 联验记录对应当时留存的 ZIP 和模拟构建，复原该历史组合需要当时的源码及构建环境。已核对公开 ZIP、独立 VSIX、外部清单、本仓原构建位置的 VSIX、M19 ZIP、两步 CI 和 M19 原件及测试的前后摘要，均未变化。
+
+### P16 同版旧包与接收检查
+
+2027-01-01（UTC） · Windows x64，Python 3.12.6、Node.js 26.13.0。公开 VSIX 与 P16 候选的 `package.json` 相同，版本均为 0.12.0。复审时用原[打包脚本](../scripts/package_playgrounds.py)将旧版装入候选，命令成功，接收端才发现缺少矩阵。修复后在创建目录或 ZIP 前，逐字节核对包内 README 和清单列出的全部文件，再用本地可信 `dist/` 对 09 样例检查首次新增、首次收回、格号和矩阵显示。打包时不执行归档中的代码，不依赖某次构建的固定摘要。
+
+- 在仓外临时副本中，旧 VSIX（SHA-256 以 `907adf52` 开头）搭配旧或新 `dist/`，以及 P16 VSIX 搭配旧 `dist/`，两种输出方式均退出 1，未创建输出。只把旧包内说明换成当前 README 后也被能力检查拒绝。新 [打包回归](../scripts/test_package_playgrounds.py) 用合成文件覆盖两种输出，实际打包另用原构建副本复验。
+- P16 VSIX（`954cdbb6` 开头）配套构建两种方式均退出 0，目录和新 ZIP 的全部 81 个成员与原候选逐字节相同，其中含一份列出 80 项的清单。新 ZIP 的容器摘要不同，不能套用原 ZIP 摘要。原候选、公开版与 M19 旧包均保留。当前[接收脚本](../scripts/check_artifacts.py)按 P16 样例清单验收，历史 M19 整包请按[对应版本](#m19-两仓候选联合验收)复验。
+- 新目录和原候选的干净解压副本均通过接收检查及四地址评审。接收端依据规则和三档各完成的 3、4、12 个原格，独立检查 96 个坐标的原格号与方向，保留 50 个未知组合。在临时副本中分别改错 07 的 `.7:23` 格号、08 的 `.0:24` 和 09 的 `.4:24` 方向，均在对应坐标失败。
+
+协调会话另用原候选 ZIP 复验 96 个组合及 P10、M19。对 09 样例的 32 个包，用已核验的 v0.3.0 CLI（SHA-256 以 `9cfbe970` 开头）分左右执行 64 次追踪。其中 20 个包与所在格代表包的源地址不同。仅将已保存轨迹中的 `packet.sourceIp` 换成所选地址后，逐包对照完整轨迹均一致。该结论仅限这份完整样例。
+
+本次未重跑编辑器宿主、跨平台和远端工作流。矩阵点击仍对应原格代表包，[所选包独立复算和焦点修复](../ROADMAP.md#p17-区分所选包与原格代表包)由 P17 承接。
+
+### 证据与独立对照
+
+| [报告](../bridges/vscode/README.md#p16-按方向核对范围报告) | 新增 / 收回 / 动作未变 / 未知 | 首次新增 | 首次收回 |
+| --- | --- | --- | --- |
+| 07-ports-12 | 0 / 0 / 6 / 26 | 尚未确认 | 尚未确认 |
+| 08-ports-13 | 2 / 0 / 6 / 24 | 格 3，累计 13 步 | 尚未确认 |
+| 09-ports-41 | 6 / 2 / 24 / 0 | 格 3，累计 13 步 | 格 5，累计 20 步 |
+
+- 格号从 0 起。格 3 的代表包是 `.0:24`，左侧跳过第 3 行、按第 2 行默认丢弃，右侧第 3 行放行。12 步时左侧已花 2 步，右侧尚未开始。格 5 的 `.2:22` 左侧第 3 行放行，右侧跳过第 3 行、按第 2 行默认丢弃。格 7 的 `.2:24` 两侧仍默认丢弃。冒号后均指目的端口。完整的 32 个组合各用 v0.3.0 CLI 独立对照双侧轨迹，未给两份中断报告补判。
+- 独立审阅逐点核对三份报告的 96 个组合，46 个已确认组合能通过原格定位，50 个未知组合拒绝复制。交换左右后先收回再新增，首格与累计步数随方向互换。内存转换紧凑格式后，36 个原格的投影和操作与普通格式一致。另核对 16 × 16、17 列、两轴以外发生变化、极大 IPv6 和固定状态只读。未发现阻断问题。
+- 七模块 Wasm 和 JS 每后端各 152 项通过，其中编辑器 64 项。Node 88 项、12 组双版预览、11 份 M18 的 32 个完整格和 22 个未知格、M19 两组 4 和 5 项、36 项公开查询及坐标均通过。四套宿主演示、P13/P14 两入口及伪造负例通过。P10 单独离线生成并复验四地址评审，两次退出 4，证据完整。未跑会在临时库提交的完整 `check_review.py`。
+- [安装测试](../vscode-extension/test/host.cjs)在低负载时首次运行即通过空窗口和已有工程。空窗口核对三档报告、用错报告摘要时同号格拒绝定位、格 3/5 两侧实际选区。另覆盖紧凑 M19、切回 M18、过期和未保存编辑。Windows 文件符号链接受权限限制，目录联接与硬链接已测。
+- **窄屏组件实测**　在另一隔离测试宿主加载候选扩展，逐项核对其 `dist/` 与 VSIX 一致。将原 worker 生成的三份页面分别放入测试 Webview，临时加入 DOM 断言。视口宽 305 CSS 像素，页面宽 298，三个矩阵容器分别可横滚约 90、77、56 像素，最右列与固定来源列没有重叠。脚本先隐藏格 5 对应类别，再派发方向键事件移到 `.2:22`，触发点击后类别恢复、原格可见并聚焦摘要。另核对首次新增入口、右边界、格 7、未知格无操作按钮。三档均通过。临时测试与日志在 `_build/p16-local-0d9341f/component/runner/test.cjs` 和 `component/host.log`，不随候选分发。
+
+### 新手体验与未验项
+
+独立上下文的模拟新手先问选哪份文件、为什么有未知、22 端口如何定位、筛选是否影响首次步数，以及何时没有矩阵。实机用隔离配置直接载入解包的候选扩展。尝试盾牌入口后桌面输入响应不稳定，改由测试宿主调用公开的「打开范围比较报告」命令。用 Computer Use 观察到 41 步报告的两条首次证据、格 5 和格 7 的不同结果，13 步报告的 24 个未知，及放大窗口下 12 步报告的 26 个未知。工作区信任提示未确认。
+
+模拟新手能说明这五点，追问同一格的 `.3:22` 如何验证。补上[非代表包的两条命令](../bridges/vscode/README.md#p16-按方向核对范围报告)，实跑均退出 0，确认从放行变为默认丢弃。复问时能区分矩阵所选组合、扩展复算的格首代表包和单独追踪的实际报文。模拟问答不计入独立使用者。
+
+**体验验收仍有缺口。** [页面脚本测试](../vscode-extension/test/range.test.cjs)和窄屏组件实测使用合成事件。手动安装、从文件选择器到鼠标或键盘展开及窄屏横向滚动的完整流程尚未得到可靠实测。后续需在可交互桌面重走并做真人试用。未跑 Linux、macOS、远端 CI、跨机复现和外部评测。外部报告只提供模型证据，代表包复算不能证明整格成立。当前完整范围追踪仅收 ACCEPT、DROP，拒绝方式变化仍用预览和 P14 对照。
+
+## M19 两仓候选联合验收
+
+2027-01-01（UTC） · 在 Windows 上用 Playgrounds 的本地 ZIP 与主仓的 0.3.8 模拟构建复验。均为本机候选，下列摘要仅对应这两份文件。主仓模拟提交 `4c54a5011308b01af9527b974d32177151e52d43` 只存在于仓外临时副本。
+
+从本仓根目录运行 PowerShell。先比对 ZIP 与 Wasm 的独立摘要，再将 ZIP 解压到新目录并运行包内的核对脚本。成功时四次范围比较分别退出 4、4、3、3，两次追踪均退出 0，脚本退出 0。
+
+```powershell
+$zip = '_build/m19-offline-0d9341f/M19-local-candidate.zip'
+$cli = Join-Path $env:TEMP 'fw-m19-aa9fd05f/repo/_build/release/4c54a5011308b01af9527b974d32177151e52d43/main.wasm'
+$zipSha = '70852764d08d18b070e5458956563f5d3a58f94009c6d3fa0410965b87f63338'
+$cliSha = '7ed8ae6031f42b73960568ce818612b3402754a7c5f600c709e8e0d3bc795d0c'
+if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256 -ErrorAction Stop).Hash -ne $zipSha) { throw 'ZIP SHA-256' }
+if ((Get-FileHash -LiteralPath $cli -Algorithm SHA256 -ErrorAction Stop).Hash -ne $cliSha) { throw 'Wasm SHA-256' }
+$out = Join-Path $env:TEMP ('playgrounds-m19-' + [guid]::NewGuid().ToString('N'))
+Expand-Archive -LiteralPath $zip -DestinationPath $out -ErrorAction Stop
+python -I "$out/moon-fwcheck-range/m19/verify.py" --cli "$cli" --sha256 $cliSha
+if ($LASTEXITCODE -ne 0) { throw 'M19 verification failed' }
+```
+
+**临时文件失效时**　从[固定公开提交的干净源码](../vscode-extension/test/fixtures/m19/README.md#离线核对)重建支持 M19 的 CLI，使用可信构建方提供的新路径与摘要。若需复验 0.3.8 的发布流程，请主仓重新生成并核对模拟候选。若 ZIP 丢失，按[打包步骤](../bridges/vscode/README.md#在仓库根目录构建)准备 VSIX 和三套演示，在新的 `--directory` 目录暂存，再将目录内的文件直接打成新的候选 ZIP。独立记录新的摘要，替换上方对应的路径和摘要。公开 v0.12.0 ZIP 缺少这套输入及脚本。
+
+**保留六份新增文件**　此次尚未跟踪的文件为 `scripts/test_m19_kit.py`、`scripts/test_m19_verify.py`、`vscode-extension/test/fixtures/m19/verify.py` 及该脚本旁 `examples/compare/` 下的 `ufw-before.v4`、`ufw-after.v4`、`ufw-related.json`。仅导出已跟踪文件的差异会漏掉这六份。
+
+## M19 离线复算候选
+
+2026-12-31 · 从 Playgrounds `0d9341fd2029d4b822ca149dc87d8d41e8e94869` 的干净工作区开始。仅限本地开发候选。Windows x64，MoonBit `1.0.0-rc3+59b6157b9`、Python 3.12.6、Node.js 26.13.0、VS Code 1.151.1。
+
+**输入与报告**　从 [Moon-Fwcheck `22f268a`](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/22f268a1a9c86242fde2bf9df34ba166f8835980/examples/compare) 的 Git 对象逐字节提取[旧规则、新规则、查询](../vscode-extension/test/fixtures/m19/README.md#来源与许可)，分别为 161、153、133 字节。上游 Apache-2.0 许可的 SHA-256 为 `c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4`，与范围样例共用的许可仅有 LF 和 CRLF 的区别。四份报告分别与本仓 v0.12.0 标签及原发布 ZIP 核对，字节一致。
+
+**可信构建**　按完整提交号只读归档到独立临时目录，保持 LF，运行 `moon build --target wasm --release cmd/main`。下表仅记录本机这次构建，不作为其他构建的通用摘要。三个 CLI 的 `--version` 都是 `moon-fwcheck 0.3.7`。
+
+| 来源 | 本次 main.wasm 的 SHA-256 | 实际结果 |
+| --- | --- | --- |
+| [M19 提交](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/22f268a1a9c86242fde2bf9df34ba166f8835980) 与 [后续公开提交](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/edc4929a51e2c5f88b28d604b37c9fb2abff3743) | `6ef42745e1b7c67625d9e7fe920241bd928ad97b42f3d9f176017342b915091a` | 两次独立构建均通过四报告和双侧追踪 |
+| [旧标签 v0.3.7](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/9a8fff8329e2f4e156ed7740cd0e89a836b35e8b) | `c0029851400d6d01e56d309359fca1b80136c800114a80808525ed72d20c9023` | 首次比较提示 `unexpected range field`，单独追踪拒绝 `--ctstate`，均退出 2 |
+
+**干净解压**　从全新的 `--directory` 暂存目录制作本地 ZIP，在空目录解压。68 项内部摘要通过。与正式包相比，新增三份输入、`verify.py` 与说明，另更新 `先读我.txt`、`SOURCE.txt` 和 `SHA256SUMS`。包内没有 Wasm。原 ZIP、外部清单和 VSIX 保持原样，隔离重建和包内的 VSIX 均与原附件一致，SHA-256 为 `907adf52ecb2f288a92100c3f6b902a157eb951fb31898d1254736794dc72a1f`。[接收验收](../scripts/check_artifacts.py)用解压后的扩展重开三套演示、M18、M19 和四地址评审。
+
+**复算与拒绝**　分别从解压的 `m19` 目录和目录外启动[核对脚本](../vscode-extension/test/fixtures/m19/verify.py)。普通与紧凑报告各退出 4，缺状态和总预算 5 各退出 3，四份输出逐字节一致。端口 80 两侧 `trace --ctstate RELATED` 均退出 0，包含来源、诊断及全部步骤的输出匹配。旧版第 4、5 行跳转后放行，新版第 4、5、3、2 行依次跳转、跳过、返回、默认丢弃。错误摘要、旧 CLI 和逐份追加换行的七个原件均被拒绝，核对脚本退出 2。独立复核发现 Windows 缺少 `moonrun` 时只报系统错误，修订后以空 `PATH` 实测提示具体工具名及搜索路径。
+
+**回归**　[打包和接收](../scripts/test_m19_kit.py) 4 项、[脚本](../scripts/test_m19_verify.py) 5 项通过。CI 用标准库模拟命令返回值，覆盖退出码、标准错误、报告换行和保留相同裁决但替换轨迹的反例。七模块 Wasm 与 JS 每后端各 150 项通过，Node 83 项、12 组双版预览、11 份 M18、36 项公开查询坐标、P6–P9 和 P13/P14 通过。四地址 P10 演示离线生成与复验均返回 4，证据完整。
+
+**宿主与未覆盖项**　前两轮安装测试在已有工程中触发 90 秒超时。单独重跑 `npm --prefix vscode-extension run test:host`，沿用原时限、VSIX 和测试，空窗口及已有工程均通过，包括紧凑 M19、切回 M18 和过期处理。本次仅做本地候选验收，未跑远端 Actions、Linux、macOS、跨机复现或手动新手体验，未计入独立使用者试用。未接触留出集。
+
 ## v0.12.0 发布附件和 Actions 构建
 
 2026-12-31 · [发布提交 `c0a8cbc`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52917007597)的 23 个作业全部通过。匿名下载[正式附件](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.12.0)，对照同页的 [SHA256SUMS.txt](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.12.0/SHA256SUMS.txt) 核对 ZIP 与单独的 VSIX。包内 63 项摘要均一致，两份 VSIX 逐字节相同。用下载的扩展重开三套演示、两组 M18 样例、四份 M19 报告和本地合成的四地址评审。

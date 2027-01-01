@@ -147,16 +147,58 @@ def check_previews(module, cli, extension):
     print(f"PASS {len(results)} previews match CLI traces, access and UTF-16 ranges. SHA-256 {digest}")
 
 
+def check_port_matrix(cli, folder, report, projection, rules, results):
+    # Only the 41-step report is complete. Re-run every combination, including
+    # points that are not a cell's lower bound. Never fill in a partial report.
+    sources = [f"192.0.2.{i}" for i in range(8)]
+    ports = [21, 22, 23, 24]
+    matrix = projection["matrix"]
+    if matrix["sources"] != sources or matrix["ports"] != ports:
+        raise SystemExit("Unexpected P16 matrix axes")
+    queries = [dict(src=src, dst="198.51.100.20", proto="tcp", sport=42000, dport=port, inIface="eth1")
+               for src in sources for port in ports]
+    output = subprocess.check_output(
+        ["moonrun", str(cli), "--", "compare", "before.v4", "after.v4", "-", "--family", "ipv4", "--format", "json"],
+        cwd=folder, input=json.dumps(queries).encode(), timeout=60,
+    )
+    nonrepresentative = 0
+    for i, (query, pair, actual) in enumerate(zip(queries, json.loads(output)["packets"], results, strict=True)):
+        row, col = divmod(i, len(ports))
+        index = matrix["indices"][row][col]
+        cell = report["cells"][index]
+        nonrepresentative += query["src"] != cell["region"]["src"][0]
+        label = f"P17 {query['src']}:{query['dport']} (cell {index})"
+        if actual.get("query") != dict(query, chain="INPUT", maxSteps=10000):
+            raise SystemExit(f"{label} selected a different packet: {actual.get('error')}")
+        for side, text in zip(("left", "right"), rules, strict=True):
+            trace = cell[side]
+            packet = dict(trace["packet"], sourceIp=query["src"], destinationPort=query["dport"])
+            if pair[side] != dict(trace, packet=packet):
+                raise SystemExit(f"P16 {query['src']}:{query['dport']} differs from cell {index} on {side}")
+            if actual["traces"][side] != pair[side]:
+                raise SystemExit(f"{label} differs from the actual {side} CLI trace")
+            attach(text.splitlines(), pair[side], "stopSpan", "stopRange")
+            if actual[side] != pair[side]["stopRange"]:
+                raise SystemExit(f"{label} differs from the {side} CLI stop")
+    if nonrepresentative != 20:
+        raise SystemExit("Unexpected P17 representative coverage")
+    print("PASS P16/P17 matrix: 32 actual packets including 20 non-representatives, 64 CLI traces and UTF-16 stops")
+
+
 def check_range_actions(cli, extension):
     # The pinned CLI supports compare, not compare-range. Feed it the actual
     # copied packets, then compare every step with the archived M18 traces.
     script = """
-        import { rangePacket, rangeReplay } from './dist/engine.mjs';
+        import { rangePacket, rangeReplay, rangeReport, rangePointReplay } from './dist/engine.mjs';
         import { readFileSync } from 'node:fs';
-        const [raw, before, after] = JSON.parse(readFileSync(0, 'utf8'));
-        console.log(JSON.stringify(JSON.parse(raw).cells.map((_, i) => [
+        const [raw, before, after, full] = JSON.parse(readFileSync(0, 'utf8'));
+        const projection = JSON.parse(rangeReport(raw));
+        const actions = projection.cells.map((_, i) => [
             JSON.parse(rangePacket(raw, i)), JSON.parse(rangeReplay(raw, i, before, after)),
-        ])));
+        ]);
+        const points = full ? projection.matrix.indices.flatMap((indices, row) => indices.map((index, column) =>
+            JSON.parse(rangePointReplay(raw, index, row, column, before, after)))) : [];
+        console.log(JSON.stringify([projection, actions, points]));
     """
     samples = extension / "test/fixtures/m18"
     cases = json.loads((samples / "expected.json").read_bytes())["cases"]
@@ -170,10 +212,13 @@ def check_range_actions(cli, extension):
         ext = "v6" if family == "ipv6" else "v4"
         files = [f"{name}.{ext}" for name in ("before", "after")]
         rules = [(folder / name).read_bytes().decode() for name in files]
-        actions = json.loads(subprocess.check_output(
+        full = folder.name == "09-ports-41"
+        projection, actions, points = json.loads(subprocess.check_output(
             ["node", "--input-type=module", "-e", script], cwd=extension,
-            input=json.dumps([raw, *rules]).encode(), timeout=30,
+            input=json.dumps([raw, *rules, full]).encode(), timeout=30,
         ))
+        if full:
+            check_port_matrix(cli, folder, report, projection, rules, points)
         for i, (cell, (copied, positions)) in enumerate(zip(report["cells"], actions, strict=True)):
             label = f"{folder.name} cell {i}"
             if cell["reason"] is not None:

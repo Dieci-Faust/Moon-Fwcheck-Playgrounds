@@ -89,7 +89,7 @@
   "scripts": {
     "build": "moon -C ../bridges/vscode build engine --target js --release --frozen --deny-warn && moon -C ../bridges/policy build engine --target js --release --frozen --deny-warn && tsc && node scripts/stage.cjs",
     "package": "npm run build && vsce package --no-dependencies --out _build/moon-fwcheck.vsix",
-    "test": "node --test test/engine.test.cjs test/bundle.test.cjs test/panel.test.cjs test/state.test.cjs test/range.test.cjs test/rangeTrust.test.cjs",
+    "test": "node --test test/engine.test.cjs test/bundle.test.cjs test/panel.test.cjs test/state.test.cjs test/range.test.cjs test/rangeTrust.test.cjs test/point.test.cjs",
     "test:host": "node test/run.cjs"
   },
   "devDependencies": {

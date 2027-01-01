@@ -29,7 +29,7 @@ const workspace = {
     stat: async uri => ({ type: 1, size: (await fs.stat(uri.fsPath)).size }),
     readFile: uri => fs.readFile(uri.fsPath),
   },
-  onDidChangeTextDocument() {}, onDidCloseTextDocument() {}, onDidSaveTextDocument() {},
+  onDidChangeTextDocument() {}, onDidCloseTextDocument() { return { dispose() {} }; }, onDidSaveTextDocument() {},
   async openTextDocument(uri) {
     const text = await fs.readFile(uri.fsPath, "utf8");
     const lines = text.split(/\r?\n/);
@@ -151,21 +151,27 @@ test("only the current range report can publish, including during the final fing
   assert.deepEqual(panels[0].options, { enableScripts: false, enableCommandUris: false, localResourceRoots: [] });
 });
 
-async function rangeFixture(t, external = false) {
+async function rangeFixture(t, external = false, ports = false) {
   const { at } = await fixture(t);
-  const sample = path.join(__dirname, "fixtures/m18/05-budget-7");
-  const [report, left, right] = ["report.json", "before.v6", "after.v6"].map(at);
+  const sample = path.join(__dirname, "fixtures/m18", ports ? "09-ports-41" : "05-budget-7");
+  const ext = ports ? "v4" : "v6";
+  const [report, left, right] = ["report.json", "before." + ext, "after." + ext].map(at);
   for (const uri of [report, left, right]) {
     await fs.copyFile(path.join(sample, path.basename(uri.fsPath)), uri.fsPath);
   }
   if (external) await fs.appendFile(report.fsPath, "\n");
   const { readRangeReport } = require("../dist/bundle.js");
-  const { rangePacket, rangeReplay, rangeReport } = await import("../dist/engine.mjs");
+  const { rangePacket, rangeReplay, rangePointReplay, rangeReport } = await import("../dist/engine.mjs");
   const listener = () => ({ dispose() {} });
   const commands = [], writes = [], selections = [], warnings = [];
-  const state = { report, left, right, commands, writes, selections, warnings, showing: 0 };
-  t.mock.method(workspace, "onDidChangeTextDocument", listener);
+  const state = { report, left, right, commands, writes, selections, warnings, showing: 0, notices: [], posts: [] };
+  t.mock.method(window, "showInformationMessage", text => state.notices.push(text));
+  t.mock.method(workspace, "onDidChangeTextDocument", fn => {
+    state.edit ??= fn;
+    return listener();
+  });
   t.mock.method(workspace, "onDidSaveTextDocument", listener);
+  t.mock.method(workspace, "createFileSystemWatcher", () => watcher(fn => { state.diskChange = fn; }));
   t.mock.method(window, "showWarningMessage", text => warnings.push(text));
   t.mock.method(clipboard, "writeText", text => writes.push(JSON.parse(text)));
   t.mock.method(window, "showQuickPick", choices => choices.at(-1));
@@ -175,8 +181,17 @@ async function rangeFixture(t, external = false) {
   });
   window.createWebviewPanel = (_, title, column, options) => {
     assert.deepEqual(options, { enableScripts: !state.readOnly, enableCommandUris: false, localResourceRoots: [] });
-    return { active: true, webview: { onDidReceiveMessage: fn => { state.click = fn; return listener(); } },
-      onDidDispose: listener, onDidChangeViewState: listener, dispose() {} };
+    state.panel = { active: true, visible: true, webview: {
+      onDidReceiveMessage: fn => { state.click = fn; return listener(); },
+      postMessage: message => state.posts.push(structuredClone(message)),
+    }, onDidDispose: listener, onDidChangeViewState: fn => {
+      state.switchTab = visible => {
+        state.panel.visible = state.panel.active = visible;
+        fn({ webviewPanel: state.panel });
+      };
+      return listener();
+    }, dispose() {} };
+    return state.panel;
   };
   const context = { subscriptions: [] };
   t.after(() => {
@@ -186,7 +201,7 @@ async function rangeFixture(t, external = false) {
   });
   registerRange(context, async data => {
     const { raw, fingerprint } = await readRangeReport(data.rangeReport);
-    if (data.display) return { html: "test", projection: JSON.parse(rangeReport(raw)), family: "ipv6",
+    if (data.display) return { html: "test", projection: JSON.parse(rangeReport(raw)), family: ports ? "ipv4" : "ipv6",
       labels: ["UDP 52", "UDP 53", ""], fingerprint };
     assert.equal(data.fingerprint, fingerprint);
     if (!data.action) {
@@ -195,14 +210,133 @@ async function rangeFixture(t, external = false) {
     }
     commands.push(data.action);
     const result = JSON.parse(data.action === "copy" ? rangePacket(raw, data.index)
+      : data.action === "point" ? rangePointReplay(raw, data.index, data.row, data.column, data.before, data.after)
       : rangeReplay(raw, data.index, data.before, data.after));
     if (result.error) throw new Error(result.error);
+    if (data.action === "point") state.onPoint?.(result);
     return result;
   });
-  assert.equal((await command.openRangeReport(report)).counts.lost, "1");
+  assert.equal((await command.openRangeReport(report)).counts.lost, ports ? "2" : "1");
   const { fingerprint } = await readRangeReport(report.fsPath);
   state.locate = () => command.locateRangePacket(1, fingerprint, left, right);
+  state.point = () => command.locateRangePoint(5, 3, 1, fingerprint, left, right);
   return state;
+}
+
+test("P18 only the exact point in the live panel can recall a prior check without performing an action", async t => {
+  const s = await rangeFixture(t, false, true);
+  const recall = { action: "recall", index: 5, row: 3, column: 1 };
+  const old = s.click;
+  await old(recall);
+  assert.deepEqual(s.posts, []);
+  s.switchTab(false);
+  assert.equal(await s.point(), true);
+  assert.deepEqual(s.posts, []);
+  s.switchTab(true);
+  await waitFor(() => s.posts.length === 1);
+  const [result] = s.posts.splice(0);
+  assert.deepEqual(result, { ...recall, action: "lastCheck", text: result.text });
+  assert.match(result.text, /上次核对.*未重新复算[\s\S]+192\.0\.2\.3:42000.*ACCEPT 第 3 行.*DROP 第 2 行.*未核实整格/);
+  assert.ok(!result.text.includes(s.left.fsPath));
+  for (const diff of [{ row: 2 }, { index: 7 }, { row: -1 }, { column: "1" }, { path: s.left.fsPath }, { text: "ok" }]) {
+    await old({ ...recall, ...diff });
+  }
+  assert.deepEqual(s.posts, []);
+  await old(recall);
+  assert.deepEqual(s.posts.splice(0), [result]);
+  assert.equal(s.showing, 2);
+  assert.deepEqual(s.commands, ["point"]);
+  assert.deepEqual(s.writes, []);
+  await command.openRangeReport(s.report);
+  await old(recall);
+  await s.click(recall);
+  assert.deepEqual(s.posts, []);
+});
+
+test("P18 cancel, retry, selection change, edits and source replacement discard the last check", async t => {
+  const s = await rangeFixture(t, false, true);
+  const recall = { action: "recall", index: 5, row: 3, column: 1 };
+  const picks = [s.left, undefined, s.left, s.right];
+  t.mock.method(window, "showOpenDialog", () => [picks.shift()]);
+  assert.equal(await s.point(), true);
+  assert.equal(await s.click({ ...recall, action: "point" }), false);
+  assert.equal(s.posts.at(-1).text, "");
+  const count = s.posts.length;
+  await s.click(recall);
+  assert.equal(s.posts.length, count);
+  assert.equal(await s.click({ ...recall, action: "point" }), true);
+  assert.equal(picks.length, 0);
+  s.edit({ document: { uri: s.left }, contentChanges: [{}] });
+  assert.match(s.posts.at(-1).text, /失效/);
+  assert.equal(await s.point(), true);
+  await s.click({ action: "forget" });
+  assert.equal(s.posts.at(-1).text, "");
+  assert.equal(await s.point(), true);
+  await fs.appendFile(s.right.fsPath, "\n");
+  s.diskChange(s.right);
+  assert.match(s.posts.at(-1).text, /失效/);
+  const n = s.posts.length;
+  await s.click(recall);
+  assert.equal(s.posts.length, n);
+  assert.equal(await s.point(), false);
+});
+
+test("P18 returning before a disk event cannot republish a superseded rule snapshot", async t => {
+  const s = await rangeFixture(t, false, true);
+  for (const change of ["dirty alias", "replace", "write"]) {
+    assert.equal(await s.point(), true);
+    s.switchTab(false);
+    s.posts.length = 0;
+    const alias = file(s.left.fsPath + ".alias");
+    if (change === "dirty alias") {
+      await fs.link(s.left.fsPath, alias.fsPath);
+      workspace.textDocuments.push({ uri: alias, isDirty: true });
+    } else if (change === "replace") {
+      await fs.copyFile(s.left.fsPath, s.left.fsPath + ".new");
+      await fs.rename(s.left.fsPath + ".new", s.left.fsPath);
+    } else {
+      await fs.appendFile(s.right.fsPath, "\n");
+    }
+    s.switchTab(true);
+    await s.click({ action: "recall", index: 5, row: 3, column: 1 });
+    await waitFor(() => s.posts.length > 0);
+    assert.ok(s.posts.every(p => p.text.includes("失效")), change);
+    workspace.textDocuments.length = 0;
+  }
+});
+
+test("P18 changing the selection during the first picker stops before the second file", async t => {
+  const s = await rangeFixture(t, false, true);
+  let dialogs = 0;
+  t.mock.method(window, "showOpenDialog", () => {
+    dialogs++;
+    s.click({ action: "forget" });
+    return [s.left];
+  });
+  assert.equal(await s.click({ action: "point", index: 5, row: 3, column: 1 }), false);
+  assert.equal(dialogs, 1);
+  assert.deepEqual([s.commands, s.selections, s.posts], [[], [], []]);
+});
+
+test("P18 a late point result cannot refill a changed selection or a replaced report", async t => {
+  const s = await rangeFixture(t, false, true);
+  s.onPoint = () => s.click({ action: "forget" });
+  assert.equal(await s.point(), false);
+  assert.deepEqual([s.posts, s.notices, s.selections], [[], [], []]);
+  s.onPoint = undefined;
+  assert.equal(await s.point(), true);
+  s.switchTab(false);
+  await fs.appendFile(s.report.fsPath, "\n");
+  s.posts.length = 0;
+  s.switchTab(true);
+  await waitFor(() => s.panel.title?.includes("已过期"));
+  await s.click({ action: "recall", index: 5, row: 3, column: 1 });
+  assert.deepEqual(s.posts, []);
+});
+
+async function waitFor(check) {
+  for (let i = 0; i < 200 && !check(); i++) await new Promise(resolve => setTimeout(resolve, 10));
+  assert.ok(check());
 }
 
 test("switching to a fixed-state report disables scripts, earlier buttons and both palette actions", async t => {
@@ -213,10 +347,88 @@ test("switching to a fixed-state report disables scripts, earlier buttons and bo
   assert.equal((await command.openRangeReport(report)).ctstate, "RELATED");
   assert.equal(state.click, click, "the read-only panel must not register an action handler");
   assert.equal(await click({ action: "copy", index: 1 }), false);
+  assert.equal(await click({ action: "point", index: 1, row: 0, column: 1 }), false);
+  assert.equal(await state.point(), false);
   assert.equal(await command.copyRangePacket(), false);
   assert.equal(await command.locateRangePacket(), false);
   assert.deepEqual(commands, []);
   assert.deepEqual(writes, []);
+});
+
+test("matching matrix indices in two reports cannot authorize a stale button or fill unknowns", async t => {
+  const state = await rangeFixture(t);
+  const open = async folder => {
+    await fs.copyFile(path.join(__dirname, "fixtures/m18", folder, "report.json"), state.report.fsPath);
+    return command.openRangeReport(state.report);
+  };
+  const full = await open("09-ports-41");
+  const oldButton = state.click;
+  const limited = await open("08-ports-13");
+  assert.equal(full.matrix.indices[2][1], 5);
+  assert.equal(limited.matrix.indices[2][1], 5);
+  assert.equal(full.cells[5].kind, "lost");
+  assert.equal(limited.cells[5].kind, "unknown");
+  assert.equal(await oldButton({ action: "copy", index: 5 }), false);
+  assert.equal(await oldButton({ action: "copy", index: 3 }), false); // complete in both
+  assert.equal(await oldButton({ action: "point", index: 3, row: 1, column: 3 }), false);
+  assert.equal(await state.click({ action: "point", index: 5, row: 3, column: 1 }), false);
+  assert.equal(await state.click({ action: "copy", index: 5 }), false);
+  assert.ok(!await state.click({ action: "copy", index: 3, cell: 5 }));
+  assert.ok(!await state.click({ action: "reveal", index: 3 }));
+  assert.deepEqual(state.commands, []);
+  assert.equal(await state.click({ action: "copy", index: 3 }), true);
+  assert.deepEqual(state.writes.map(([p]) => [p.src, p.dport]), [["192.0.2.0", 24]]);
+});
+
+test("point requests require the exact cell, coordinates, current panel and ordered pair", async t => {
+  const state = await rangeFixture(t, false, true);
+  const { click, left, right, notices, selections } = state;
+  const point = { action: "point", index: 5, row: 3, column: 1 };
+  const dialogs = [];
+  let picks = [right, left, left, right];
+  t.mock.method(window, "showOpenDialog", opts => { dialogs.push(opts); return [picks.shift()]; });
+  for (const invalid of [
+    { action: "point", index: 5 }, { ...point, src: "192.0.2.3" }, { ...point, before: left },
+    { ...point, path: left.fsPath }, { ...point, action: "locate" }, { ...point, action: "copy" },
+    { ...point, index: 7 }, { ...point, index: 5.1 }, { ...point, row: 1 }, { ...point, column: 3 },
+    ...[NaN, Infinity, 3.2, -1, 16, 2 ** 32 + 3, "3", null, undefined, [3]].map(row => ({ ...point, row })),
+    ...[false, "1", -1, 4, 1.01, 16, 2 ** 32 + 1].map(column => ({ ...point, column })),
+  ]) assert.ok(!await click(invalid));
+  assert.equal(dialogs.length, 0);
+  assert.equal(await click(point), false, "reversed files");
+  assert.match(state.warnings.at(-1), /摘要/);
+  assert.deepEqual(state.commands, []);
+  assert.equal(await click(point), true);
+  assert.deepEqual(state.commands, ["point"]);
+  assert.deepEqual(state.writes, []);
+  assert.equal(selections.length, 2);
+  assert.match(notices[0], /格 5.*所选包.*192\.0\.2\.3:42000.*198\.51\.100\.20:22.*ACCEPT 第 3 行.*DROP 第 2 行.*未核实整格/);
+  state.onPoint = result => { result.query.src = "192.0.2.2"; };
+  assert.equal(await state.point(), false, "a representative cannot substitute for the requested source");
+  assert.equal(selections.length, 2);
+  assert.equal(notices.length, 1);
+});
+
+test("a point in an external report needs independent trust and an unchanged report and rule pair", async t => {
+  const state = await rangeFixture(t, true, true);
+  const { bindingDigest } = require("../dist/rangeTrust.js");
+  const hashes = await Promise.all([state.report, state.left, state.right].map(async uri =>
+    createHash("sha256").update(await fs.readFile(uri.fsPath)).digest("hex")));
+  const answers = [undefined, bindingDigest(...hashes), "0".repeat(64), bindingDigest(...hashes)];
+  t.mock.method(window, "showInputBox", () => answers.shift());
+  assert.equal(await state.point(), false);
+  assert.equal(await state.point(), true);
+  assert.equal(await state.point(), false);
+  state.onVerify = async () => {
+    if (state.showing === 4) await fs.appendFile(state.right.fsPath, "\n");
+  };
+  assert.equal(await state.point(), false);
+  assert.equal(state.showing, 4);
+  assert.equal(state.selections.length, 2);
+  assert.equal(state.notices.length, 1);
+  await fs.appendFile(state.report.fsPath, "\n");
+  assert.equal(await state.point(), false);
+  assert.equal(state.notices.length, 1);
 });
 
 test("only a successful picker choice remembers a folder for sibling reports", async t => {

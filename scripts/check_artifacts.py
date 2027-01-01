@@ -10,7 +10,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
-from package_playgrounds import DEMOS, check_files, kit_files
+from package_playgrounds import DEMOS, check_files, check_range_host, kit_files
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -24,6 +24,9 @@ def check_range_templates(kit):
                             maxSteps=2, maxTotalSteps=7),
         "10-ssh": dict(src="192.0.2.0/24", dst="198.51.100.20", proto="tcp", sport=42000, dport=22),
     }
+    for case, steps in (("07-ports-12", 12), ("08-ports-13", 13), ("09-ports-41", 41)):
+        expected[case] = dict(src="192.0.2.0/29", dst="198.51.100.20", proto="tcp",
+                              sport=42000, dport=[21, 24], inIface="eth1", maxTotalSteps=steps)
     for case, query in expected.items():
         data = (kit / "moon-fwcheck-range/templates" / f"{case}.json").read_bytes()
         original = ROOT / "vscode-extension/test/fixtures/m18" / case / "query.json"
@@ -33,12 +36,37 @@ def check_range_templates(kit):
 
 
 def check_m19_reports(kit):
-    # Check each filename independently of the producer's selection and checksums.
-    for name in ("related", "related-compact", "missing", "budget"):
-        data = (kit / "moon-fwcheck-range/m19" / f"{name}.json").read_bytes()
-        original = ROOT / "vscode-extension/test/fixtures/m19" / f"{name}.json"
-        if data != original.read_bytes():
-            raise ValueError(f"M19 report differs from the handoff: {name}")
+    # Pin the layout independently of the producer. Compare the delivered
+    # verifier as data, without executing it or requiring an M19 CLI in CI.
+    folder = kit / "moon-fwcheck-range/m19"
+    originals = ROOT / "vscode-extension/test/fixtures/m19"
+    before, after = "examples/compare/ufw-before.v4", "examples/compare/ufw-after.v4"
+    query = "examples/compare/ufw-related.json"
+    reports = ("related.json", "related-compact.json", "missing.json", "budget.json")
+    names = (*reports, before, after, query, "README.md", "verify.py")
+    check_files(folder, names)
+    manifest = (kit / "SHA256SUMS").read_text(encoding="utf-8").splitlines()
+    for name in names:
+        data = (folder / name).read_bytes()
+        if data != (originals / name).read_bytes():
+            raise ValueError(f"M19 file differs from the handoff: {name}")
+        if manifest.count(f"{hashlib.sha256(data).hexdigest()}  moon-fwcheck-range/m19/{name}") != 1:
+            raise ValueError(f"Missing or incorrect M19 checksum: {name}")
+        if name in reports:
+            report = json.loads(data)
+            if (report.get("leftUri"), report.get("rightUri")) != (before, after):
+                raise ValueError(f"Unexpected M19 rule paths or order: {name}")
+    expected = dict(src="192.0.2.10", dst="198.51.100.20", proto="tcp",
+                    sport=42000, dport=[80, 81], ctstate="RELATED")
+    if json.loads((folder / query).read_bytes()) != expected:
+        raise ValueError("Unexpected M19 RELATED query")
+    source = "https://github.com/Dieci-Faust/Moon-Fwcheck/tree/22f268a1a9c86242fde2bf9df34ba166f8835980/examples/compare"
+    if source not in (folder.parent / "SOURCE.txt").read_text(encoding="utf-8").splitlines():
+        raise ValueError("Missing M19 source commit")
+    license_sha = hashlib.sha256((folder.parent / "LICENSE").read_bytes()).hexdigest()
+    if license_sha != "1eb85fc97224598dad1852b5d6483bbcf0aa8608790dcc657a5a2a761ae9c8c6":
+        raise ValueError("Expected the shared M18/M19 Apache-2.0 license")
+    print("PASS M19 source, license, ordered inputs, four reports and offline verifier", flush=True)
 
 
 def unpack(vsix, expected, work):
@@ -129,6 +157,7 @@ const fourAddresses = [{
 CHECK = WORKER + r"""
 import { createHash } from "node:crypto";
 import trust from "./rangeTrust.js";
+import { rangePointReplay } from "./engine.mjs";
 
 function stops(report, pair) {
   const source = report.sources[pair.batch ?? 0];
@@ -173,7 +202,7 @@ assert.equal(witness.packets[4].access, "lost");
 assert.deepEqual(stops(policy, witness.packets[4]), stops(policy, policy.packets[0]));
 console.log("PASS downloaded preview: four unchanged samples, SSH loss only on #5");
 
-// Read only the two handoff examples in the downloaded kit. Check that the
+// Read only the handoff examples in the downloaded kit. Check that the
 // VSIX recognizes the original bytes in order, then use its actual worker.
 async function checkRange(name, index, family, counts, packet, positions) {
   const folder = join(dir, "moon-fwcheck-range", name);
@@ -181,7 +210,7 @@ async function checkRange(name, index, family, counts, packet, positions) {
   const suffix = family === "ipv6" ? ".v6" : ".v4";
   const before = await readFile(join(folder, "before" + suffix), "utf8");
   const after = await readFile(join(folder, "after" + suffix), "utf8");
-  const { fingerprint, projection } = await runWorker({ rangeReport, display: true });
+  const { fingerprint, projection, html } = await runWorker({ rangeReport, display: true });
   const sha = bytes => createHash("sha256").update(bytes).digest("hex");
   assert.equal(fingerprint, sha(await readFile(rangeReport)));
   assert.equal(trust.knownReport(fingerprint), true);
@@ -191,7 +220,7 @@ async function checkRange(name, index, family, counts, packet, positions) {
   const select = { rangeReport, fingerprint, index };
   assert.deepEqual(await runWorker({ ...select, action: "copy" }), { family, packets: [packet] });
   assert.deepEqual(await runWorker({ ...select, action: "locate", before, after }), positions);
-  return { folder, before, after, family };
+  return { folder, before, after, family, projection, fingerprint, html };
 }
 
 await checkRange("05-budget-7", 1, "ipv6",
@@ -199,14 +228,81 @@ await checkRange("05-budget-7", 1, "ipv6",
   { src: "2001:db8:1:0:0:0:0:10", dst: "2001:db8:2:0:0:0:0:53", proto: "udp",
     sport: 42000, dport: 53, chain: "FORWARD", inIface: "lan0", outIface: "wan0", maxSteps: 2 },
   { left: { line: 6, start: 0, end: 2 }, right: { line: 3, start: 0, end: 8 } });
-const { folder, ...rangeSsh } = await checkRange("10-ssh", 0, "ipv4",
+const { projection: wide, folder, before: oldSsh, after: newSsh, family: sshFamily } = await checkRange("10-ssh", 0, "ipv4",
   { gained: "0", lost: "255", sameVerdict: "1", unknown: "0" },
   { src: "192.0.2.0", dst: "198.51.100.20", proto: "tcp",
     sport: 42000, dport: 22, chain: "INPUT", maxSteps: 10000 },
   { left: { line: 7, start: 0, end: 2 }, right: { line: 2, start: 0, end: 6 } });
-const rangePreview = await preview(rangeSsh, await readFile(join(folder, "packets.json"), "utf8"));
+assert.equal(wide.matrix, null);
+const rangePreview = await preview({ before: oldSsh, after: newSsh, family: sshFamily },
+  await readFile(join(folder, "packets.json"), "utf8"));
 assert.deepEqual(rangePreview.summary, { verdictChanged: 0, pathChanged: 0, same: 4, undecided: 0 });
 console.log("PASS downloaded M18: trusted pairs, copied packets, FORWARD L7/L4 and SSH L8/L3, four samples same");
+
+// Pick a complete witness in each report, even when neither direction is known.
+const drop = { line: 1, start: 0, end: 6 }, accept = { line: 2, start: 0, end: 2 };
+const gain = { index: 3, steps: 13 }, loss = { index: 5, steps: 20 };
+let confirmed = 0, unknownPoints = 0;
+for (const [name, completed, index, src, dport, totals, firstGained, firstLost, left, right] of [
+  ["07-ports-12", 3, 0, "192.0.2.0", 21, ["0", "0", "6", "26"], null, null, drop, drop],
+  ["08-ports-13", 4, 3, "192.0.2.0", 24, ["2", "0", "6", "24"], gain, null, drop, accept],
+  ["09-ports-41", 12, 5, "192.0.2.2", 22, ["6", "2", "24", "0"], gain, loss, accept, drop],
+]) {
+  const [gained, lost, sameVerdict, unknown] = totals;
+  const kit = await checkRange(name, index, "ipv4", { gained, lost, sameVerdict, unknown },
+    { src, dst: "198.51.100.20", proto: "tcp", sport: 42000, dport, chain: "INPUT", inIface: "eth1",
+      maxSteps: 10000 }, { left, right });
+  const { projection: p, fingerprint } = kit;
+  const rangeReport = join(kit.folder, "report.json");
+  const raw = await readFile(rangeReport, "utf8");
+  const cells = JSON.parse(raw).cells;
+  assert.match(kit.html, /<button data-action="point"/);
+  assert.deepEqual(p.firstGained, firstGained);
+  assert.deepEqual(p.firstLost, firstLost);
+  assert.deepEqual(p.matrix.sources, Array.from({ length: 8 }, (_, i) => "192.0.2." + i));
+  assert.deepEqual(p.matrix.ports, [21, 22, 23, 24]);
+  // Derive each original cell and direction from the fixture rules and budget,
+  // independently of the worker's mapping and aggregate counts.
+  assert.equal(p.matrix.indices.length, 8);
+  assert.equal(p.cells.length, 12);
+  for (let n = 0; n < 8; n++) {
+    assert.equal(p.matrix.indices[n].length, 4);
+    for (let port = 21; port <= 24; port++) {
+      const cell = (n < 2 ? 0 : n < 4 ? 4 : 8) + port - 21;
+      const before = port === 22;
+      const after = (n < 2 || n >= 4) && (port === 22 || port === 24);
+      const kind = cell >= completed ? "unknown" : before === after ? "sameVerdict" : before ? "lost" : "gained";
+      const label = name + " 192.0.2." + n + ":" + port;
+      assert.equal(p.matrix.indices[n][port - 21], cell, label);
+      assert.equal(p.cells[cell].kind, kind, label);
+      const actual = JSON.parse(rangePointReplay(raw, cell, n, port - 21, kit.before, kit.after));
+      if (kind === "unknown") {
+        assert.deepEqual(Object.keys(actual), ["error"], label);
+        assert.match(actual.error, /未知/, label);
+        unknownPoints++;
+        continue;
+      }
+      const sourceIp = "192.0.2." + n;
+      assert.deepEqual(actual.query, { src: sourceIp, dst: "198.51.100.20", proto: "tcp", sport: 42000,
+        dport: port, chain: "INPUT", inIface: "eth1", maxSteps: 10000 }, label);
+      for (const [side, allowed] of [["left", before], ["right", after]]) {
+        const trace = cells[cell][side];
+        const packet = { ...trace.packet, sourceIp, destinationPort: port };
+        assert.deepEqual(actual.traces[side], { ...trace, packet }, label);
+        assert.deepEqual(actual[side], allowed ? accept : drop, label);
+      }
+      // Exercise the actual worker on a non-representative in every report.
+      if (cell === index && n === Number(src.split(".").pop()) + 1) {
+        assert.deepEqual(await runWorker({ rangeReport, fingerprint, action: "point", index,
+          row: n, column: port - 21, before: kit.before, after: kit.after }), actual, label);
+      }
+      confirmed++;
+    }
+  }
+}
+console.log("PASS downloaded P16: 96 cell indices and directions, first gain at 13, first loss at 20, three bound witnesses");
+assert.deepEqual([confirmed, unknownPoints], [46, 50]);
+console.log("PASS downloaded P17: 46 actual queries and both traces, 50 unknown points refused");
 
 let related, relatedPaths;
 for (const name of ["related", "related-compact", "missing", "budget"]) {
@@ -280,7 +376,9 @@ def main():
     with tempfile.TemporaryDirectory(prefix="fwcheck-artifacts-") as temp:
         kit = directory / "moon-fwcheck-vsix"
         vsix = kit / "moon-fwcheck.vsix"
-        unpack(vsix, args.vsix_sha256, Path(temp))
+        dist = Path(temp) / "dist"
+        dist.mkdir()
+        unpack(vsix, args.vsix_sha256, dist)
         expected = kit_files(vsix, {name: directory / ("moon-fwcheck-" + name) for name in DEMOS})
         check_files(kit, expected)
         for name, data in expected.items():
@@ -289,10 +387,13 @@ def main():
         check_range_templates(kit)
         check_m19_reports(kit)
         print("PASS Playgrounds kit, licenses, checksums and standalone demos", flush=True)
+        check_range_host(ROOT / "vscode-extension", Path(temp))
+        print("PASS P17/P18 worker source, host state, view restoration and IPv6 checks against the authenticated VSIX",
+              flush=True)
         command = ["node", "--input-type=module", "-", str(kit)]
         if args.regressions:
             command.append(str(args.regressions.resolve(strict=True)))
-        subprocess.run(command, input=CHECK.encode(), cwd=temp, check=True, timeout=180)
+        subprocess.run(command, input=CHECK.encode(), cwd=dist, check=True, timeout=180)
 
 
 if __name__ == "__main__":

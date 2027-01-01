@@ -1,13 +1,13 @@
 import * as vs from "vscode";
 import { createHash } from "node:crypto";
-import { realpath, stat } from "node:fs/promises";
+import { lstat, realpath, stat } from "node:fs/promises";
 import { unwatchFile, watchFile, type BigIntStats } from "node:fs";
 import { dirname } from "node:path";
 import { readRangeRule, sameBuffer } from "./bundle";
 
 export type Input = {
   uri: vs.Uri; text: string; digest: string; dirty: boolean; version?: number;
-  identity: string; resolved: vs.Uri;
+  identity: string; resolved: vs.Uri; stamp: string;
 };
 // A document URI chooses the editor. Only the file system can tell whether
 // other spellings (including case variants and hard links) share its bytes.
@@ -17,6 +17,22 @@ const limit = 256 * 1024;
 
 function key(info: BigIntStats, resolved: string) {
   return info.ino === 0n ? resolved : `${info.dev}:${info.ino}`;
+}
+
+function stamp(info: BigIntStats) {
+  return [info.dev, info.ino, info.size, info.ctimeNs, info.mtimeNs].join(":");
+}
+
+// Only for the two already watched local originals. Catch changes before
+// delayed watcher notifications without opening either file on tab return.
+export async function sameMetadata(input: Pick<Input, "uri" | "resolved" | "stamp">) {
+  try {
+    const info = await lstat(input.uri.fsPath, { bigint: true });
+    return info.isFile() && stamp(info) === input.stamp &&
+      sameFile(vs.Uri.file(await realpath(input.uri.fsPath)), input.resolved);
+  } catch {
+    return false;
+  }
 }
 
 // An unrelated unsaved document may have no file on disk yet.
@@ -116,7 +132,7 @@ export async function readInput(uri: vs.Uri, strictRule = false): Promise<Input>
     throw new Error("编辑器与磁盘内容不同，请检查文件编码或重新加载");
   }
   const digest = createHash("sha256").update(bytes).digest("hex");
-  return { uri, identity, resolved: vs.Uri.file(path), text: doc?.isDirty ? buffer! : raw,
+  return { uri, identity, stamp: stamp(after), resolved: vs.Uri.file(path), text: doc?.isDirty ? buffer! : raw,
     digest, dirty: !!doc?.isDirty, version: doc?.version };
 }
 

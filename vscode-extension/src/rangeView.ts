@@ -36,9 +36,16 @@ type Report = {
   budget: { stepsUsed: number; maxTotalSteps: number; maxSteps: number; regionsUsed: number; maxRegions: number };
 };
 type Row = { kind: Kind; count: string };
-export type Projection = { counts: Record<Kind, string>; cells: Row[]; ctstate?: CtState } | { inputError: true };
+type First = { index: number; steps: number } | null;
+type RangeProjection = {
+  counts: Record<Kind, string>; cells: Row[]; ctstate?: CtState;
+  firstGained: First; firstLost: First; pathChanged: number[];
+  matrix: { sources: string[]; ports: number[]; indices: number[][] } | null;
+};
+export type Projection = RangeProjection | { inputError: true };
 
-// Report strings are only text, never attributes, script or command links.
+// Raw report strings are text only. Matrix labels use the engine's formatted
+// addresses, numeric ports and indices, and fixed vocabulary.
 function escape(text: string) {
   return text.replace(/[\p{Cc}\p{Cf}]/gu, c => `\\u{${c.codePointAt(0)!.toString(16)}}`)
     .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
@@ -62,12 +69,12 @@ function endpoints({ src, dst, sport, dport }: Region) {
 }
 
 // Only validated IPs, ports and protocol enter plain-text notifications.
-function witness(region: Region, proto: string) {
-  const address = (axis: string[]) => {
-    const value = endpoint(axis[0]!);
+function witness(region: Region, proto: string, src = region.src[0]!, dport = region.dport[0]!) {
+  const address = (ip: string) => {
+    const value = endpoint(ip);
     return value.includes(":") ? `[${value}]` : value;
   };
-  return `${proto.toUpperCase()} ${address(region.src)}:${region.sport[0]} → ${address(region.dst)}:${region.dport[0]}`;
+  return `${proto.toUpperCase()} ${address(src)}:${region.sport[0]} → ${address(region.dst[0]!)}:${dport}`;
 }
 
 export function packetLabels(report: Report, projection: Projection) {
@@ -140,7 +147,7 @@ function path(side: Side, trace: Trace | null, cost: number) {
 }
 
 function sample(region: Region, i: number, model: Report["model"]) {
-  const packet = `代表包　<code>${witness(region, model.proto)}</code>`;
+  const packet = `报告代表包　<code>${witness(region, model.proto)}</code>`;
   if (model.ctstate !== undefined) {
     const flags = [
       model.inIface !== undefined && "<code>--in-iface</code>",
@@ -151,28 +158,100 @@ function sample(region: Region, i: number, model: Report["model"]) {
       <p>用生成报告时的同版 CLI 对两份原始规则分别运行 <code>trace</code>，加上 <code>--ctstate ${escape(model.ctstate)}</code>。
       沿用上方的地址族、入口链和单包步数上限。${flags ? `按上方接口名填写 ${flags}。` : "无需传入接口参数。"}</p></div>`;
   }
-  return `<div class="sample">${packet}
-      <small>取各区间的起始值，仅复查这一个包。</small></div>
+  return `<section class="sample">${packet}
+    <small>取各区间的起始值。下方是报告中这个包的原始路径。</small>
     <div class="actions">
       <button data-action="copy" data-index="${i}" title="复制给 CLI compare 使用的单条查询数组">复制代表包</button>
-      <button data-action="locate" data-index="${i}" title="选择两份原始规则，核对并定位此包的停止行">复算并定位</button>
-      <small>复制的 JSON 供命令行 compare 使用（--family ${model.family}），不能导入「比较两版」。</small>
-    </div>`;
+      <button data-action="locate" data-index="${i}" title="选择两份原始规则，核对并定位代表包的停止行">复算代表包并定位</button>
+    </div>
+    <small>复制的 JSON 供命令行 compare 使用（--family ${model.family}），不能导入「比较两版」。</small></section>`;
 }
 
-function cell(item: Cell, i: number, { kind, count }: Row, first: boolean, expanded: boolean, { model, budget }: Report) {
+function cell(item: Cell, i: number, projection: RangeProjection, expanded: boolean, report: Report) {
+  const { kind, count } = projection.cells[i]!;
+  const { model, budget, firstDifference } = report;
   const { reason, left, right } = item;
   const result = reason ? reasons[reason.kind] :
     `${escape(left!.outcome.verdict)} → ${escape(right!.outcome.verdict)}`;
+  const pathChange = projection.pathChanged.includes(i) ? " · 仅路径变化" : "";
   const detail = reason ? `<p class="reason">${reason.side ? sides[reason.side] + " · " : ""}${reasons[reason.kind]}
     <code>${reason.kind}</code><br>${unknownHint(item, budget)}</p>` : "";
-  return `<details class="${kind}"${expanded ? " open" : ""}>
-    <summary><b>格 ${i}${first ? " · 首差" : ""}</b>　<strong>${labels[kind]}</strong>　${result}
+  return `<details class="${kind}"${expanded ? " open" : ""} id="cell-${i}">
+    <summary><b>格 ${i}${i === firstDifference ? " · 首差" : ""}</b>　<strong>${labels[kind]}</strong>　${result}${pathChange}
       <span class="weight">${count} 个组合</span>
       <span class="endpoints">${endpoints(item.region)}</span></summary>
+    <div class="packets">${reason ? "" : sample(item.region, i, model)}</div>
     ${detail}<div class="paths">${path("left", left, item.leftSteps)}${path("right", right, item.rightSteps)}</div>
-    ${reason ? "" : sample(item.region, i, model)}
     </details>`;
+}
+
+function directions(report: Report, projection: RangeProjection, ready: boolean) {
+  const { firstGained, firstLost, pathChanged, counts } = projection;
+  const stop = (trace: Trace) => `${escape(trace.outcome.verdict)} · 第 ${trace.stopSpan.line} 行`;
+  function first(kind: "gained" | "lost", point: First) {
+    const title = `首次${labels[kind]}`;
+    if (!point) {
+      return `<section><b>${title}</b>　${counts.unknown === "0" ? "未出现" : "尚未确认"}</section>`;
+    }
+    const { index, steps } = point;
+    const item = report.cells[index]!;
+    const label = `格 ${index} · 累计 ${steps} 步`;
+    const link = ready ? `<button data-cell="${index}" aria-controls="cell-${index}">${label} · 查看路径</button>` : label;
+    return `<section class="${kind}"><strong>${title}</strong>　${link}
+      <div>左 ${stop(item.left!)} → 右 ${stop(item.right!)}</div></section>`;
+  }
+  const also = pathChanged.length ? ` 另有 ${pathChanged.length} 格仅路径变化，归在「动作未变」。` : "";
+  const scope = projection.matrix ? "筛选仅影响详情，矩阵保持完整。" : "筛选仅影响详情。";
+  return `<div class="directions">${first("gained", firstGained)}${first("lost", firstLost)}</div>
+    <p class="hint">按报告原序累计两侧步数，含中断开销。${scope}${also}</p>`;
+}
+
+// MoonBit has already bounded each axis and mapped every pair to a validated
+// rectangle. Rendering must not infer unseen combinations from axis summaries.
+function matrixView(report: Report, projection: RangeProjection, ready: boolean) {
+  const { matrix, cells } = projection;
+  if (!matrix) {
+    return `<p class="hint">区间视图 · 仅当目的地址和源端口固定，且来源地址和目的端口各不超过 16 个时展示矩阵。</p>`;
+  }
+  const { sources, ports, indices } = matrix;
+  const instructions = ready
+    ? "点选组合查看所选包和原格详情。完整格可分别复算所选包与代表包。Tab 进入矩阵，方向键移动，Enter 查看。"
+    : "按格号对照下方详情。勾选对应类别，展开原格查看证据。";
+  const rows = indices.map((row, r) => {
+    const source = endpoint(sources[r]!);
+    const values = row.map((index, c) => {
+      const { kind } = cells[index]!;
+      const { left, reason } = report.cells[index]!;
+      const text = kind === "sameVerdict" ? (left!.outcome.verdict === "ACCEPT" ? "仍放行" : "仍丢弃") : labels[kind];
+      const hint = reason ? reasons[reason.kind] : projection.pathChanged.includes(index) ? "仅路径变化" : "";
+      const description = `${source}，目的端口 ${ports[c]}，${text}，格 ${index}${hint ? "，" + hint : ""}`;
+      const value = `<strong>${text}</strong> 格 ${index}`;
+      const content = ready
+        ? `<button data-cell="${index}" aria-controls="cell-${index}" aria-label="${description}"
+            title="${description}" tabindex="${r || c ? -1 : 0}">${value}
+            <code hidden>${witness(report.region, report.model.proto, sources[r]!, ports[c]!)}</code></button>`
+        : `<span aria-describedby="cell-${index}" title="${description}">${value}</span>`;
+      return `<td class="${kind}" data-index="${index}">${content}</td>`;
+    }).join("");
+    return `<tr><th scope="row"><code>${source}</code></th>${values}</tr>`;
+  }).join("");
+  const selection = ready ? `<template id="matrix-selection">
+    <section class="selection">
+      <b>所选包 · 格 <span></span></b>　<code></code>
+      <small>选择旧版和新版原件，核对所选包的两侧路径。单包结果不能证明整格。</small>
+      <p class="last-check" role="status"></p>
+      <div class="actions"><button data-action="point">复算所选包并定位</button>
+        <button class="back">返回矩阵</button></div>
+    </section>
+  </template>` : "";
+  return `${selection}<h2 id="matrix-title">来源地址 × 目的端口 <small>${sources.length} × ${ports.length}</small></h2>
+    <p class="hint" id="matrix-help">${instructions}</p>
+    <div class="table-scroll" role="region" aria-labelledby="matrix-title"${ready ? "" : ' tabindex="0"'}>
+      <table class="matrix" aria-labelledby="matrix-title" aria-describedby="matrix-help">
+        <thead><tr><th scope="col">来源地址</th>${ports.map(p => `<th scope="col">${p}</th>`).join("")}</tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>`;
 }
 
 function interfaceName(name?: string) {
@@ -184,6 +263,7 @@ function content(report: Report, projection: Projection) {
     return `<h1>策略输入错误</h1><p>这份报告仅有诊断，没有范围裁决。</p>${diagnostics(report.diagnostics)}`;
   }
   const { counts, cells } = projection;
+  const ready = actionable(projection);
   const { model, budget, firstDifference, verdict } = report;
   const state = model.ctstate === undefined ? "" :
     `<p class="state"><b>固定连接状态 ${escape(model.ctstate)} · 只读</b><br>
@@ -201,14 +281,16 @@ function content(report: Report, projection: Projection) {
     <div class="endpoints">${endpoints(report.region)}</div>
     <p>总步数 <b>${budget.stepsUsed} / ${budget.maxTotalSteps}</b>　单包上限 ${budget.maxSteps} 步　已分配 ${budget.regionsUsed} / ${budget.maxRegions} 格</p>
     <small>左侧　${escape(report.leftUri)}　　右侧　${escape(report.rightUri)}</small>
-    <h2>按组合数筛选 <small>来源 × 目的 × 源端口 × 目的端口</small></h2>
+    <h2>按组合数筛选 <small>来源 × 目的 × 源端口 × 目的端口</small>
+      ${counts.unknown === "0" ? "" : `<span class="pending">仍有 ${counts.unknown} 个组合未知</span>`}</h2>
     <div class="filters">${filters}</div>
     <p class="hint">${countingHint(report, cells, counts)}</p>
     ${diagnostics(report.diagnostics)}
-    <h2>共 ${cells.length} 格${firstDifference === null ? "" : `　首差在格 ${firstDifference}`}
-      ${counts.unknown === "0" ? "" : `<span class="pending">仍有 ${counts.unknown} 个组合未知</span>`}</h2>
+    ${directions(report, projection, ready)}
+    ${matrixView(report, projection, ready)}
+    <h2>共 ${cells.length} 格${firstDifference === null ? "" : `　首差在格 ${firstDifference}`}</h2>
     <div class="cells">
-      ${report.cells.map((item, i) => cell(item, i, cells[i]!, i === firstDifference, i === expanded, report)).join("")}
+      ${report.cells.map((item, i) => cell(item, i, projection, i === expanded, report)).join("")}
       <p class="empty">当前筛选下没有格子。勾选上方类别可查看对应路径。</p>
     </div>
     <footer>格号从 0 开始，行号从 1 开始。组合数仅描述给定条件下的模型范围，不能据此判断实际流量或服务可达性。</footer>`;
@@ -221,8 +303,8 @@ export function actionable(projection: Projection) {
 export function rangeHtml(filename: string, report: Report, projection: Projection) {
   const nonce = randomBytes(16).toString("hex");
   const ready = actionable(projection);
-  // No report data enters this script. Only the original numeric cell index
-  // crosses the boundary, scoped to the panel that received the click.
+  // No report data enters this script. Only actions and numeric indices cross
+  // the boundary. The host reconstructs the actual packet from its snapshot.
   const controls = ready ? `<script nonce="${nonce}">
     const vscode = acquireVsCodeApi();
     document.querySelectorAll('button[data-action]').forEach(button => {
@@ -230,6 +312,142 @@ export function rangeHtml(filename: string, report: Report, projection: Projecti
         vscode.postMessage({ action: button.dataset.action, index: Number(button.dataset.index) });
       });
     });
+    // A fresh render has its own scope, even when identical bytes are reopened.
+    const scope = '${randomBytes(16).toString("hex")}';
+    const matrix = [], filters = [...document.querySelectorAll('.filters input')];
+    let entry, selection, atMatrix = false;
+    function save() {
+      if (!selection) return;
+      const { index, row, column, target } = selection;
+      vscode.setState({ scope, index, row, column, open: target.open,
+        filters: filters.map(f => f.checked), tab: matrix.indexOf(entry), atMatrix });
+    }
+    function enter(button) {
+      if (entry === button) return;
+      if (entry) entry.tabIndex = -1;
+      entry = button;
+      button.tabIndex = 0;
+    }
+    function selectPoint(button, target, filter) {
+      const cell = button.closest('td');
+      const index = Number(button.dataset.cell);
+      const row = cell.parentElement.rowIndex - 1, column = cell.cellIndex - 1;
+      const view = document.getElementById('matrix-selection').content.firstElementChild.cloneNode(true);
+      const current = { view, target, index, row, column, listening: false };
+      view.querySelector('span').textContent = button.dataset.cell;
+      view.querySelector('code').textContent = button.querySelector('code').textContent;
+      const point = view.querySelector('[data-action="point"]');
+      if (target.className === 'unknown') {
+        point.remove();
+        view.querySelector('small').textContent = '原格未知，无法复算所选包。请查看下方原因。';
+      } else {
+        point.addEventListener('click', () => {
+          if (current !== selection || !target.open || !filter.checked) return;
+          current.listening = true;
+          view.querySelector('.last-check').textContent = '';
+          atMatrix = false;
+          save();
+          vscode.postMessage({ action: 'point', index, row, column });
+        });
+      }
+      view.querySelector('.back').addEventListener('click', () => {
+        if (current !== selection) return;
+        button.focus();
+        button.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      });
+      target.querySelector('.packets').prepend(view);
+      selection = current;
+    }
+    document.querySelectorAll('button[data-cell]').forEach(button => {
+      const inMatrix = button.hasAttribute('tabindex');
+      if (inMatrix && button.tabIndex === 0) entry = button;
+      if (inMatrix) {
+        matrix.push(button);
+        button.addEventListener('focus', () => {
+          enter(button);
+          atMatrix = true;
+          save();
+        });
+      }
+      button.addEventListener('click', () => {
+        if (selection?.listening) vscode.postMessage({ action: 'forget' });
+        selection?.view.remove();
+        selection = undefined;
+        atMatrix = false;
+        const target = document.getElementById('cell-' + button.dataset.cell);
+        const filter = document.getElementById(target.className);
+        filter.checked = true;
+        if (inMatrix) {
+          enter(button);
+          selectPoint(button, target, filter);
+        }
+        target.open = true;
+        if (inMatrix) save();
+        else if (matrix.length) vscode.setState(undefined);
+        target.querySelector('summary').focus();
+        target.scrollIntoView({ block: 'start' });
+      });
+      if (!inMatrix) return;
+      button.addEventListener('keydown', event => {
+        const move = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] };
+        if (!Object.hasOwn(move, event.key)) return;
+        event.preventDefault();
+        const [dr, dc] = move[event.key];
+        const cell = button.closest('td');
+        const row = button.closest('table').rows[cell.parentElement.rowIndex + dr];
+        const next = row?.cells[cell.cellIndex + dc]?.querySelector('button');
+        next?.focus();
+      });
+    });
+    // Use only the current, checked DOM. Never persist text, a file, a trust
+    // decision or a result. Restoring the display cannot invoke a button.
+    function restore(s) {
+      const keys = ['scope','index','row','column','open','filters','tab','atMatrix'];
+      if (!s || typeof s !== 'object' || Array.isArray(s) || Object.keys(s).length !== keys.length ||
+          !keys.every(k => Object.hasOwn(s,k)) || s.scope !== scope ||
+          !Number.isSafeInteger(s.index) || s.index < 0 || s.index >= 260 ||
+          ![s.row,s.column].every(n => Number.isSafeInteger(n) && n >= 0 && n < 16) ||
+          !Number.isSafeInteger(s.tab) || s.tab < 0 || s.tab >= matrix.length ||
+          typeof s.open !== 'boolean' || typeof s.atMatrix !== 'boolean' ||
+          !Array.isArray(s.filters) || s.filters.length !== filters.length ||
+          !filters.every((_,i) => typeof s.filters[i] === 'boolean')) return;
+      const row = matrix[0].closest('table').rows[s.row + 1];
+      const button = row?.cells[s.column + 1]?.querySelector('button');
+      const target = document.getElementById('cell-' + s.index);
+      if (!button || !matrix.includes(button) || Number(button.dataset.cell) !== s.index || !target) return;
+      const filter = document.getElementById(target.className);
+      filters.forEach((f,i) => { f.checked = s.filters[i]; });
+      enter(matrix[s.tab]);
+      target.open = s.open;
+      selectPoint(button, target, filter);
+      atMatrix = s.atMatrix;
+      if (atMatrix) entry.focus();
+      else if (s.open && filter.checked) {
+        selection.view.querySelector('.back').focus();
+        target.scrollIntoView({ block: 'start' });
+      }
+      if (target.className !== 'unknown') {
+        selection.listening = true;
+        vscode.postMessage({ action: 'recall', index: s.index, row: s.row, column: s.column });
+      }
+    }
+    if (matrix.length) {
+      // A retained document may miss the host's invalidation while hidden.
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden && selection) selection.view.querySelector('.last-check').textContent = '';
+      });
+      filters.forEach(f => f.addEventListener('change', save));
+      document.querySelectorAll('details').forEach(d => d.addEventListener('toggle', () => {
+        if (selection?.target === d) save();
+      }));
+      window.addEventListener('message', ({data}) => {
+        if (!selection?.listening || data?.action !== 'lastCheck' ||
+            data.index !== selection.index || data.row !== selection.row ||
+            data.column !== selection.column || typeof data.text !== 'string') return;
+        selection.view.querySelector('.last-check').textContent = data.text;
+      });
+      restore(vscode.getState());
+    }
   </script>` : "";
   return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-${nonce}'; ${ready ? `script-src 'nonce-${nonce}'; ` : ""}base-uri 'none'; form-action 'none'">
@@ -246,7 +464,7 @@ export function rangeHtml(filename: string, report: Report, projection: Projecti
     code, h1 small { font-family: var(--vscode-editor-font-family, monospace) }
     .model, .model b { font-size: 1.08em }
     .state { border-left: 3px solid var(--accent); padding-left: 10px }
-    .filters, .paths, .endpoints { display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)) }
+    .filters, .paths, .endpoints, .directions { display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)) }
     .endpoints { gap: 0 12px; color: var(--muted) } code { color: var(--vscode-foreground) }
     .filters { grid-template-columns: repeat(4, minmax(0, 1fr)) }
     label { padding: 9px 12px; border: 1px solid var(--edge); border-radius: 5px; cursor: pointer }
@@ -264,14 +482,36 @@ export function rangeHtml(filename: string, report: Report, projection: Projecti
     .weight { float: right; color: var(--muted); max-width: 100% }
     .paths, .reason { margin: 0 12px 14px }
     .hint { color: var(--muted); font-size: .95em }
-    .sample { margin: 0 12px 8px } .sample small { display: inline-block }
-    .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 12px 16px }
-    .actions small { flex: 1 1 230px }
+    .packets { display: grid; gap: 8px; margin: 0 12px }
+    .packets:has(.selection):has(.sample) { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+    .packets > * { min-width: 0; margin-bottom: 12px }
+    .packets small { display: block }
+    .selection { border-left: 2px solid var(--accent); padding-left: 10px }
+    .last-check:empty { display: none }
+    .last-check { white-space: pre-line }
+    .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 6px 0 }
     button { background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground);
       padding: 4px 12px; border: 1px solid var(--vscode-button-border,transparent); border-radius: 3px;
       cursor: pointer; font: inherit }
     button:hover { background: var(--vscode-button-secondaryHoverBackground) }
     button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px }
+    .directions { margin-top: 1em }
+    .directions section { padding: 8px 12px; border-left: 2px solid var(--edge); background: var(--vscode-textCodeBlock-background) }
+    .directions button { color: var(--accent); background: none; border: none; padding: 0; text-decoration: underline }
+    .directions div { margin-top: .25em }
+    .table-scroll { overflow-x: auto; scroll-padding-inline-start: 10em }
+    .table-scroll:focus-visible { outline: 1px solid var(--vscode-focusBorder) }
+    .matrix { border-spacing: 3px; width: 100%; text-align: center }
+    .matrix th { color: var(--muted); font-weight: normal; padding: .3em }
+    .matrix th:first-child { position: sticky; left: 0; background: var(--vscode-editor-background);
+      text-align: left; width: 9em; min-width: 8em; max-width: 9em }
+    .matrix td { padding: 0 }
+    .matrix button, .matrix span { display: block; width: 100%; box-sizing: border-box; white-space: nowrap;
+      padding: .35em .65em; background: var(--vscode-textCodeBlock-background); color: var(--vscode-foreground) }
+    .matrix button:hover, .matrix button:focus { background: var(--vscode-list-hoverBackground) }
+    .matrix button:focus-visible { outline-offset: -1px }
+    .matrix .sameVerdict strong { font-weight: normal }
+    .matrix .gained, .matrix .lost { background: var(--vscode-list-inactiveSelectionBackground) }
     .paths section { padding: 9px 12px; border-left: 2px solid var(--accent); background: var(--vscode-textCodeBlock-background) }
     ol { padding-left: 1.75em; margin: 4px 0 0 } li::marker { color: var(--muted) }
     footer { border-top: 1px solid var(--edge); padding: 1em 0 }
@@ -279,7 +519,10 @@ export function rangeHtml(filename: string, report: Report, projection: Projecti
       body:has(#${k}:checked) .cells:has(.${k}) .empty { display: none }`).join("\n")}
     @media(max-width: 740px) {
       .filters { grid-template-columns: repeat(2, minmax(0, 1fr)) }
-      .paths, .endpoints { grid-template-columns: minmax(0, 1fr) } .weight { float: none; display: block }
+      .paths, .endpoints, .directions, .packets:has(.selection):has(.sample) { grid-template-columns: minmax(0, 1fr) }
+      .weight { float: none; display: block }
+      .matrix button, .matrix span { padding: .3em .45em }
+      .matrix strong { display: block }
     }
   </style></head><body>
   <header><span>范围比较　·　${escape(filename)}${report.format === "fwcheck-range-steps-v1" ? "　·　紧凑报告" : ""}</span><b>外部报告，未复算</b></header>

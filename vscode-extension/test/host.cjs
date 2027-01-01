@@ -648,11 +648,55 @@ async function checkRangeReport(dir, opened) {
     assert.equal(await choose(), false);
   });
   assert.equal((await choose()).cells[0].kind, "lost");
+  if (process.env.FWCHECK_WINDOW === "empty") {
+    // Use the installed extension and the original report digests. Cell 3
+    // occurs in all three documents, but only two can confirm a gain.
+    const sample = budget => path.join(fixtures, budget, "report.json");
+    const early = await choose(sample("07-ports-12"));
+    assert.deepEqual([early.firstGained, early.firstLost], [null, null]);
+    const partial = sample("08-ports-13");
+    const some = await choose(partial);
+    const gain = { index: 3, steps: 13 };
+    assert.deepEqual([some.firstGained, some.firstLost], [gain, null]);
+    const full = sample("09-ports-41");
+    const [before, after] = ["before.v4", "after.v4"].map(f => vscode.Uri.file(path.join(path.dirname(full), f)));
+    const locatePoint = async (report, index, row, column, a = before, b = after) =>
+      commands.executeCommand("moon-fwcheck.locateRangePoint", index, row, column,
+        createHash("sha256").update(await fs.readFile(report)).digest("hex"), a, b);
+    assert.equal(await locatePoint(partial, 5, 3, 1), false, "no point replay for an unknown cell");
+    const complete = await choose(full);
+    assert.deepEqual([complete.firstGained, complete.firstLost], [gain, { index: 5, steps: 20 }]);
+    const locateCell = async (index, report) => commands.executeCommand("moon-fwcheck.locateRangePacket", index,
+      createHash("sha256").update(await fs.readFile(report)).digest("hex"), before, after);
+    assert.equal(await locateCell(3, partial), false, "the same number cannot authorize another report");
+    const { indices } = complete.matrix;
+    assert.deepEqual([indices[0][3], indices[2][1], indices[2][3]], [3, 5, 7]);
+    assert.equal(await locatePoint(partial, 3, 1, 3), false, "different report, same known cell");
+    assert.equal(await locatePoint(full, 5, 2, 3), false, "coordinate belongs to cell 7");
+    assert.equal(await locatePoint(full, 7, 2, 3, after, before), false, "reversed files despite identical paths");
+    for (const [index, tokens, row, column] of [
+      [indices[0][3], [":INPUT", "-A"]], [indices[2][1], ["-A", ":INPUT"]],
+      [5, ["-A", ":INPUT"], 3, 1], [7, [":INPUT", ":INPUT"], 2, 3],
+    ]) {
+      assert.equal(row === undefined ? await locateCell(index, full) : await locatePoint(full, index, row, column), true);
+      const editors = [before, after].map(uri =>
+        window.visibleTextEditors.find(e => e.document.uri.toString() === uri.toString()));
+      assert.notEqual(editors[0].viewColumn, editors[1].viewColumn);
+      editors.forEach(({ document, selection }, i) => {
+        opened.push(document);
+        checkRange(document, selection, tokens[i] === "-A" ? 2 : 1, 0, tokens[i].length, tokens[i]);
+      });
+    }
+    console.log("PASS installed P16: original cells 3 and 5, both verdicts, cross-report digest rejected");
+    console.log("PASS installed P17: .3:22 and .2:24 both selections, unknown, order and membership checked");
+  }
   const fixed = path.join(dir, "关联状态 # 1.json");
   await fs.copyFile(path.join(fixtures, "../m19/related-compact.json"), fixed);
   assert.equal(JSON.parse(await fs.readFile(fixed, "utf8")).format, "fwcheck-range-steps-v1");
   const related = await choose(fixed);
   assert.equal(related.ctstate, "RELATED");
+  assert.equal(await commands.executeCommand("moon-fwcheck.locateRangePoint", 0, 0, 1,
+    createHash("sha256").update(await fs.readFile(fixed)).digest("hex"), vscode.Uri.file(file), vscode.Uri.file(file)), false);
   assert.deepEqual(related.cells, [{ kind: "lost", count: "2" }]);
   await waitForTab(path.basename(fixed));
   await fs.appendFile(fixed, "\n");
