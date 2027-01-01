@@ -35,10 +35,12 @@ class PackageTest(unittest.TestCase):
             const host = require("../dist/range.js");
             test("P17 locate", () => assert.equal(typeof host.locateRangePoint, "function"));
             test("P18 return", () => assert.equal(host.lastPoint(), 13));
+            test("P20 host copy", () => assert.equal(host.copyCheck(), 13));
         """)
         (self.extension / "test/range.test.cjs").write_bytes(header + b"""
             test("P18 restore", () => assert.match(require("../dist/rangeView.js").rangeHtml(), /result/));
             test("P19 filter", () => assert.match(require("../dist/rangeView.js").rangeHtml(), /filters/));
+            test("P20 copy button", () => assert.match(require("../dist/rangeView.js").rangeHtml(), /copy-check/));
         """)
         (self.extension / "test/point.test.cjs").write_bytes(header + b"""
             test("P18 explain", async () => {
@@ -49,7 +51,7 @@ class PackageTest(unittest.TestCase):
         self.outputs = [(self.root / "_build/Moon-Fwcheck-Playgrounds-0.12.0.zip", []),
                         (self.root / "new/kit", ["--directory", str(self.root / "new/kit")])]
 
-    def stage(self, *, stale=None, same_build=False, matrix_only=False, p17=False, p18=False):
+    def stage(self, *, stale=None, same_build=False, matrix_only=False, p17=False, p18=False, p19=None):
         # Keep the version and package metadata identical for all variants.
         files = {
             "dist/worker.mjs": b"current worker",
@@ -79,6 +81,10 @@ class PackageTest(unittest.TestCase):
                 b'const src =', b'if (raw === "alias") return "IPv6"; const src =')
             if not p18:
                 files["dist/rangeView.js"] = files["dist/rangeView.js"].replace(b'result', b'result filters')
+            if p19 != "state":
+                files["dist/range.js"] += b'exports.copyCheck = () => 13;'
+            if p19 != "range" and not p18:
+                files["dist/rangeView.js"] = files["dist/rangeView.js"].replace(b'filters', b'filters copy-check')
         manifest = json.dumps({"name": "moon-fwcheck", "publisher": "dieci-faust",
                                "version": "0.12.0", "files": list(files)}).encode()
         files.update({"package.json": manifest, "README.md": b"P16"})
@@ -201,6 +207,34 @@ class PackageTest(unittest.TestCase):
                 receiver.unpack(self.vsix, digest, build / "dist")
             with self.assertRaisesRegex(ValueError, r"not ok \d+ - P19 filter"):
                 package.check_range_host(self.extension, build)
+
+    def test_p19_controller_or_view_cannot_ship_or_pass_receipt(self):
+        for suite in ("state", "range"):
+            self.stage(p19=suite)
+            for output, args in self.outputs:
+                with self.assertRaisesRegex(ValueError, r"not ok \d+ - P20"):
+                    self.run_package(args)
+                self.assertFalse(output.exists())
+            with tempfile.TemporaryDirectory() as temp:
+                build = Path(temp)
+                digest = hashlib.sha256(self.vsix.read_bytes()).hexdigest()
+                (build / "dist").mkdir()
+                with patch.object(receiver, "ROOT", self.root):
+                    receiver.unpack(self.vsix, digest, build / "dist")
+                with self.assertRaisesRegex(ValueError, r"not ok \d+ - P20"):
+                    package.check_range_host(self.extension, build)
+
+    def test_p20_checks_must_run_in_both_suites(self):
+        for suite in ("state", "range"):
+            test = self.extension / f"test/{suite}.test.cjs"
+            original = test.read_bytes()
+            try:
+                test.write_bytes(original.replace(b'test("P20', b'test.skip("P20'))
+                self.stage()
+                with self.assertRaisesRegex(ValueError, "No P20 checks ran"):
+                    package.check_range_host(self.extension, self.extension)
+            finally:
+                test.write_bytes(original)
 
     def test_p18_alone_does_not_count_as_a_p19_check(self):
         self.stage()

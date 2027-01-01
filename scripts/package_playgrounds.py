@@ -118,13 +118,16 @@ def check_range_host(extension, build):
     if build != extension:
         # On receipt use the authenticated dist, but only checkout tests and fixtures.
         shutil.copytree(extension / "test/fixtures", build / "test/fixtures")
-    for suite, label in (("state", "P17/P18 host state"), ("range", "P18/P19 view"), ("point", "P18 engine")):
+    for suite, label, required in (
+        ("state", "P17/P18/P20 host state", ("P18", "P20")),
+        ("range", "P18/P19/P20 view", ("P18", "P19", "P20")),
+        ("point", "P18 engine", ("P18",)),
+    ):
         test = f"test/{suite}.test.cjs"
         if build != extension:
             shutil.copyfile(extension / test, build / test)
         # Preserve the entire host suite. Run the targeted lifecycle and IPv6
         # regressions against the actual view and engine via the worker.
-        required = ["P18", "P19"] if suite == "range" else ["P18"]
         args = [] if suite == "state" else [f"--test-name-pattern=^({'|'.join(required)}) "]
         result = subprocess.run(["node", "--test", "--test-reporter=tap", *args, test], cwd=build,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=60)

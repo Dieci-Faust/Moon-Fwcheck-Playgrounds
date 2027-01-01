@@ -2,6 +2,111 @@
 
 2026-12-26 · 基线为 [`Dieci-Faust/moon_fwcheck@0.3.0`](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0)。P1 的[模块清单](../bridges/minimal-consumer/moon.mod)只有这一项依赖。下面列出的其他包用于独立试验。
 
+## P20 所选包复核信息
+
+2027-01-01（UTC） · Windows x64，VS Code 1.151.1，MoonBit 1.0.0-rc3+59b6157b9，Node 26.13.0，npm 11.20.0，Python 3.12.6。开始时 `main` 工作区干净，HEAD 和第四轮注释标签 `checkpoint-2027-01-01-r4` 解引用都为 `edb374c2800bcde2b9624b90be528682de492841`。先读第五轮总目标，写[本仓验收条件](../ROADMAP.md#p20-复制所选包的复核信息)，再复现、实现和复审。[操作说明及复制样例](../bridges/vscode/README.md#p20-复制复核信息)适用于本轮候选。
+
+### P20 原件与候选
+
+**本地只用 `_build/p20-edb374c/verified/` 中的最终候选。** 上一级保留首次走读包和失败证据。候选仍标 0.12.0，使用隔离配置。公开版、P16–P19 和既有构建没有替换。
+
+| 原件 | 原始 SHA-256 |
+| --- | --- |
+| P20 最终 `P20-candidate.zip` | `98c73123c89f12443d23813019207f6ff8b08945d177cf51feacc59f2764748a` |
+| P20 最终 `P20-candidate/moon-fwcheck.vsix` | `c4501fa289545b4e271a970468636cd7691f581a41161daa80049e725a07c59d` |
+| [第四轮主线 Actions](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/53106656190) 的[外层归档](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/53106656190/artifacts/18388496727) | `99d59e45c202465d52392e3847218d543d1eeeb393b3659ac2af36a8fce0acb0` |
+| 第四轮 CI 归档内 VSIX | `8c905e82a471b4304912202ecc8be39df08d0402dd0bbbb3aa9104edf83a72cb` |
+| [本机 P19 最终 VSIX](#p19-候选与复跑) | `e5ce05fad87f45692a7e30a65908f8209e0e1f201f09f524ed4f51281170921a` |
+
+第四轮主线 23/23 通过。CI 摘要及差异取自第四轮交接的内存核对记录，本轮未联网取回 CI 原件。本机 P19 重新计算原始摘要。第四轮两套包 81 个文件中只有 VSIX 及其校验单不同。22 个 VSIX 成员中 19 个相同，`engine.mjs`、`policy.mjs` 各差 22 个指数补零字符，`shield.svg` 差 4 个回车符。每份原件单独核验，不能归一化后代替原始摘要。
+
+### P20 复现与边界
+
+- **先复现。** 在核过摘要的 P19 解包副本上，09 选索引 13，收起仍可见的格 5，再切走切回。220 和 481 CSS 像素都从 SUMMARY 落到 BODY，矩阵入口仍为 13。见本机 `_build/p20-edb374c/repro/{220,481}.log`。最初探针把 BODY 的样式名当标签名，保留该日志并修正识别后重跑。页面桩的七项旧对照通过，新标题与复制按钮测试失败，见 `red-focus.log`、`red-host.log`。
+- **按包授权。** [宿主](../vscode-extension/src/range.ts)在[双侧复算](../bridges/vscode/engine/range_replay.mbt)和两栏定位都成功后才保留结果。复制请求只接收动作、原格号、行列和宿主临时随机值。核对结果、代表包标签和预览文本均来自宿主。换点、重试、关闭或重开使旧结果失效，切走撤销旧按钮，返回只回看仍有效的同点结果。[页面](../vscode-extension/src/rangeView.ts)不持久化凭据或结果。收起时只恢复可见标题，筛选和唯一 Tab 入口单独保留。
+- **确认前后。** 预览前与确认复制后分别复查报告身份及原始摘要、两侧原件身份、真实路径、时间戳与摘要、脏别名、打开的文档及版本。临写前再检查同一面板、复核记录、有效凭据和变更通知。取消不写，切回不会自动追踪或复制。只分享两个包的地址、端口、协议、格号、裁决和行号及范围提示。接口、路径、原文、摘要不导出。接收者仍需取得可信输入才能独立复算。系统接收写入请求之后无法撤回，文件检查和系统剪贴板之间没有跨进程原子保证。
+- **复审修复。** 独立测试在最后一次异步检查返回前插入报告事件或硬链接编辑，发现可能写出旧结论。另有 Windows 大小写路径误报过期、保留页面在隐藏期间错过回看。分别增加通知计数、记录解析后的真实路径、重新可见时只请求回看。再补同点重试与复制重叠的失败，允许重试撤销待确认的复制。见 `late-red.log`、`retry-red.log` 和 `_build/p20-review/final/final.log`。独立 23/23 通过，含确认前、中、后各四种重试或换点、三档逐点和额外 32 次带合成绝对路径和接口名的外部报告检查。
+
+### P20 验收结果
+
+| 层次 | 实测结果 |
+| --- | --- |
+| 本地构建与程序测试 | 从基线归档叠加本轮文件，在新副本构建。七模块 Wasm 和 JS 各 157 项，其中编辑器各 69 项。Node 127/127，Python M19 包、核验器和打包分别 4、5、14 项。首轮四个不接受 `--cli` 的模块去掉该参数后通过，保留 `dev-*-rerun.log`。12 组预览、09 的 32 个查询及 64 条路径与坐标、36 项公开查询、P6–P9 和 P13/P14 通过。P10 离线生成、复验都返回预期的 4，证据完整。 |
+| 07、08、09 | 逐一检查 96 个组合的原格、地址、端口、裁决及位置。已判 6、8、32 个均确认后模拟写一次，未知 26、24、0 个均拒绝。09 格 5 选 `.3:22`、代表 `.2:22`，旧第 3 行 ACCEPT，新第 2 行默认 DROP。固定状态只读、旧面板、异报告和额外消息字段无法导出。 |
+| 实际安装宿主 | 在两份独立配置中安装未插桩的同一 VSIX，空窗口和已有工程都通过。核对安装文件、双栏选区、过期报告和未保存的硬链接编辑。见 `verified/source-host.log`。此项未操作新复制确认框。 |
+| 真实 VS Code 内的合成事件 | 校验 VSIX 后只在临时解包副本注入观察脚本。选择器返回样例原件，取消、确认和剪贴板由桩模拟。两种宽度各重建七次，格 5 可见且收起时焦点为 SUMMARY，隐藏时无焦点请求。双栏实际选中旧第 3 行 `-A`、新第 2 行 `:INPUT`。取消零写入，确认一次且文字与预览相同。返回 13 → 14 后筛选焦点保持，改选格 6 清除旧结果。见 `verified/ui-220-543d2e/host.log` 和 `verified/ui-481-c99bd4/host.log`。 |
+| 无头 Chromium | 实际 worker 页面配模拟 VS Code 接口，宽 220、481，字号 12–16。32 个按钮正反向共 640 次可见性与唯一入口检查通过。另测折叠、隐藏、复制可见性与消息字段、41 种无效状态、三档全部选点。解包后独立运行三套 Node 测试 86/86。见 `_build/p20-browser/candidate-had_u57h/`。 |
+| 净副本接收 | 接收前无 `dist`、`node_modules`。ZIP、目录与解压后 81 个成员一致，80 项内部摘要通过，独立重打 ZIP 原字节一致。M19 复算四份原报告退出 4/4/3/3，左右追踪 0/0。见 `verified/clean.log`。 |
+| 混搭与旧包 | [打包](../scripts/package_playgrounds.py)与[接收](../scripts/check_artifacts.py)要求 P20 宿主、页面两组各自实际运行。独立替换 P16 的 worker/range，P17 的 range/rangeView/engine/input，P18 的 rangeView，P19 的 rangeView/range/input。加五种身份、三种成员异常和公开版及 P16–P19 五份完整旧 VSIX。每组均在生成 ZIP、生成目录、用原摘要接收、重算 VSIX 和内部清单后接收四处拒绝。3 个成功对照、92 个预期拒绝全部符合，见 `_build/p20-mix/run-b6e15d6b/summary.json`。旧版按其当轮可信检出复核。 |
+
+**界面走读与模拟新手。** 新手先问如何选中具体包、如何知道同事会看到什么，又追问「返回时未重新复算」是否会复制已变更的原件结论。初包用 Computer Use 目视确认格 5 两包、结果和两个不同的复制入口。补充页面提示和[先读我](quickstart.txt)后重建，在独立配置重走同一路径，看到收起标题的焦点框、原件检查提示和右栏选区。模拟新手能分别说明两包、双侧结果、确认前后的文件检查、取消与失效重试，也知道不能推断整格。
+
+**未验证。** Computer Use 尝试点击按钮和 Shift+Tab，观察日志未确认桌面输入送达。没有真人从安装、手选文件、Tab、Enter 到系统确认框与粘贴的完整记录。全程只模拟剪贴板，未验证实际系统剪贴板、跨平台、跨机或本轮线上 CI。未运行会临时提交的 P10 包装测试。下一步在隔离桌面、合成样例和隔离剪贴板上补足这条人工流程。
+
+### P20 提交前复验
+
+2027-01-01（UTC）在 Windows 新建 `_build/p20-final-08221522/`，依照[下方命令](#p20-复跑)分别构建和接收。两份副本来自第四轮基线归档和本轮 16 个改动文件，保留原候选及所有旧包。
+
+- 构建副本中编辑器 Wasm、JS 各 69 项通过。执行 `moon info --target wasm,js` 和 `moon fmt` 后，编辑器模块的 29 个受跟踪源码、接口和配置文件均未变。Node 26.13.0 与主线同系列的 Node 24.24.0 分别通过 127 项。重建三套演示并重新打包，ZIP 和 VSIX 均与[最终候选](#p20-原件与候选)逐字节相同。
+- 接收副本无本地扩展构建。原包 81 个文件、80 项内部摘要相符，两版 Node 的接收检查均通过。M19 离线四份报告退出码依次为 4、4、3、3，双侧追踪均为 0。Python 包材料、离线验证和打包回归分别通过 4、5、14 项。未重测图形宿主，远端 CI 及其产物单独验收。
+
+### P20 复跑
+
+在仓库根目录用 PowerShell 7 运行。以下命令只核对本机最终包，接收端从可信检出运行测试。目录须全新，CLI 为既有离线原件。
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
+$env:PYTHONUTF8 = '1'
+$env:npm_config_offline = 'true'
+$v = '_build/p20-edb374c/verified'
+$zip = '98c73123c89f12443d23813019207f6ff8b08945d177cf51feacc59f2764748a'
+$vsix = 'c4501fa289545b4e271a970468636cd7691f581a41161daa80049e725a07c59d'
+if ((Get-FileHash "$v/P20-candidate.zip").Hash -ne $zip) { throw 'ZIP SHA-256' }
+if ((Get-FileHash "$v/P20-candidate/moon-fwcheck.vsix").Hash -ne $vsix) { throw 'VSIX SHA-256' }
+$out = "$v/receive-$([guid]::NewGuid().ToString('N'))"
+Expand-Archive -LiteralPath "$v/P20-candidate.zip" -DestinationPath "$out/moon-fwcheck-vsix"
+foreach ($n in 'replay','policy','capture') {
+    Copy-Item -Recurse -LiteralPath "$v/source/_build/$n-demo" -Destination "$out/moon-fwcheck-$n"
+}
+python -B scripts/check_artifacts.py $out --vsix-sha256 $vsix --regressions "$v/source/_build/review-demo"
+python -I "$out/moon-fwcheck-vsix/moon-fwcheck-range/m19/verify.py" --cli _build/m19-offline-0d9341f/tools/m19/main.wasm --sha256 6ef42745e1b7c67625d9e7fe920241bd928ad97b42f3d9f176017342b915091a
+```
+
+**从源码另建副本。** 在含 P20 的干净新副本中预置七个模块的注册表依赖 `.mooncakes`、npm 离线缓存、固定版 v0.3.0 CLI 和 VS Code。不要复制旧的 `dist`、VSIX、`node_modules` 或模块构建。以下路径以本机从仓库根开始为例。`export.py`、`ui.py`、`probe.cjs` 和混搭脚本仅保留在本机验收目录。其他机器可从含改动的新副本直接执行 `Push-Location` 后的命令，分别指定已核验的本机 CLI 和宿主。
+
+```powershell
+$fresh = 'rerun-' + [guid]::NewGuid().ToString('N').Substring(0,8)
+python -B "$v/export.py" $fresh
+foreach ($m in 'vscode','policy','sarif','mooncap','minimal-consumer','ipset','nftcheck') {
+    Copy-Item -Recurse -LiteralPath "bridges/$m/.mooncakes" -Destination "$v/$fresh/bridges/$m/.mooncakes"
+}
+$cli = (Resolve-Path '_build/fwcheck-v0.3.0.wasm').Path
+$env:VSCODE_EXECUTABLE_PATH = (Resolve-Path 'vscode-extension/_build/vscode-test/vscode-win32-x64-archive-1.151.1/Code.exe').Path
+Push-Location "$v/$fresh"
+try {
+    foreach ($m in 'policy','minimal-consumer','ipset','nftcheck') { python -B scripts/check_consumer.py $m }
+    foreach ($m in 'mooncap','sarif','vscode') { python -B scripts/check_consumer.py $m --cli $cli }
+    foreach ($n in 'replay','policy','capture') { python -B "scripts/check_$n.py" --cli $cli }
+    python -B scripts/check_regressions.py --cli $cli --vsix vscode-extension/_build/moon-fwcheck.vsix
+    npm.cmd --prefix vscode-extension run test:host
+    python -B scripts/test_m19_kit.py
+    python -B scripts/test_m19_verify.py
+    python -B scripts/test_package_playgrounds.py
+    python -B scripts/package_playgrounds.py --directory _build/P20-candidate
+    python -B scripts/package_playgrounds.py
+} finally { Pop-Location }
+```
+
+**本机复现实验。** 沿用上方的 `$v`、`$zip`、`$vsix`。在本仓根目录分别运行，生成的观察副本或接收目录均另起新名。UI 脚本依赖本机窗口布局和缓存的 VS Code，解包后替换文件选择、确认与剪贴板接口，只对观察副本操作。
+
+```powershell
+python -B "$v/receive.py" ("clean-" + [guid]::NewGuid().ToString('N').Substring(0,8)) $zip $vsix
+python -B _build/p20-mix/mix.py "$v/source" "$v/P20-candidate.zip" $zip $vsix
+python -B _build/p20-browser/check-candidate.py "$v/P20-candidate/moon-fwcheck.vsix" $vsix
+foreach ($width in 220,481) { python -B "$v/ui.py" P20-candidate $width $vsix }
+```
+
 ## P19 首次选点和筛选焦点
 
 第四轮跨仓复审用 Node 24 独立重打候选，VSIX 和 ZIP 摘要与下方记录一致。无头 Chromium 复跑 220、481、1024 三种宽度的键盘和鼠标流程。额外发现选中 13 后收起格 5 再重建，可见的标题会失去焦点，转入 [P20](../ROADMAP.md#p20-复制所选包的复核信息)。构建时的补丁只记录 P19 开发工作树，不含后加的复审文档。

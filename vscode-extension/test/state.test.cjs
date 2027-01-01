@@ -165,15 +165,23 @@ async function rangeFixture(t, external = false, ports = false) {
   const listener = () => ({ dispose() {} });
   const commands = [], writes = [], selections = [], warnings = [];
   const state = { report, left, right, commands, writes, selections, warnings, showing: 0, notices: [], posts: [] };
-  t.mock.method(window, "showInformationMessage", text => state.notices.push(text));
+  state.previews = [];
+  t.mock.method(window, "showInformationMessage", (text, options, choice) => {
+    if (!options?.modal) return state.notices.push(text);
+    state.previews.push(options.detail);
+    return state.confirm?.(choice);
+  });
   t.mock.method(workspace, "onDidChangeTextDocument", fn => {
     state.edit ??= fn;
     return listener();
   });
   t.mock.method(workspace, "onDidSaveTextDocument", listener);
-  t.mock.method(workspace, "createFileSystemWatcher", () => watcher(fn => { state.diskChange = fn; }));
+  t.mock.method(workspace, "createFileSystemWatcher", () => watcher(fn => {
+    state.reportEvent ??= fn;
+    state.diskChange = fn;
+  }));
   t.mock.method(window, "showWarningMessage", text => warnings.push(text));
-  t.mock.method(clipboard, "writeText", text => writes.push(JSON.parse(text)));
+  t.mock.method(clipboard, "writeText", text => writes.push(text));
   t.mock.method(window, "showQuickPick", choices => choices.at(-1));
   t.mock.method(window, "showTextDocument", async doc => {
     state.showing++;
@@ -201,8 +209,12 @@ async function rangeFixture(t, external = false, ports = false) {
   });
   registerRange(context, async data => {
     const { raw, fingerprint } = await readRangeReport(data.rangeReport);
-    if (data.display) return { html: "test", projection: JSON.parse(rangeReport(raw)), family: ports ? "ipv4" : "ipv6",
-      labels: ["UDP 52", "UDP 53", ""], fingerprint };
+    if (data.display) {
+      const projection = JSON.parse(rangeReport(raw));
+      const { packetLabels } = require("../dist/rangeView.js");
+      return { html: "test", projection, family: ports ? "ipv4" : "ipv6",
+        labels: packetLabels(JSON.parse(raw), projection), fingerprint };
+    }
     assert.equal(data.fingerprint, fingerprint);
     if (!data.action) {
       await state.onVerify?.();
@@ -223,6 +235,206 @@ async function rangeFixture(t, external = false, ports = false) {
   return state;
 }
 
+function copyRequest(s) {
+  const { token, index, row, column } = s.posts.at(-1);
+  assert.match(token, /^[a-f0-9]{32}$/);
+  return { action: "copyCheck", index, row, column, token };
+}
+
+test("P20 the host previews only the checked pair and writes exactly that text after confirmation", async t => {
+  const s = await rangeFixture(t, false, true);
+  const point = { index: 5, row: 3, column: 1 };
+  assert.ok(!await s.click({ action: "copyCheck", ...point, token: "b".repeat(32) }));
+  assert.ok(await s.point());
+  const request = copyRequest(s);
+  for (const diff of [{ index: 6 }, { row: 2 }, { row: "3" }, { column: 2 }, { token: undefined },
+    { token: "other" }, { token: [request.token] }, { text: "fake" }, { path: s.left.fsPath }]) {
+    assert.ok(!await s.click({ ...request, ...diff }));
+  }
+  assert.deepEqual(s.previews, []);
+  assert.ok(!await s.click(request), "cancel");
+  assert.deepEqual(s.writes, []);
+  s.confirm = choice => choice;
+  assert.ok(await s.click(request));
+  const expected = "格 5 · 已复算所选包 TCP 192.0.2.3:42000 → 198.51.100.20:22。" +
+    "左侧旧版 ACCEPT 第 3 行，右侧新版 默认 DROP 第 2 行。仅核对该包和代表包，未核实整格。\n" +
+    "报告代表包 TCP 192.0.2.2:42000 → 198.51.100.20:22 · 左第 3 行，右第 2 行";
+  assert.deepEqual(s.previews, [expected, expected]);
+  assert.deepEqual(s.writes, [expected]);
+  assert.deepEqual(s.commands, ["point"], "copying must not run a new query");
+});
+
+test("P20 stale messages cannot copy after retry, tab switch, reselection, reopen or a read-only report", async t => {
+  const s = await rangeFixture(t, false, true);
+  s.confirm = choice => choice;
+  assert.ok(await s.point());
+  const stale = copyRequest(s), old = s.click;
+  assert.ok(await s.point());
+  assert.ok(!await s.click(stale));
+  const previous = copyRequest(s);
+  s.switchTab(false);
+  assert.ok(!await s.click(previous));
+  s.posts.length = 0;
+  s.switchTab(true);
+  await waitFor(() => s.posts.length);
+  assert.ok(!await s.click(previous));
+  const restored = copyRequest(s);
+  await s.click({ action: "forget" });
+  assert.ok(!await s.click(restored));
+  await command.openRangeReport(s.report);
+  assert.ok(await s.point());
+  assert.ok(!await old(stale));
+  assert.ok(!await s.click(stale));
+  const verified = copyRequest(s);
+  await fs.copyFile(path.join(__dirname, "fixtures/m18/08-ports-13/report.json"), s.report.fsPath);
+  await command.openRangeReport(s.report);
+  assert.ok(!await s.click(verified));
+  s.readOnly = true;
+  await fs.copyFile(path.join(__dirname, "fixtures/m19/related.json"), s.report.fsPath);
+  await command.openRangeReport(s.report);
+  assert.ok(!await s.click(verified));
+  assert.deepEqual([s.previews, s.writes], [[], []]);
+});
+
+test("P20 starting a new check during the preview cancels the old copy even at the same point", async t => {
+  const s = await rangeFixture(t, false, true);
+  assert.ok(await s.point());
+  const request = copyRequest(s);
+  let retried = false;
+  s.confirm = async choice => {
+    assert.ok(!await s.click(request), "a second preview cannot overlap");
+    retried = await s.point();
+    return choice;
+  };
+  assert.ok(!await s.click(request));
+  assert.ok(retried);
+  assert.notEqual(copyRequest(s).token, request.token);
+  assert.deepEqual(s.writes, []);
+});
+
+for (const change of ["forget", "hide and return", "reopen", "report", "original", "replace", "alias", "edit"]) {
+  test("P20 no write when verification races with " + change, async t => {
+    const s = await rangeFixture(t, false, true);
+    assert.ok(await s.point());
+    const request = copyRequest(s);
+    s.confirm = choice => choice;
+    let reached = false;
+    s.onVerify = async () => {
+      if (!s.previews.length) return;
+      reached = true;
+      s.onVerify = undefined;
+      if (change === "forget") await s.click({ action: "forget" });
+      if (change === "hide and return") { s.switchTab(false); s.switchTab(true); }
+      if (change === "reopen") await command.openRangeReport(s.report);
+      if (change === "report") await fs.appendFile(s.report.fsPath, "\n");
+      if (change === "original") await fs.appendFile(s.right.fsPath, "\n");
+      if (change === "replace") {
+        await fs.copyFile(s.left.fsPath, s.left.fsPath + ".new");
+        await fs.rename(s.left.fsPath + ".new", s.left.fsPath);
+      }
+      if (change === "alias") {
+        const alias = file(s.right.fsPath + ".alias");
+        await fs.link(s.right.fsPath, alias.fsPath);
+        workspace.textDocuments.push({ uri: alias, isDirty: true });
+      }
+      if (change === "edit") s.edit({ document: { uri: s.left }, contentChanges: [{}] });
+    };
+    assert.ok(!await s.click(request));
+    assert.ok(reached);
+    assert.deepEqual(s.writes, []);
+  });
+}
+
+test("P20 a late hard-link edit stops copying even before its disk identity resolves", async t => {
+  const s = await rangeFixture(t, false, true);
+  const alias = file(s.left.fsPath + ".alias");
+  await fs.link(s.left.fsPath, alias.fsPath);
+  assert.ok(await s.point());
+  const request = copyRequest(s);
+  s.confirm = choice => choice;
+  const metadata = input.sameMetadata;
+  let edited = false;
+  t.mock.method(input, "sameMetadata", async source => {
+    const ok = await metadata(source);
+    if (s.previews.length && source.uri === s.left) {
+      const document = { uri: alias, isDirty: true };
+      workspace.textDocuments.push(document);
+      s.edit({ document, contentChanges: [{}] });
+      edited = true;
+    }
+    return ok;
+  });
+  assert.ok(!await s.click(request));
+  assert.ok(edited);
+  assert.deepEqual(s.writes, []);
+});
+
+test("P20 a report notification at the end of validation stops the pending write", async t => {
+  const s = await rangeFixture(t, false, true);
+  assert.ok(await s.point());
+  const request = copyRequest(s);
+  s.confirm = choice => choice;
+  const metadata = input.sameMetadata;
+  let reads = 0;
+  t.mock.method(input, "sameMetadata", async source => {
+    const ok = await metadata(source);
+    if (s.previews.length && ++reads === 3) {
+      await fs.appendFile(s.report.fsPath, " ");
+      s.reportEvent(s.report);
+    }
+    return ok;
+  });
+  assert.ok(!await s.click(request));
+  assert.equal(reads, 3);
+  await waitFor(() => s.panel.title?.includes("已过期"));
+  assert.deepEqual(s.writes, []);
+});
+
+test("P20 the original report keeps its resolved path for metadata checks", async t => {
+  const s = await rangeFixture(t, false, true);
+  const name = process.platform === "win32" ? s.report.fsPath.replace("report.json", "REPORT.json") : s.report.fsPath;
+  assert.ok(await command.openRangeReport(file(name)));
+  assert.ok(await s.point());
+  s.confirm = choice => choice;
+  assert.ok(await s.click(copyRequest(s)));
+  assert.equal(s.writes.length, 1);
+});
+
+test("P20 the three budgets allow 46 checked copies and reject 50 unknown points", async t => {
+  const s = await rangeFixture(t, false, true);
+  s.confirm = choice => choice;
+  let picks = 0, unknown = 0;
+  t.mock.method(window, "showOpenDialog", () => [picks++ % 2 ? s.right : s.left]);
+  const stop = allowed => allowed ? "ACCEPT 第 3 行" : "默认 DROP 第 2 行";
+  for (const [folder, completed] of [["07-ports-12", 3], ["08-ports-13", 4], ["09-ports-41", 12]]) {
+    await fs.copyFile(path.join(__dirname, "fixtures/m18", folder, "report.json"), s.report.fsPath);
+    await command.openRangeReport(s.report);
+    for (let row = 0; row < 8; row++) {
+      const first = row < 2 ? 0 : row < 4 ? 2 : 4;
+      for (let column = 0; column < 4; column++) {
+        const index = 2 * first + column, port = 21 + column;
+        const p = { index, row, column };
+        await s.click({ action: "forget" });
+        assert.equal(await s.click({ action: "point", ...p }), index < completed);
+        if (index >= completed) {
+          assert.ok(!await s.click({ action: "copyCheck", ...p, token: "f".repeat(32) }));
+          unknown++;
+          continue;
+        }
+        assert.ok(await s.click(copyRequest(s)));
+        const text = s.writes.at(-1);
+        const packet = n => "TCP 192.0.2." + n + ":42000 → 198.51.100.20:" + port;
+        assert.ok(text.startsWith("格 " + index + " · 已复算所选包 " + packet(row) + "。"));
+        assert.ok(text.includes("报告代表包 " + packet(first) + " ·"));
+        assert.ok(text.includes("左侧旧版 " + stop(port === 22) + "，右侧新版 " +
+          stop(first !== 2 && (port === 22 || port === 24))));
+        assert.doesNotMatch(text, /eth1|[\\/]|\.v4|INPUT|:INPUT|-A |#|report\.json/);
+      }
+    }
+  }
+  assert.deepEqual([picks, s.previews.length, s.writes.length, unknown], [92, 46, 46, 50]);
+});
+
 test("P18 only the exact point in the live panel can recall a prior check without performing an action", async t => {
   const s = await rangeFixture(t, false, true);
   const recall = { action: "recall", index: 5, row: 3, column: 1 };
@@ -235,7 +447,7 @@ test("P18 only the exact point in the live panel can recall a prior check withou
   s.switchTab(true);
   await waitFor(() => s.posts.length === 1);
   const [result] = s.posts.splice(0);
-  assert.deepEqual(result, { ...recall, action: "lastCheck", text: result.text });
+  assert.deepEqual(result, { ...recall, action: "lastCheck", text: result.text, token: result.token });
   assert.match(result.text, /上次核对.*未重新复算[\s\S]+192\.0\.2\.3:42000.*ACCEPT 第 3 行.*DROP 第 2 行.*未核实整格/);
   assert.ok(!result.text.includes(s.left.fsPath));
   for (const diff of [{ row: 2 }, { index: 7 }, { row: -1 }, { column: "1" }, { path: s.left.fsPath }, { text: "ok" }]) {
@@ -377,7 +589,7 @@ test("matching matrix indices in two reports cannot authorize a stale button or 
   assert.ok(!await state.click({ action: "reveal", index: 3 }));
   assert.deepEqual(state.commands, []);
   assert.equal(await state.click({ action: "copy", index: 3 }), true);
-  assert.deepEqual(state.writes.map(([p]) => [p.src, p.dport]), [["192.0.2.0", 24]]);
+  assert.deepEqual(state.writes.map(text => JSON.parse(text)).map(([p]) => [p.src, p.dport]), [["192.0.2.0", 24]]);
 });
 
 test("point requests require the exact cell, coordinates, current panel and ordered pair", async t => {
@@ -455,7 +667,7 @@ test("range buttons, palette and aborted panels use only the current complete ce
   }
   assert.deepEqual(commands, []);
   assert.equal(await click({ action: "copy", index: 1 }), true);
-  assert.deepEqual(writes[0], [{ src: "2001:db8:1:0:0:0:0:10", dst: "2001:db8:2:0:0:0:0:53",
+  assert.deepEqual(JSON.parse(writes[0]), [{ src: "2001:db8:1:0:0:0:0:10", dst: "2001:db8:2:0:0:0:0:53",
     sport: 42000, dport: 53, proto: "udp", chain: "FORWARD", inIface: "lan0", outIface: "wan0", maxSteps: 2 }]);
   assert.equal(await command.copyRangePacket(), true);
   assert.deepEqual(writes[1], writes[0]);

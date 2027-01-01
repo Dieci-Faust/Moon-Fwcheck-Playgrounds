@@ -23,12 +23,17 @@ function stamp(info: BigIntStats) {
   return [info.dev, info.ino, info.size, info.ctimeNs, info.mtimeNs].join(":");
 }
 
-// Only for the two already watched local originals. Catch changes before
-// delayed watcher notifications without opening either file on tab return.
+export async function fileStamp(uri: vs.Uri) {
+  const info = await lstat(uri.fsPath, { bigint: true });
+  if (!info.isFile()) throw new Error("请选择本地文件");
+  return stamp(info);
+}
+
+// Catch changes before delayed watcher notifications without opening either
+// original on tab return.
 export async function sameMetadata(input: Pick<Input, "uri" | "resolved" | "stamp">) {
   try {
-    const info = await lstat(input.uri.fsPath, { bigint: true });
-    return info.isFile() && stamp(info) === input.stamp &&
+    return await fileStamp(input.uri) === input.stamp &&
       sameFile(vs.Uri.file(await realpath(input.uri.fsPath)), input.resolved);
   } catch {
     return false;

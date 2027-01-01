@@ -1,7 +1,9 @@
 import * as vs from "vscode";
+import { randomBytes } from "node:crypto";
+import { realpath } from "node:fs/promises";
 import { basename, dirname, extname } from "node:path";
 import { localPath, sameBuffer, suffix, type Family } from "./bundle";
-import { dirtyAliases, diskIdentity, readInput, sameFile, sameMetadata, unchanged, watchInputs, type Input } from "./input";
+import { dirtyAliases, diskIdentity, fileStamp, readInput, sameFile, sameMetadata, unchanged, watchInputs, type Input } from "./input";
 import type { Run } from "./inspector";
 import { actionable, labels, type Projection } from "./rangeView";
 import { knownReport, verifyBinding } from "./rangeTrust";
@@ -22,6 +24,7 @@ type Sources = [vs.Uri, vs.Uri];
 type Invoke = (action: Action, index?: number, sources?: Sources) => Promise<boolean>;
 type Session = { fingerprint: string; invoke: Invoke };
 type Remember = (summary: string, inputs: Input[], documents: vs.TextDocument[]) => void;
+type Original = Pick<Input, "identity" | "uri" | "resolved" | "stamp" | "digest">;
 const changedRules = "规则已变化或存在未保存的编辑，请核对原件后重新选择。";
 
 function matchesPoint(projection: Projection, index: number, { row, column }: Point) {
@@ -152,22 +155,25 @@ export function registerRange(context: vs.ExtensionContext, run: Run, previewQue
     let identity: string | undefined;
     let fingerprint: string | undefined;
     let changes = 0;
+    let edits = 0;
     // One historical result, scoped to this panel. Only the extension owns
     // the source watchers. Webview state never supplies inputs or evidence.
     let last: (Point & {
       index: number; text: string; watcher: vs.Disposable;
-      originals: Pick<Input, "identity" | "uri" | "resolved" | "stamp">[];
+      originals: Original[];
       editors: { doc: vs.TextDocument; version: number }[];
     }) | undefined;
     let attempt: AbortController | undefined;
     let visibleChecked = false;
-    function post(point: Point & { index: number }, text: string) {
+    let copyToken: string | undefined;
+    function post(point: Point & { index: number }, text: string, token?: string) {
       if (!signal.aborted && panel?.visible) {
         const { index, row, column } = point;
-        void panel.webview.postMessage({ action: "lastCheck", index, row, column, text });
+        void panel.webview.postMessage({ action: "lastCheck", index, row, column, text, token });
       }
     }
     function forget(reason = "") {
+      copyToken = undefined;
       attempt?.abort();
       attempt = undefined;
       const old = last;
@@ -184,7 +190,8 @@ export function registerRange(context: vs.ExtensionContext, run: Run, previewQue
         expire();
         return;
       }
-      post(last, last.text);
+      if (panel?.active) copyToken ??= randomBytes(16).toString("hex");
+      post(last, "上次核对 · 返回时未重新复算\n" + last.text + "\n复制前会检查报告和两份原件，文件变化后请重新核对。", copyToken);
     }
     function stop() {
       if (close === dispose && active) {
@@ -262,6 +269,8 @@ export function registerRange(context: vs.ExtensionContext, run: Run, previewQue
     }
     function edited(doc: vs.TextDocument) {
       if (doc.uri.scheme !== "file") return;
+      // Until diskIdentity resolves, a different path could be a hard link.
+      edits++;
       if (sameFile(uri, doc.uri)) return invalidate();
       const previous = last;
       if (previous?.editors.some(item => sameFile(item.doc.uri, doc.uri))) expire();
@@ -283,10 +292,10 @@ export function registerRange(context: vs.ExtensionContext, run: Run, previewQue
     // Opening the two editors can deliver file events. Check the rule
     // snapshots *after* the slower report worker, including dirty aliases
     // created during that wait. Never adopt newer bytes in a retry.
-    async function validate(inputs: Input[]) {
+    async function validate(inputs: (Input | Original)[]) {
       let revision = 0;
       const files = watchInputs(inputs, () => { revision++; });
-      const edits = vs.workspace.onDidChangeTextDocument(e => {
+      const subscription = vs.workspace.onDidChangeTextDocument(e => {
         if (e.contentChanges.length && e.document.uri.scheme === "file") revision++;
       });
       try {
@@ -294,7 +303,11 @@ export function registerRange(context: vs.ExtensionContext, run: Run, previewQue
           const start = revision, reportStart = changes;
           await checkReport();
           await Promise.all(inputs.map(async input => {
-            if (!unchanged(input, await readInput(input.uri, true))) throw new Error(changedRules);
+            const now = await readInput(input.uri, true);
+            // A completed check retains digests, not a second copy of the rules.
+            if ("text" in input ? !unchanged(input, now) :
+                now.dirty || now.digest !== input.digest || now.identity !== input.identity ||
+                now.stamp !== input.stamp || !sameFile(now.resolved, input.resolved)) throw new Error(changedRules);
           }));
           const dirty = await dirtyAliases();
           signal.throwIfAborted();
@@ -308,17 +321,72 @@ export function registerRange(context: vs.ExtensionContext, run: Run, previewQue
         throw new Error(changedRules);
       } finally {
         files.dispose();
-        edits.dispose();
+        subscription.dispose();
       }
     }
 
-    function registerActions(display: Display) {
+    function registerActions(display: Display, resolved: vs.Uri) {
       const { projection, fingerprint } = display;
       if (!panel || !("cells" in projection)) return;
       const { cells } = projection;
       let busy = false;
+      // A new check must be able to revoke a pending confirmation, even
+      // if it checks exactly the same coordinates.
+      let copying = false;
+      async function copyCheck(index: number, point: Point, token: string) {
+        const saved = last;
+        const diskVersion = changes, editVersion = edits;
+        const current = () => !signal.aborted && panel?.active && panel.visible && visibleChecked &&
+          last === saved && copyToken === token && changes === diskVersion && edits === editVersion;
+        if (busy || copying || !saved || !current() || !matchesPoint(projection, index, point) ||
+            saved.index !== index || saved.row !== point.row || saved.column !== point.column ||
+            cells[index]?.kind === "unknown" || !display.labels[index]) return false;
+
+        // The host owns both lines. Neither report paths, interface names nor
+        // raw rules are included in the packet labels or the replay summary.
+        const text = saved.text + "\n报告代表包 " + display.labels[index];
+        const verify = async () => {
+          const stamp = await fileStamp(uri).catch(() => {
+            invalidate();
+            throw new Error(stale);
+          });
+          await validate(saved.originals);
+          const [report, ...rules] = await Promise.all([
+            sameMetadata({ uri, resolved, stamp }), ...saved.originals.map(sameMetadata),
+          ]);
+          if (!report) {
+            invalidate();
+            throw new Error(stale);
+          }
+          if (!rules.every(Boolean) ||
+              saved.editors.some(({ doc, version }) => doc.isClosed || doc.isDirty || doc.version !== version)) {
+            throw new Error(changedRules);
+          }
+        };
+        copying = true;
+        try {
+          await verify();
+          if (!current()) return false;
+          const choice = await vs.window.showInformationMessage("复制所选包复核信息？",
+            { modal: true, detail: text }, "复制");
+          if (choice !== "复制" || !current()) return false;
+          await verify();
+          if (!current()) return false;
+          await vs.env.clipboard.writeText(text);
+          if (current()) void vs.window.showInformationMessage(`格 ${index} · 已复制所选包复核信息。`);
+          return true;
+        } catch {
+          if (current()) {
+            expire();
+            void vs.window.showWarningMessage("未能复制，请核对报告与原件后重新复算。");
+          }
+          return false;
+        } finally {
+          copying = false;
+        }
+      }
       const invoke: Invoke = async (action, index, sources) => {
-        if (busy || signal.aborted) return false;
+        if (busy || (copying && action === "copy") || signal.aborted) return false;
         busy = true;
         try {
           if (index === undefined && typeof action === "string") {
@@ -343,8 +411,8 @@ export function registerRange(context: vs.ExtensionContext, run: Run, previewQue
               const watcher = watchInputs(inputs, () => {
                 if (!operation.aborted) expire();
               });
-              last = { index: cellIndex, ...action, text: "上次核对 · 返回时未重新复算\n" + summary, watcher,
-                originals: inputs.map(({ identity, uri, resolved, stamp }) => ({ identity, uri, resolved, stamp })),
+              last = { index: cellIndex, ...action, text: summary, watcher,
+                originals: inputs.map(({ identity, uri, resolved, stamp, digest }) => ({ identity, uri, resolved, stamp, digest })),
                 editors: docs.map(doc => ({ doc, version: doc.version })) };
               recall();
             };
@@ -372,14 +440,19 @@ export function registerRange(context: vs.ExtensionContext, run: Run, previewQue
         if (!panel || !message || typeof message !== "object" || Array.isArray(message) ||
             !Object.hasOwn(message, "action")) return;
         if (message.action === "forget" && Object.keys(message).length === 1) {
-          if (panel.active && !signal.aborted) forget();
+          if (!signal.aborted) forget();
           return;
         }
         if (!Object.hasOwn(message, "index") ||
             !Number.isSafeInteger(message.index)) return;
-        if (message.action === "point" || message.action === "recall") {
-          if (Object.keys(message).length !== 4 || !Object.hasOwn(message, "row") ||
+        if (message.action === "point" || message.action === "recall" || message.action === "copyCheck") {
+          const copy = message.action === "copyCheck";
+          if (Object.keys(message).length !== (copy ? 5 : 4) || !Object.hasOwn(message, "row") ||
               !Object.hasOwn(message, "column")) return;
+          if (copy) {
+            if (!Object.hasOwn(message, "token") || typeof message.token !== "string") return;
+            return copyCheck(message.index, message, message.token);
+          }
           if (message.action === "recall") {
             if (last && last.index === message.index && last.row === message.row && last.column === message.column &&
                 matchesPoint(projection, message.index, message)) recall();
@@ -398,7 +471,9 @@ export function registerRange(context: vs.ExtensionContext, run: Run, previewQue
       identity = await diskIdentity(rangeReport);
       signal.throwIfAborted();
       if (!identity) throw new Error("找不到范围比较报告，请重新选择");
-      listeners.push(watchInputs([{ uri, resolved: uri }], changed));
+      const resolved = vs.Uri.file(await realpath(rangeReport));
+      signal.throwIfAborted();
+      listeners.push(watchInputs([{ uri, resolved }], changed));
       listeners.push(vs.workspace.onDidChangeTextDocument(e => {
         if (e.contentChanges.length) edited(e.document);
       }));
@@ -419,13 +494,14 @@ export function registerRange(context: vs.ExtensionContext, run: Run, previewQue
       });
       visibleChecked = panel.visible;
       listeners.push(panel.onDidChangeViewState(e => {
+        copyToken = undefined;
         visibleChecked = false;
         if (e.webviewPanel.visible) void changed();
       }));
       listeners.push(vs.workspace.onDidCloseTextDocument(doc => {
         if (last?.editors.some(item => item.doc === doc)) expire();
       }));
-      if (ready) registerActions(display);
+      if (ready) registerActions(display, resolved);
       panel.webview.html = display.html;
       // Reopen sibling reports from the picker, never from the report's URIs.
       if (!selected) lastFolder = vs.Uri.file(dirname(uri.fsPath));

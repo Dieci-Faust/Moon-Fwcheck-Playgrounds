@@ -238,9 +238,10 @@ function matrixView(report: Report, projection: RangeProjection, ready: boolean)
   const selection = ready ? `<template id="matrix-selection">
     <section class="selection">
       <b>所选包 · 格 <span></span></b>　<code></code>
-      <small>选择旧版和新版原件，核对所选包的两侧路径。单包结果不能证明整格。</small>
+      <small>选择旧版和新版原件，核对所选包的两侧路径。切回报告后可预览并复制复核信息。单包结果不能证明整格。</small>
       <p class="last-check" role="status"></p>
       <div class="actions"><button data-action="point">复算所选包并定位</button>
+        <button class="copy-check" hidden>复制所选包复核信息…</button>
         <button class="back">返回矩阵</button></div>
     </section>
   </template>` : "";
@@ -303,8 +304,8 @@ export function actionable(projection: Projection) {
 export function rangeHtml(filename: string, report: Report, projection: Projection) {
   const nonce = randomBytes(16).toString("hex");
   const ready = actionable(projection);
-  // No report data enters this script. Only actions and numeric indices cross
-  // the boundary. The host reconstructs the actual packet from its snapshot.
+  // No report data enters this script. Copy requests echo only the selected
+  // coordinates and a transient host token, never the displayed summary.
   const controls = ready ? `<script nonce="${nonce}">
     const vscode = acquireVsCodeApi();
     document.querySelectorAll('button[data-action]').forEach(button => {
@@ -342,12 +343,27 @@ export function rangeHtml(filename: string, report: Report, projection: Projecti
       const point = view.querySelector('[data-action="point"]');
       if (target.className === 'unknown') {
         point.remove();
+        view.querySelector('.copy-check').remove();
         view.querySelector('small').textContent = '原格未知，无法复算所选包。请查看下方原因。';
       } else {
+        current.showCheck = (text, token) => {
+          view.querySelector('.last-check').textContent = text;
+          if (current.token === token) return;
+          current.token = token;
+          const old = view.querySelector('.copy-check');
+          const copy = old.cloneNode(true);
+          old.replaceWith(copy);
+          copy.hidden = !token;
+          if (token) copy.addEventListener('click', () => {
+            if (current !== selection || copy !== view.querySelector('.copy-check') ||
+                document.hidden || !target.open || !filter.checked) return;
+            vscode.postMessage({ action: 'copyCheck', index, row, column, token });
+          });
+        };
         point.addEventListener('click', () => {
           if (current !== selection || !target.open || !filter.checked) return;
           current.listening = true;
-          view.querySelector('.last-check').textContent = '';
+          current.showCheck('');
           save();
           vscode.postMessage({ action: 'point', index, row, column });
         });
@@ -430,8 +446,9 @@ export function rangeHtml(filename: string, report: Report, projection: Projecti
       else if (s.focus === 'matrix') entry.focus();
       if (!selection) return;
       const { target, index, row, column } = selection;
-      if (s.focus === 'detail' && target.open && document.getElementById(target.className).checked) {
-        selection.view.querySelector('.back').focus();
+      if (s.focus === 'detail' && document.getElementById(target.className).checked) {
+        if (target.open) selection.view.querySelector('.back').focus();
+        else target.querySelector('summary').focus();
         target.scrollIntoView({ block: 'start' });
       }
       if (target.className !== 'unknown') {
@@ -442,7 +459,11 @@ export function rangeHtml(filename: string, report: Report, projection: Projecti
     if (matrix.length) {
       // A retained document may miss the host's invalidation while hidden.
       document.addEventListener('visibilitychange', () => {
-        if (document.hidden && selection) selection.view.querySelector('.last-check').textContent = '';
+        if (document.hidden) selection?.showCheck?.('');
+        else if (selection?.listening) {
+          const { index, row, column } = selection;
+          vscode.postMessage({ action: 'recall', index, row, column });
+        }
       });
       document.addEventListener('focusin', save);
       filters.forEach(f => f.addEventListener('change', save));
@@ -450,10 +471,12 @@ export function rangeHtml(filename: string, report: Report, projection: Projecti
         if (selection?.target === d) save();
       }));
       window.addEventListener('message', ({data}) => {
-        if (!selection?.listening || data?.action !== 'lastCheck' ||
+        if (document.hidden || !selection?.listening || data?.action !== 'lastCheck' ||
             data.index !== selection.index || data.row !== selection.row ||
             data.column !== selection.column || typeof data.text !== 'string') return;
-        selection.view.querySelector('.last-check').textContent = data.text;
+        const token = typeof data.token === 'string' && /^[a-f0-9]{32}$/.test(data.token) && data.text
+          ? data.token : undefined;
+        selection.showCheck(data.text, token);
       });
       restore(vscode.getState());
     }

@@ -615,6 +615,10 @@ async function matrixPage(folder, state, html = undefined) {
     const point = button(), back = button();
     back.focus = () => focus(back);
     const fields = { span: {}, code: {}, small: {}, ".last-check": {}, '[data-action="point"]': point, ".back": back };
+    const copy = () => ({ ...button(), hidden: true, cloneNode: copy,
+      replaceWith(next) { fields[".copy-check"] = next; },
+      remove() { delete fields[".copy-check"]; } });
+    if (html.includes('class="copy-check" hidden')) fields[".copy-check"] = copy();
     point.remove = () => { delete fields['[data-action="point"]']; };
     return {
       querySelector: selector => fields[selector],
@@ -777,6 +781,73 @@ test("the point action carries only the current cell and coordinates, separate f
     { action: "point", index: 7, row: 2, column: 3 },
     { action: "forget" },
   ]);
+});
+
+test("P20 a collapsed visible detail restores its summary, a filtered detail never takes focus", async () => {
+  const page = await matrixPage("09-ports-41");
+  page.matrix[13].click();
+  const detail = page.nodes["cell-5"];
+  detail.open = false;
+  detail.toggle();
+  assert.equal(page.focused, "cell-5");
+  assert.equal(page.state.focus, "detail");
+  const back = await matrixPage("09-ports-41", page.state, page.html);
+  assert.equal(back.nodes["cell-5"].open, false);
+  assert.equal(back.focused, "cell-5");
+  back.checkEntry(13);
+  page.nodes.lost.click();
+  const filtered = await matrixPage("09-ports-41", page.state, page.html);
+  assert.equal(filtered.focused, undefined);
+  assert.equal(filtered.scrolled, undefined);
+  filtered.checkEntry(13);
+});
+
+test("P20 only an explicit live copy button sends coordinates and a volatile check token", async () => {
+  const page = await matrixPage("09-ports-41");
+  const { nodes, matrix, sent } = page;
+  matrix[13].click();
+  const detail = nodes["cell-5"], view = detail.selection;
+  const copy = () => view.querySelector(".copy-check");
+  assert.ok(copy().hidden);
+  view.querySelector('[data-action="point"]').click();
+  const p = { index: 5, row: 3, column: 1 };
+  const result = { action: "lastCheck", ...p, text: "host summary", token: "a".repeat(32) };
+  page.receive({ ...result, row: 2 });
+  page.receive({ ...result, token: undefined });
+  assert.ok(copy().hidden);
+  page.receive(result);
+  assert.equal(copy().hidden, false);
+  assert.doesNotMatch(JSON.stringify(page.state), /host summary|aaaa/);
+  const old = copy();
+  detail.open = false;
+  old.click();
+  detail.open = true;
+  nodes.lost.checked = false;
+  old.click();
+  nodes.lost.checked = true;
+  assert.deepEqual(sent, [{ action: "point", ...p }]);
+  old.click();
+  assert.deepEqual(sent[1], { action: "copyCheck", ...p, token: result.token });
+  page.receive({ ...result, token: undefined, text: "失效" });
+  assert.ok(copy().hidden);
+  old.click();
+  page.receive({ ...result, token: "b".repeat(32) });
+  old.click();
+  const live = copy();
+  page.document.hidden = true;
+  page.document.visibilitychange();
+  page.receive(result);
+  page.document.hidden = false;
+  page.document.visibilitychange();
+  live.click();
+  assert.ok(copy().hidden);
+  matrix[9].click();
+  live.click();
+  assert.ok(detail.selection.querySelector(".copy-check").hidden);
+  assert.deepEqual(sent.slice(2), [{ action: "recall", ...p }, { action: "forget" }]);
+  const unknown = await matrixPage("08-ports-13");
+  unknown.matrix[13].click();
+  assert.equal(unknown.nodes["cell-5"].selection.querySelector(".copy-check"), undefined);
 });
 
 test("P19 filters survive a rebuild before ever entering the matrix", async () => {
