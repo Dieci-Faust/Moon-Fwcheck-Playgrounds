@@ -1,5 +1,15 @@
 # Moon-Fwcheck-Playgrounds 接手说明
 
+## 第七轮交接
+
+**2027-01-01 UTC · P22 确认框与输入复查。** [取消预览的核对方法](docs/p22.md#取消与过期)已补齐。Node 26、24 双向复跑见 `_build/p22-aa4850b/` 下的 `pair-h68vjolh/`、`pair-whyziz9m/`。看两种取消记录，所选来源应随定位码改变，代表来源始终是 .2。CLI 每次执行前后也会核对工作副本和 `stdin`。六项确认框变异和四项输入变异均被拒绝，见同级 `dialog-0193b9b945/` 及其 `staging/`。图形窗口和真人跨机仍待验。
+
+**2027-01-01 UTC · P22 本机复验。** 基线 `aa4850bcea958437f514283c31a3a8bb49e029d9` 与第六轮注释标签一致。[旧主线 23/23](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/53120859027) 属于 P21。以下历轮状态按当时记录保留。先读 [P22 独立摘要与命令](docs/p22.md)、[分项证据](docs/compatibility.md#p22-原件兼容与隔离演练)和[双人跨机空表](docs/p22-handoff.md)。本轮不改扩展、依赖或版本。只读 `_build/p21-e1e2c6d/accepted/` 和主仓 `_build/r6-checkpoint-20270101/`，保留全部旧包、原始日志和失败。P22 新证据在 `_build/p22-aa4850b/`。
+
+1. 在根目录运行 `python -B scripts/check_p22.py`。程序需要两套第六轮原始 ZIP 和解包目录，固定可信摘要后才加载 VSIX。不要单独对下载目录运行内部 JS 驱动。两轮要核对各自的发送与接收进程、46 个已判、50 个未知、一个外部正控及取消记录。两边只传定位码。09 格 5 所选 .3:22、代表 .2:22，不能凭相同裁决认定选点相同。
+2. Windows 本机运行 `python -B scripts/check_p22_cli.py` 对照第六轮 CLI。用[候选复验命令](docs/p22.md#主仓生产优化对照)同时提供实际 Native、Wasm 与独立摘要，换构建就重跑。原件按字节绑定，等价诊断不允许改行尾。重建或验收只用新的隔离目录。多版本 Node 在父进程切换 PATH 并核对真实版本。
+3. 已实测 `m21-ready.md` 指定、`paired-01` 归档的 M21.4 `pair-02` 候选。总负责人如另选构建，按新摘要复验。按授权另排两名使用者、两台设备和独立剪贴板的真实操作。CLI 安装与同机模拟分列。接收时若编辑无关文件后静默结束，先停止编辑再重试。05 的 IPv6 显示可能展开或缩写，保留原始报告。不得用本轮结果替代真人、图形窗口、跨机或新提交 CI。
+
 ## 从哪里开始
 
 **2027-01-01（UTC） · P21 第六轮本地验收通过。** `main` 与 `checkpoint-2027-01-01-r5` 解引用同为 `e1e2c6d2a6e3f755c36f847fd396a6e50e92763f`。[第五轮主线 Actions](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/53112482104)已通过。先看[专项交接、原始摘要和命令](docs/p21.md)，再看[实际与模拟记录](docs/compatibility.md#p21-交接与接收)。本机只用 `_build/p21-e1e2c6d/accepted/P21-candidate.zip` 或同名目录。公开版与 P21 均标 0.12.0，按独立摘要识别。保留上一级失败证据、P20 原包和之前的构建。`final/` 是取消修复前的历史件。本次确认代表包取消的四条回归和同组跳过测试的拒绝行为。Node 24、26 各 152 项通过，完整证据见[总验收复核](docs/p21.md#总验收复核)。

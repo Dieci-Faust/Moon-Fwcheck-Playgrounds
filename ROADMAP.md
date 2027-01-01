@@ -6,6 +6,18 @@
 
 [发布提交的验收](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52917007597)通过全部 23 个作业，包括 Windows、Ubuntu、macOS 的 VS Code 安装测试和第二台机器的离线复验。已匿名下载[完整试用包](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.12.0/Moon-Fwcheck-Playgrounds-0.12.0.zip)、单独的扩展和校验清单，核对摘要并重开三套演示、两组 M18 样例和四份 M19 报告。三个[可独立导入的 MoonBit 模块](README.md#社区包怎样协作)均已发布 0.1.0。
 
+## P22 第六轮原件的双端验收
+
+**第七轮起点**　工作树干净，`main`、HEAD 与 `checkpoint-2027-01-01-r6^{}` 同为 `aa4850bcea958437f514283c31a3a8bb49e029d9`。[第六轮主线](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/53120859027) 23/23 通过。冻结 [accepted 原件](docs/p21.md#本机候选)及主仓第六轮检查点中的 [GitHub 原包](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/53120859027/artifacts/18394106595)，分别用独立摘要验证 ZIP、VSIX 和入包清单。构建与试验用新目录。
+
+**先手算。** 09 格 5，行 3 列 1 是索引 13，TCP eth1，`192.0.2.3:42000 → 198.51.100.20:22`。行 2 列 1 是索引 9，对应代表 .2。两者均旧第 3 行 ACCEPT、新第 2 行默认 DROP，定位码要能区分，旧选择不能授权新操作。07、08、09 各 32 点，应分别复算 6、8、32 点并拒绝其余 26、24、0 点。未知格不能借完整报告补判。
+
+1. 本机和 GitHub 两包交换角色，各端独立解包、独立读入、不同绝对路径。发送只给一行定位码，接收另取可信原件和绑定，独立复核所选包与代表、两侧路径和选区。码可重算，不认证发送者或其意图。
+2. 拒绝换序、跨报告、错格、改行列沿用旧校验值、重写原件及重算码冒充授权。诊断与坐标可按各自契约比较，原文、清单和绑定须按字节验证。覆盖过期、取消、迟到结果和零写入。仅用隔离桩观察无关编辑及 IPv6 异写。
+3. 复验旧包接收、既有编辑器和相关模块。提供可执行回归、分角色空表和真实待验清单。隔离演练、实际安装、真人跨机分别记录。不接触宿主剪贴板、真人或外部环境，不改变原件或发布。主仓生产候选的实测以实际收到并核验的输入为限。
+
+**2027-01-01（UTC）本地交付**　[两套原件与可执行回归](docs/p22.md)已在 Node 24、26 各双向跑通，逐方向 46 个已判、50 个未知和 1 个外部绑定正控符合预期。两份 P21 在独立配置完成 CLI 安装。主仓第六轮、两种启动试验件及 `pair-02` 候选的 Native、Wasm 各通过 32 组兼容检查。[实测与限制](docs/compatibility.md#p22-原件兼容与隔离演练)单列实际安装、同机模拟和[真人跨机待验表](docs/p22-handoff.md)。生产构建如有更换需按新摘要复验。
+
 ## P21 交接和接收所选包
 
 **第六轮验收**　起点工作树干净，`main`、HEAD 和第五轮注释标签 `checkpoint-2027-01-01-r5` 解引用均为 `e1e2c6d2a6e3f755c36f847fd396a6e50e92763f`。[第五轮主线检查](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/53112482104)已通过。只做本地 0.12.0 候选，保留 P20 和更早原件。
