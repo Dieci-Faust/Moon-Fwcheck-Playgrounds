@@ -238,15 +238,18 @@ function matrixView(report: Report, projection: RangeProjection, ready: boolean)
   const selection = ready ? `<template id="matrix-selection">
     <section class="selection">
       <b>所选包 · 格 <span></span></b>　<code></code>
-      <small>选择旧版和新版原件，核对所选包的两侧路径。切回报告后可预览并复制复核信息。单包结果不能证明整格。</small>
+      <small>选择旧版和新版原件，核对所选包的两侧路径。切回报告可预览并复制复核信息，或只交接定位码。单包结果不能证明整格。</small>
       <p class="last-check" role="status"></p>
       <div class="actions"><button data-action="point">复算所选包并定位</button>
         <button class="copy-check" hidden>复制所选包复核信息…</button>
+        <button class="handoff" hidden>交接所选包定位码…</button>
         <button class="back">返回矩阵</button></div>
     </section>
   </template>` : "";
   return `${selection}<h2 id="matrix-title">来源地址 × 目的端口 <small>${sources.length} × ${ports.length}</small></h2>
     <p class="hint" id="matrix-help">${instructions}</p>
+    ${ready ? `<div class="actions"><button id="receive-point">接收所选包定位码…</button>
+      <small>手动输入定位码，再核对两份原件。定位码不含路径、规则或结论。</small></div>` : ""}
     <div class="table-scroll" role="region" aria-labelledby="matrix-title"${ready ? "" : ' tabindex="0"'}>
       <table class="matrix" aria-labelledby="matrix-title" aria-describedby="matrix-help">
         <thead><tr><th scope="col">来源地址</th>${ports.map(p => `<th scope="col">${p}</th>`).join("")}</tr></thead>
@@ -316,7 +319,12 @@ export function rangeHtml(filename: string, report: Report, projection: Projecti
     // A fresh render has its own scope, even when identical bytes are reopened.
     const scope = '${randomBytes(16).toString("hex")}';
     const matrix = [], filters = [...document.querySelectorAll('.filters input')];
-    let entry, selection;
+    let entry, selection, pending;
+    function cancelReceipt() {
+      if (!pending) return;
+      pending = undefined;
+      vscode.postMessage({ action: 'forget' });
+    }
     function save() {
       // The tab stop, active control and selected packet can all differ.
       const active = document.activeElement;
@@ -344,24 +352,28 @@ export function rangeHtml(filename: string, report: Report, projection: Projecti
       if (target.className === 'unknown') {
         point.remove();
         view.querySelector('.copy-check').remove();
+        view.querySelector('.handoff').remove();
         view.querySelector('small').textContent = '原格未知，无法复算所选包。请查看下方原因。';
       } else {
         current.showCheck = (text, token) => {
           view.querySelector('.last-check').textContent = text;
           if (current.token === token) return;
           current.token = token;
-          const old = view.querySelector('.copy-check');
-          const copy = old.cloneNode(true);
-          old.replaceWith(copy);
-          copy.hidden = !token;
-          if (token) copy.addEventListener('click', () => {
-            if (current !== selection || copy !== view.querySelector('.copy-check') ||
-                document.hidden || !target.open || !filter.checked) return;
-            vscode.postMessage({ action: 'copyCheck', index, row, column, token });
-          });
+          for (const [selector, action] of [['.copy-check','copyCheck'], ['.handoff','handoff']]) {
+            const old = view.querySelector(selector);
+            const copy = old.cloneNode(true);
+            old.replaceWith(copy);
+            copy.hidden = !token;
+            if (token) copy.addEventListener('click', () => {
+              if (current !== selection || copy !== view.querySelector(selector) ||
+                  document.hidden || !target.open || !filter.checked) return;
+              vscode.postMessage({ action, index, row, column, token });
+            });
+          }
         };
         point.addEventListener('click', () => {
           if (current !== selection || !target.open || !filter.checked) return;
+          cancelReceipt();
           current.listening = true;
           current.showCheck('');
           save();
@@ -387,6 +399,7 @@ export function rangeHtml(filename: string, report: Report, projection: Projecti
         });
       }
       button.addEventListener('click', () => {
+        cancelReceipt();
         if (selection?.listening) vscode.postMessage({ action: 'forget' });
         selection?.view.remove();
         selection = undefined;
@@ -420,6 +433,21 @@ export function rangeHtml(filename: string, report: Report, projection: Projecti
       return value && typeof value === 'object' && !Array.isArray(value) &&
         Object.keys(value).length === keys.length && keys.every(k => Object.hasOwn(value,k));
     }
+    // During webview startup Chromium can drop the initial focus back to
+    // BODY after rendering. Retry once, only in a still-focused document
+    // and only before any user input or further navigation.
+    let returning;
+    function stopReturn() { returning = undefined; }
+    function focusOnReturn(control) {
+      control.focus();
+      returning = control;
+      window.setTimeout(() => {
+        const target = returning;
+        stopReturn();
+        if (target && !document.hidden && document.hasFocus() &&
+            document.activeElement === document.body && target.getClientRects().length) target.focus();
+      }, 200);
+    }
     function restore(s) {
       if (!exact(s, ['scope','filters','tab','focus','point']) || s.scope !== scope ||
           !Number.isSafeInteger(s.tab) || s.tab < 0 || s.tab >= matrix.length ||
@@ -442,13 +470,12 @@ export function rangeHtml(filename: string, report: Report, projection: Projecti
       }
       filters.forEach((f,i) => { f.checked = s.filters[i]; });
       enter(matrix[s.tab]);
-      if (focusedFilter) focusedFilter.focus();
-      else if (s.focus === 'matrix') entry.focus();
+      if (focusedFilter) focusOnReturn(focusedFilter);
+      else if (s.focus === 'matrix') focusOnReturn(entry);
       if (!selection) return;
       const { target, index, row, column } = selection;
       if (s.focus === 'detail' && document.getElementById(target.className).checked) {
-        if (target.open) selection.view.querySelector('.back').focus();
-        else target.querySelector('summary').focus();
+        focusOnReturn(target.open ? selection.view.querySelector('.back') : target.querySelector('summary'));
         target.scrollIntoView({ block: 'start' });
       }
       if (target.className !== 'unknown') {
@@ -457,20 +484,56 @@ export function rangeHtml(filename: string, report: Report, projection: Projecti
       }
     }
     if (matrix.length) {
+      document.getElementById('receive-point').addEventListener('click', () => {
+        if (document.hidden) return;
+        cancelReceipt();
+        if (selection) {
+          selection.listening = false;
+          selection.showCheck?.('');
+        }
+        pending = crypto.randomUUID().replaceAll('-', '');
+        vscode.postMessage({ action: 'receive', request: pending });
+      });
       // A retained document may miss the host's invalidation while hidden.
       document.addEventListener('visibilitychange', () => {
-        if (document.hidden) selection?.showCheck?.('');
+        if (document.hidden) {
+          stopReturn();
+          cancelReceipt();
+          selection?.showCheck?.('');
+        }
         else if (selection?.listening) {
           const { index, row, column } = selection;
           vscode.postMessage({ action: 'recall', index, row, column });
         }
       });
-      document.addEventListener('focusin', save);
+      for (const event of ['pointerdown', 'keydown', 'click', 'wheel']) {
+        document.addEventListener(event, stopReturn, { capture: true, passive: true });
+      }
+      document.addEventListener('focusin', () => {
+        if (document.activeElement !== document.body) stopReturn();
+        save();
+      });
       filters.forEach(f => f.addEventListener('change', save));
       document.querySelectorAll('details').forEach(d => d.addEventListener('toggle', () => {
         if (selection?.target === d) save();
       }));
       window.addEventListener('message', ({data}) => {
+        if (pending && data?.request === pending && data.action === 'receiveDone') pending = undefined;
+        if (!document.hidden && pending && data?.request === pending && data.action === 'restorePoint') {
+          const {index, row, column, token} = data;
+          if (!exact(data, ['action','request','index','row','column','token']) ||
+              ![row,column].every(n => Number.isSafeInteger(n) && n >= 0 && n < 16) ||
+              typeof token !== 'string' || !/^[a-f0-9]{32}$/.test(token)) return;
+          const button = matrix[0].closest('table').rows[row + 1]?.cells[column + 1]?.querySelector('button');
+          if (!button || !matrix.includes(button) || Number(button.dataset.cell) !== index ||
+              document.getElementById('cell-' + index).className === 'unknown') return;
+          pending = undefined;
+          button.click();
+          selection.listening = true;
+          selection.showCheck('仅定位到所选包，尚未完成复算。');
+          vscode.postMessage({ action: 'restored', index, row, column, token });
+          return;
+        }
         if (document.hidden || !selection?.listening || data?.action !== 'lastCheck' ||
             data.index !== selection.index || data.row !== selection.row ||
             data.column !== selection.column || typeof data.text !== 'string') return;

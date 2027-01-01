@@ -36,22 +36,25 @@ class PackageTest(unittest.TestCase):
             test("P17 locate", () => assert.equal(typeof host.locateRangePoint, "function"));
             test("P18 return", () => assert.equal(host.lastPoint(), 13));
             test("P20 host copy", () => assert.equal(host.copyCheck(), 13));
+            test("P21 receipt", () => assert.equal(host.receive(), 13));
         """)
         (self.extension / "test/range.test.cjs").write_bytes(header + b"""
             test("P18 restore", () => assert.match(require("../dist/rangeView.js").rangeHtml(), /result/));
             test("P19 filter", () => assert.match(require("../dist/rangeView.js").rangeHtml(), /filters/));
             test("P20 copy button", () => assert.match(require("../dist/rangeView.js").rangeHtml(), /copy-check/));
+            test("P21 handoff", () => assert.match(require("../dist/rangeView.js").rangeHtml(), /handoff/));
         """)
         (self.extension / "test/point.test.cjs").write_bytes(header + b"""
             test("P18 explain", async () => {
                 const engine = await import("../dist/engine.mjs");
                 assert.match(engine.rangePointReplay("alias"), /IPv6/);
             });
+            test("P21 preview", async () => assert.equal((await import("../dist/engine.mjs")).rangePointPreview(), 13));
         """)
         self.outputs = [(self.root / "_build/Moon-Fwcheck-Playgrounds-0.12.0.zip", []),
                         (self.root / "new/kit", ["--directory", str(self.root / "new/kit")])]
 
-    def stage(self, *, stale=None, same_build=False, matrix_only=False, p17=False, p18=False, p19=None):
+    def stage(self, *, stale=None, same_build=False, matrix_only=False, p17=False, p18=False, p19=None, p20=None):
         # Keep the version and package metadata identical for all variants.
         files = {
             "dist/worker.mjs": b"current worker",
@@ -85,6 +88,12 @@ class PackageTest(unittest.TestCase):
                 files["dist/range.js"] += b'exports.copyCheck = () => 13;'
             if p19 != "range" and not p18:
                 files["dist/rangeView.js"] = files["dist/rangeView.js"].replace(b'filters', b'filters copy-check')
+            if p20 != "state":
+                files["dist/range.js"] += b'exports.receive = () => 13;'
+            if p20 != "range":
+                files["dist/rangeView.js"] = files["dist/rangeView.js"].replace(b'copy-check', b'copy-check handoff')
+            if p20 != "point":
+                files["dist/engine.mjs"] += b'export function rangePointPreview() {return 13;}'
         manifest = json.dumps({"name": "moon-fwcheck", "publisher": "dieci-faust",
                                "version": "0.12.0", "files": list(files)}).encode()
         files.update({"package.json": manifest, "README.md": b"P16"})
@@ -211,28 +220,38 @@ class PackageTest(unittest.TestCase):
     def test_p19_controller_or_view_cannot_ship_or_pass_receipt(self):
         for suite in ("state", "range"):
             self.stage(p19=suite)
-            for output, args in self.outputs:
-                with self.assertRaisesRegex(ValueError, r"not ok \d+ - P20"):
-                    self.run_package(args)
-                self.assertFalse(output.exists())
-            with tempfile.TemporaryDirectory() as temp:
-                build = Path(temp)
-                digest = hashlib.sha256(self.vsix.read_bytes()).hexdigest()
-                (build / "dist").mkdir()
-                with patch.object(receiver, "ROOT", self.root):
-                    receiver.unpack(self.vsix, digest, build / "dist")
-                with self.assertRaisesRegex(ValueError, r"not ok \d+ - P20"):
-                    package.check_range_host(self.extension, build)
+            self.assert_old_component_rejected("P20")
 
-    def test_p20_checks_must_run_in_both_suites(self):
-        for suite in ("state", "range"):
+    def test_p20_controller_view_or_engine_cannot_ship_or_pass_receipt(self):
+        for suite in ("state", "range", "point"):
+            self.stage(p20=suite)
+            self.assert_old_component_rejected("P21")
+
+    def assert_old_component_rejected(self, milestone):
+        for output, args in self.outputs:
+            with self.assertRaisesRegex(ValueError, r"not ok \d+ - " + milestone):
+                self.run_package(args)
+            self.assertFalse(output.exists())
+        with tempfile.TemporaryDirectory() as temp:
+            build = Path(temp)
+            digest = hashlib.sha256(self.vsix.read_bytes()).hexdigest()
+            (build / "dist").mkdir()
+            with patch.object(receiver, "ROOT", self.root):
+                receiver.unpack(self.vsix, digest, build / "dist")
+            with self.assertRaisesRegex(ValueError, r"not ok \d+ - " + milestone):
+                package.check_range_host(self.extension, build)
+
+    def test_p20_and_p21_checks_must_run_in_each_suite(self):
+        for suite in ("state", "range", "point"):
             test = self.extension / f"test/{suite}.test.cjs"
             original = test.read_bytes()
             try:
-                test.write_bytes(original.replace(b'test("P20', b'test.skip("P20'))
                 self.stage()
-                with self.assertRaisesRegex(ValueError, "No P20 checks ran"):
-                    package.check_range_host(self.extension, self.extension)
+                for milestone in (["P21"] if suite == "point" else ["P20", "P21"]):
+                    prefix = milestone.encode()
+                    test.write_bytes(original.replace(b'test("' + prefix, b'test.skip("' + prefix))
+                    with self.assertRaisesRegex(ValueError, f"No {milestone} checks ran"):
+                        package.check_range_host(self.extension, self.extension)
             finally:
                 test.write_bytes(original)
 
@@ -243,6 +262,20 @@ class PackageTest(unittest.TestCase):
             with self.subTest(probe=probe):
                 test.write_text('const {test} = require("node:test"); test("P18 ok", () => {});' + probe)
                 with self.assertRaisesRegex(ValueError, "No P19 checks ran"):
+                    package.check_range_host(self.extension, self.extension)
+
+    def test_passing_p21_check_cannot_mask_a_skipped_or_todo_check(self):
+        self.stage()
+        test = self.extension / "test/range.test.cjs"
+        original = test.read_bytes()
+        test.write_bytes(original + b'test("P21 focus", () => {});')
+        package.check_range_host(self.extension, self.extension)
+        for probe in (b'test.skip("P21 focus", () => {});',
+                      b'test.todo("P21 focus", () => {});',
+                      b'test.todo("P21 focus", () => assert.fail("focus"));'):
+            with self.subTest(probe=probe):
+                test.write_bytes(original + probe)
+                with self.assertRaisesRegex(ValueError, "Skipped or TODO.*P21 focus"):
                     package.check_range_host(self.extension, self.extension)
 
     def test_missing_or_skipped_checkout_probes_do_not_count(self):

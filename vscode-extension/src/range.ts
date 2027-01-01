@@ -6,7 +6,7 @@ import { localPath, sameBuffer, suffix, type Family } from "./bundle";
 import { dirtyAliases, diskIdentity, fileStamp, readInput, sameFile, sameMetadata, unchanged, watchInputs, type Input } from "./input";
 import type { Run } from "./inspector";
 import { actionable, labels, type Projection } from "./rangeView";
-import { knownReport, verifyBinding } from "./rangeTrust";
+import { bindingDigest, knownReport, parsePointCode, pointCode, verifyBinding } from "./rangeTrust";
 import { revealPair } from "./replay";
 import type { Position } from "./extension";
 
@@ -14,7 +14,12 @@ const title = "范围比较";
 const stale = "报告已变化或无法核对。请保存或还原编辑，再重新打开范围比较报告。";
 type Display = { fingerprint: string; projection: Projection; html: string; family: Family; labels: string[] };
 type Point = { row: number; column: number };
-type Action = "copy" | "locate" | Point;
+type Action = "copy" | "locate" | Point | { receive: string };
+type Receipt = {
+  code: string;
+  restore: () => Promise<boolean>;
+  opening: () => void;
+};
 type Stops = Record<"left" | "right", Position>;
 type PointReplay = Stops & {
   query: { src: string; dst: string; sport: number; dport: number; proto: string };
@@ -33,9 +38,13 @@ function matchesPoint(projection: Projection, index: number, { row, column }: Po
     projection.matrix?.indices[row]?.[column] === index;
 }
 
-function pointSummary(index: number, { query, traces, left, right }: PointReplay) {
+function packetLabel(query: PointReplay["query"]) {
   const ip = (s: string) => s.includes(":") ? `[${s}]` : s;
-  const packet = `${query.proto.toUpperCase()} ${ip(query.src)}:${query.sport} → ${ip(query.dst)}:${query.dport}`;
+  return `${query.proto.toUpperCase()} ${ip(query.src)}:${query.sport} → ${ip(query.dst)}:${query.dport}`;
+}
+
+function pointSummary(index: number, { query, traces, left, right }: PointReplay) {
+  const packet = packetLabel(query);
   const verdict = (side: "left" | "right") => {
     const { outcome } = traces[side];
     return (outcome.kind === "defaultPolicy" ? "默认 " : "") + outcome.verdict;
@@ -56,6 +65,7 @@ async function chooseRule(title: string, ext: string, previous: vs.Uri) {
 async function locate(
   run: Run, uri: vs.Uri, display: Display, index: number, signal: AbortSignal,
   validate: (inputs: Input[]) => Promise<void>, remember: Remember, sources?: Sources, point?: Point,
+  receipt?: Receipt,
 ) {
   const { fingerprint, family } = display;
   const ext = suffix(family);
@@ -63,7 +73,7 @@ async function locate(
   if (!knownReport(fingerprint)) {
     trusted = await vs.window.showInputBox({
       title: "核对范围报告与两份规则",
-      prompt: "请输入生成方经独立可信渠道提供的绑定摘要。没有摘要时请取消，仍可查看报告和复制代表包。",
+      prompt: "请另从可信渠道取得生成方的绑定摘要。定位码不能用作摘要。没有摘要时请取消。",
       placeHolder: "64 位十六进制 SHA-256",
       validateInput: value => /^[0-9a-f]{64}$/i.test(value) ? undefined : "请输入 64 位十六进制摘要",
     });
@@ -88,6 +98,24 @@ async function locate(
   const request = { rangeReport: uri.fsPath, fingerprint, index, before: before.text, after: after.text };
   let positions: Stops, summary: string;
   if (point) {
+    if (receipt) {
+      const binding = bindingDigest(fingerprint, before.digest, after.digest);
+      if (pointCode(binding, index, point.row, point.column) !== receipt.code) {
+        throw new Error("定位码与本地报告、两份有序规则或所选包不符。请核对原件和完整定位码。");
+      }
+      type Preview = { query: PointReplay["query"]; representative: PointReplay["query"] };
+      const preview = await run<Preview>({ rangeReport: uri.fsPath, fingerprint, index,
+        action: "pointPreview", ...point }, signal);
+      await validate(inputs);
+      if (signal.aborted) return false;
+      const detail = `格 ${index} · 所选包 ${packetLabel(preview.query)}\n报告代表包 ${packetLabel(preview.representative)}\n` +
+        "已匹配本地原件，尚未复算。请与交出者核对所选包。确认后复算两侧并打开所选规则，单包结果不能证明整格。";
+      const confirm = await vs.window.showInformationMessage("接收这个定位并重新复算？",
+        { modal: true, detail }, "复算并定位");
+      if (confirm !== "复算并定位" || signal.aborted) return false;
+      await validate(inputs);
+      if (signal.aborted || !await receipt.restore() || signal.aborted) return false;
+    }
     const result = await run<PointReplay>({ ...request, action: "point", row: point.row, column: point.column }, signal);
     const { projection } = display;
     if (!("cells" in projection) || !projection.matrix ||
@@ -114,13 +142,14 @@ async function locate(
     }
   }
   checkBuffers();
+  receipt?.opening();
   const revealed = await revealPair(positions, left, right, before.text, after.text, () => !signal.aborted, async () => {
     await validate(inputs);
     checkBuffers();
   });
   if (!revealed || signal.aborted) return false;
   if (point) remember(summary, inputs, [left, right]);
-  void vs.window.showInformationMessage(summary);
+  void vs.window.showInformationMessage(receipt ? summary + " 报告代表包 " + display.labels[index] : summary);
   return true;
 }
 
@@ -164,6 +193,8 @@ export function registerRange(context: vs.ExtensionContext, run: Run, previewQue
       editors: { doc: vs.TextDocument; version: number }[];
     }) | undefined;
     let attempt: AbortController | undefined;
+    let receiving = false;
+    let needsPage = false;
     let visibleChecked = false;
     let copyToken: string | undefined;
     function post(point: Point & { index: number }, text: string, token?: string) {
@@ -271,6 +302,7 @@ export function registerRange(context: vs.ExtensionContext, run: Run, previewQue
       if (doc.uri.scheme !== "file") return;
       // Until diskIdentity resolves, a different path could be a hard link.
       edits++;
+      if (receiving) forget();
       if (sameFile(uri, doc.uri)) return invalidate();
       const previous = last;
       if (previous?.editors.some(item => sameFile(item.doc.uri, doc.uri))) expire();
@@ -292,20 +324,24 @@ export function registerRange(context: vs.ExtensionContext, run: Run, previewQue
     // Opening the two editors can deliver file events. Check the rule
     // snapshots *after* the slower report worker, including dirty aliases
     // created during that wait. Never adopt newer bytes in a retry.
-    async function validate(inputs: (Input | Original)[]) {
+    async function validate(inputs: (Input | Original)[], resolved: vs.Uri) {
       let revision = 0;
       const files = watchInputs(inputs, () => { revision++; });
       const subscription = vs.workspace.onDidChangeTextDocument(e => {
         if (e.contentChanges.length && e.document.uri.scheme === "file") revision++;
       });
       try {
+        const stamp = await fileStamp(uri).catch(() => {
+          invalidate();
+          throw new Error(stale);
+        });
         for (let attempt = 0; attempt < 3; attempt++) {
           const start = revision, reportStart = changes;
           await checkReport();
           await Promise.all(inputs.map(async input => {
             const now = await readInput(input.uri, true);
             // A completed check retains digests, not a second copy of the rules.
-            if ("text" in input ? !unchanged(input, now) :
+            if ("text" in input ? !unchanged(input, now) || input.stamp !== now.stamp :
                 now.dirty || now.digest !== input.digest || now.identity !== input.identity ||
                 now.stamp !== input.stamp || !sameFile(now.resolved, input.resolved)) throw new Error(changedRules);
           }));
@@ -316,6 +352,16 @@ export function registerRange(context: vs.ExtensionContext, run: Run, previewQue
             throw new Error(stale);
           }
           if (inputs.some(input => dirty.has(input.identity))) throw new Error(changedRules);
+          // Keep the subscriptions live through the last metadata reads:
+          // one file can change while we wait for a different one.
+          const [report, ...rules] = await Promise.all([
+            sameMetadata({ uri, resolved, stamp }), ...inputs.map(sameMetadata),
+          ]);
+          if (!report) {
+            invalidate();
+            throw new Error(stale);
+          }
+          if (!rules.every(Boolean)) throw new Error(changedRules);
           if (start === revision && reportStart === changes) return;
         }
         throw new Error(changedRules);
@@ -328,38 +374,31 @@ export function registerRange(context: vs.ExtensionContext, run: Run, previewQue
     function registerActions(display: Display, resolved: vs.Uri) {
       const { projection, fingerprint } = display;
       if (!panel || !("cells" in projection)) return;
-      const { cells } = projection;
-      let busy = false;
+      const { cells, matrix } = projection;
+      // Cover the representative picker and JSON copy too. A clipboard
+      // request already handed to the system cannot be cancelled.
+      let busy: AbortController | "writing" | undefined;
       // A new check must be able to revoke a pending confirmation, even
       // if it checks exactly the same coordinates.
       let copying = false;
-      async function copyCheck(index: number, point: Point, token: string) {
+      const validateOriginals = (inputs: (Input | Original)[]) => validate(inputs, resolved);
+      async function copyCheck(index: number, point: Point, token: string, handoff: boolean) {
         const saved = last;
         const diskVersion = changes, editVersion = edits;
         const current = () => !signal.aborted && panel?.active && panel.visible && visibleChecked &&
           last === saved && copyToken === token && changes === diskVersion && edits === editVersion;
-        if (busy || copying || !saved || !current() || !matchesPoint(projection, index, point) ||
+        if (busy || copying || !saved || !current() || !matrix || !matchesPoint(projection, index, point) ||
             saved.index !== index || saved.row !== point.row || saved.column !== point.column ||
             cells[index]?.kind === "unknown" || !display.labels[index]) return false;
 
         // The host owns both lines. Neither report paths, interface names nor
         // raw rules are included in the packet labels or the replay summary.
-        const text = saved.text + "\n报告代表包 " + display.labels[index];
+        const text = handoff ? pointCode(bindingDigest(fingerprint, saved.originals[0]!.digest,
+          saved.originals[1]!.digest), index, point.row, point.column)
+          : saved.text + "\n报告代表包 " + display.labels[index];
         const verify = async () => {
-          const stamp = await fileStamp(uri).catch(() => {
-            invalidate();
-            throw new Error(stale);
-          });
-          await validate(saved.originals);
-          const [report, ...rules] = await Promise.all([
-            sameMetadata({ uri, resolved, stamp }), ...saved.originals.map(sameMetadata),
-          ]);
-          if (!report) {
-            invalidate();
-            throw new Error(stale);
-          }
-          if (!rules.every(Boolean) ||
-              saved.editors.some(({ doc, version }) => doc.isClosed || doc.isDirty || doc.version !== version)) {
+          await validateOriginals(saved.originals);
+          if (saved.editors.some(({ doc, version }) => doc.isClosed || doc.isDirty || doc.version !== version)) {
             throw new Error(changedRules);
           }
         };
@@ -367,13 +406,17 @@ export function registerRange(context: vs.ExtensionContext, run: Run, previewQue
         try {
           await verify();
           if (!current()) return false;
-          const choice = await vs.window.showInformationMessage("复制所选包复核信息？",
+          const choice = await vs.window.showInformationMessage(handoff
+            ? `交接格 ${index} · 来源 ${matrix.sources[point.row]} · 目的端口 ${matrix.ports[point.column]}？仅复制下方定位码，接收方需另行核对原件。`
+            : "复制所选包复核信息？",
             { modal: true, detail: text }, "复制");
           if (choice !== "复制" || !current()) return false;
           await verify();
           if (!current()) return false;
           await vs.env.clipboard.writeText(text);
-          if (current()) void vs.window.showInformationMessage(`格 ${index} · 已复制所选包复核信息。`);
+          if (current()) void vs.window.showInformationMessage(handoff
+            ? `格 ${index} · 已复制定位码。请通过独立可信渠道核对原件。`
+            : `格 ${index} · 已复制所选包复核信息。`);
           return true;
         } catch {
           if (current()) {
@@ -385,10 +428,71 @@ export function registerRange(context: vs.ExtensionContext, run: Run, previewQue
           copying = false;
         }
       }
+      // The page must actually restore this point before opening editors
+      // hides it. Neither the locator nor the trusted digest reaches it.
+      let acknowledge: ((message: Record<string, unknown>) => void) | undefined;
+      function restore(request: string, index: number, point: Point, operation: AbortSignal) {
+        if (operation.aborted || !panel?.active || !panel.visible) return Promise.resolve(false);
+        const target = panel.webview;
+        const token = randomBytes(16).toString("hex");
+        return new Promise<boolean>(resolve => {
+          const finish = (ok: boolean) => {
+            if (acknowledge !== accept) return;
+            clearTimeout(timer);
+            operation.removeEventListener("abort", cancel);
+            acknowledge = undefined;
+            resolve(ok);
+          };
+          const cancel = () => finish(false);
+          const accept = (m: Record<string, unknown>) => {
+            if (m.token === token && m.index === index && m.row === point.row && m.column === point.column &&
+                panel?.active && panel.visible) finish(true);
+          };
+          const timer = setTimeout(cancel, 5000);
+          acknowledge = accept;
+          operation.addEventListener("abort", cancel);
+          void Promise.resolve(target.postMessage({ action: "restorePoint", request, index, ...point, token }))
+            .then(delivered => { if (!delivered) cancel(); }, cancel);
+        });
+      }
       const invoke: Invoke = async (action, index, sources) => {
         if (busy || (copying && action === "copy") || signal.aborted) return false;
-        busy = true;
+        const task = new AbortController();
+        busy = task;
+        const operation = AbortSignal.any([signal, task.signal]);
+        let receipt: Receipt | undefined;
+        let restored: (Point & { index: number }) | undefined;
+        let completed = false;
         try {
+          if (typeof action === "object" && "receive" in action) {
+            forget();
+            receiving = needsPage = true;
+            attempt = task;
+            const request = action.receive;
+            const code = await vs.window.showInputBox({
+              title: "接收所选包定位码",
+              prompt: "请手动输入完整定位码，再按旧、新顺序选择本地规则。定位码不含复算结果。",
+              placeHolder: "FWP1.…",
+              validateInput: value => parsePointCode(value) ? undefined : "请输入完整的 FWP1 定位码",
+            });
+            if (!code || operation.aborted) return false;
+            const parsed = parsePointCode(code);
+            if (!parsed || !matchesPoint(projection, parsed.index, parsed) || cells[parsed.index]?.kind === "unknown") {
+              throw new Error("定位码无效，或当前报告中没有对应的已判组合。");
+            }
+            index = parsed.index;
+            const point = { row: parsed.row, column: parsed.column };
+            action = point;
+            receipt = {
+              code,
+              async restore() {
+                if (!await restore(request, parsed.index, point, operation)) return false;
+                restored = parsed;
+                return true;
+              },
+              opening() { needsPage = false; },
+            };
+          }
           if (index === undefined && typeof action === "string") {
             const choices = cells.flatMap(({ kind, count }, index) => kind === "unknown" ? [] :
               [{ index, label: `格 ${index} · ${labels[kind]}`, description: count + " 个组合", detail: display.labels[index] }]);
@@ -397,41 +501,48 @@ export function registerRange(context: vs.ExtensionContext, run: Run, previewQue
             }))?.index;
           }
           if (index === undefined || !Number.isSafeInteger(index) || index < 0 || !cells[index] ||
-              cells[index]!.kind === "unknown" || signal.aborted) return false;
+              cells[index]!.kind === "unknown" || operation.aborted) return false;
           if (typeof action !== "string" && !matchesPoint(projection, index, action)) return false;
           if (action !== "copy") {
-            forget();
-            attempt = new AbortController();
-            const operation = AbortSignal.any([signal, attempt.signal]);
+            if (!receipt) {
+              forget();
+              attempt = task;
+            }
             await checkReport();
             if (operation.aborted) return false;
             const cellIndex = index;
+            const point = action === "locate" ? undefined : action;
             const remember: Remember = (summary, inputs, docs) => {
-              if (typeof action === "string") return;
+              if (!point) return;
               const watcher = watchInputs(inputs, () => {
                 if (!operation.aborted) expire();
               });
-              last = { index: cellIndex, ...action, text: summary, watcher,
+              last = { index: cellIndex, ...point, text: summary, watcher,
                 originals: inputs.map(({ identity, uri, resolved, stamp, digest }) => ({ identity, uri, resolved, stamp, digest })),
                 editors: docs.map(doc => ({ doc, version: doc.version })) };
               recall();
             };
-            return await locate(run, uri, display, index, operation, validate, remember, sources,
-              action === "locate" ? undefined : action);
+            completed = await locate(run, uri, display, index, operation, validateOriginals, remember, sources, point, receipt);
+            return completed;
           }
           await checkReport();
+          if (operation.aborted) return false;
           const { packets, family } = await run<{ packets: object[]; family: Family }>(
-            { rangeReport, fingerprint, action, index }, signal);
+            { rangeReport, fingerprint, action, index }, operation);
+          if (operation.aborted) return false;
           await checkReport();
-          signal.throwIfAborted();
+          if (operation.aborted) return false;
+          busy = "writing";
           await vs.env.clipboard.writeText(JSON.stringify(packets, null, 2));
           void vs.window.showInformationMessage(`格 ${index} · 已复制给 CLI compare 使用的 JSON（--family ${family}）。在扩展中请直接点「复算代表包并定位」。`);
           return true;
         } catch (error) {
-          if (!signal.aborted) void vs.window.showWarningMessage(error instanceof Error ? error.message : "无法复查此包");
+          if (!operation.aborted) void vs.window.showWarningMessage(error instanceof Error ? error.message : "无法复查此包");
           return false;
         } finally {
-          busy = false;
+          if (restored && !completed && attempt && !signal.aborted) post(restored, "仅定位，未完成复算。请重新核对原件。");
+          receiving = needsPage = false;
+          busy = undefined;
         }
       };
       active = { invoke, fingerprint };
@@ -443,15 +554,35 @@ export function registerRange(context: vs.ExtensionContext, run: Run, previewQue
           if (!signal.aborted) forget();
           return;
         }
+        if (message.action === "receive") {
+          if (!panel.active || !panel.visible || !projection.matrix || Object.keys(message).length !== 2 ||
+              !Object.hasOwn(message, "request") || typeof message.request !== "string" ||
+              !/^[a-f0-9]{32}$/.test(message.request)) return;
+          if (busy) {
+            forget();
+            if (busy === "writing") {
+              void vs.window.showWarningMessage("代表包已开始写入剪贴板，无法撤销。请稍后重新接收。");
+            } else {
+              busy.abort();
+              void vs.window.showWarningMessage("已取消上次核对，请稍后重新接收。");
+            }
+          }
+          const request = message.request;
+          return invoke({ receive: request }).finally(() => {
+            if (panel?.visible && !signal.aborted) void panel.webview.postMessage({ action: "receiveDone", request });
+          });
+        }
         if (!Object.hasOwn(message, "index") ||
             !Number.isSafeInteger(message.index)) return;
-        if (message.action === "point" || message.action === "recall" || message.action === "copyCheck") {
-          const copy = message.action === "copyCheck";
-          if (Object.keys(message).length !== (copy ? 5 : 4) || !Object.hasOwn(message, "row") ||
+        const copy = message.action === "copyCheck" || message.action === "handoff";
+        if (message.action === "point" || message.action === "recall" || copy || message.action === "restored") {
+          const ack = message.action === "restored";
+          if (Object.keys(message).length !== (copy || ack ? 5 : 4) || !Object.hasOwn(message, "row") ||
               !Object.hasOwn(message, "column")) return;
-          if (copy) {
+          if (copy || ack) {
             if (!Object.hasOwn(message, "token") || typeof message.token !== "string") return;
-            return copyCheck(message.index, message, message.token);
+            if (ack) return acknowledge?.(message);
+            return copyCheck(message.index, message, message.token, message.action === "handoff");
           }
           if (message.action === "recall") {
             if (last && last.index === message.index && last.row === message.row && last.column === message.column &&
@@ -459,6 +590,7 @@ export function registerRange(context: vs.ExtensionContext, run: Run, previewQue
             return;
           }
           if (!panel.active) return;
+          if (receiving) forget();
           return invoke({ row: message.row, column: message.column }, message.index);
         }
         if (!panel.active) return;
@@ -473,7 +605,10 @@ export function registerRange(context: vs.ExtensionContext, run: Run, previewQue
       if (!identity) throw new Error("找不到范围比较报告，请重新选择");
       const resolved = vs.Uri.file(await realpath(rangeReport));
       signal.throwIfAborted();
-      listeners.push(watchInputs([{ uri, resolved }], changed));
+      listeners.push(watchInputs([{ uri, resolved }], () => {
+        if (receiving) forget();
+        void changed();
+      }));
       listeners.push(vs.workspace.onDidChangeTextDocument(e => {
         if (e.contentChanges.length) edited(e.document);
       }));
@@ -494,6 +629,7 @@ export function registerRange(context: vs.ExtensionContext, run: Run, previewQue
       });
       visibleChecked = panel.visible;
       listeners.push(panel.onDidChangeViewState(e => {
+        if (needsPage && !e.webviewPanel.active) forget();
         copyToken = undefined;
         visibleChecked = false;
         if (e.webviewPanel.visible) void changed();

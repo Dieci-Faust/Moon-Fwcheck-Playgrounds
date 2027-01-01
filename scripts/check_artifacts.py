@@ -374,7 +374,7 @@ def main():
         check_m19_reports(kit)
         print("PASS Playgrounds kit, licenses, checksums and standalone demos", flush=True)
         check_range_host(ROOT / "vscode-extension", Path(temp))
-        print("PASS P17/P18/P19/P20 worker source, host state, checked copies, view restoration and IPv6 checks against the authenticated VSIX",
+        print("PASS P17/P18/P19/P20/P21 worker source, host state, checked copies, handoff, receipt, view restoration and IPv6 checks against the authenticated VSIX",
               flush=True)
         command = ["node", "--input-type=module", "-", str(kit)]
         if args.regressions:

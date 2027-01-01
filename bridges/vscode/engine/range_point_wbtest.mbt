@@ -8,6 +8,30 @@ fn point_range(report : String) -> String {
 }
 
 ///|
+test "point preview returns only the two five-tuples in full and compact reports" {
+  let expected : Json = {
+    "query": {
+      "src": "192.0.2.1",
+      "dst": "198.51.100.2",
+      "proto": "tcp",
+      "sport": 0,
+      "dport": 22,
+    },
+    "representative": {
+      "src": "192.0.2.0",
+      "dst": "198.51.100.2",
+      "proto": "tcp",
+      "sport": 0,
+      "dport": 21,
+    },
+  }
+  for report in [mixed_range, compact_example()] {
+    let raw = point_range(report)
+    assert_eq(@json.parse(range_point_preview(raw, 0, 1, 1)), expected)
+  }
+}
+
+///|
 test "point replay changes both live packet axes and keeps the representative intact" {
   let report = point_range(mixed_range)
   let result = @json.parse(
@@ -52,7 +76,7 @@ test "point replay changes both live packet axes and keeps the representative in
 }
 
 ///|
-test "point replay rejects invalid axes, wrong or unknown cells, stale evidence and fixed state" {
+test "point preview and replay reject invalid axes, wrong or unknown cells, stale evidence and fixed state" {
   let report = point_range(mixed_range)
   for
     (doc, index, row, col) in [
@@ -68,14 +92,19 @@ test "point replay rejects invalid axes, wrong or unknown cells, stale evidence 
       (report.replace_all(old="[23,24]", new="[23,23]"), 0, 1, 1),
       (point_range(with_range_state("\"RELATED\"")), 0, 1, 1),
     ] {
-    let result = @json.parse(
-      range_point_replay(doc, index, row, col, range_left, range_right),
-    )
-    assert_true(
-      result is Object(fields) &&
-      fields.length() == 1 &&
-      fields.get("error") is Some(String(_)),
-    )
+    for
+      result in [
+        @json.parse(range_point_preview(doc, index, row, col)),
+        @json.parse(
+          range_point_replay(doc, index, row, col, range_left, range_right),
+        ),
+      ] {
+      assert_true(
+        result is Object(fields) &&
+        fields.length() == 1 &&
+        fields.get("error") is Some(String(_)),
+      )
+    }
   }
 }
 

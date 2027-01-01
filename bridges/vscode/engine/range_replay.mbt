@@ -394,6 +394,50 @@ fn RangeSample::point(
 }
 
 ///|
+// Always resolve the point against a fresh projection. A preview cannot
+// supply either packet to replay, even if the report path is unchanged.
+fn range_samples(
+  text : String,
+  index : Int32,
+  row : Int32,
+  column : Int32,
+) -> (RangeSample, RangeSample) raise ReviewError {
+  let (report, projection) = checked_range(text)
+  let sample = RangeSample::select(report, index)
+  (sample, sample.point(projection, index, row, column))
+}
+
+///|
+/// Locate the two five-tuples in a report without claiming a replay.
+/// Omit interface names, paths, traces and all reported verdicts.
+#export_name("rangePointPreview")
+pub fn range_point_preview(
+  text : String,
+  index : Int32,
+  row : Int32,
+  column : Int32,
+) -> String {
+  fn fields(sample : RangeSample) -> Json raise ReviewError {
+    guard sample.query is Object(query) else { raise InvalidLocation }
+    {
+      "src": query["src"],
+      "dst": query["dst"],
+      "sport": query["sport"],
+      "dport": query["dport"],
+      "proto": query["proto"],
+    }
+  }
+  let result : Json = try {
+    let (sample, point) = range_samples(text, index, row, column)
+    { "query": fields(point), "representative": fields(sample) }
+  } catch {
+    Rejected(message) => { "error": Json::string(message) }
+    InvalidLocation => { "error": "范围报告位置无效" }
+  }
+  result.stringify()
+}
+
+///|
 /// Verify a matrix point from the original report and ordered sources.
 /// Returns the query, actual traces and UTF-16 stops for this packet only.
 #export_name("rangePointReplay")
@@ -406,9 +450,7 @@ pub fn range_point_replay(
   after : String,
 ) -> String {
   let result : Json = try {
-    let (report, projection) = checked_range(text)
-    let sample = RangeSample::select(report, index)
-    let point = sample.point(projection, index, row, column)
+    let (sample, point) = range_samples(text, index, row, column)
     sample.replay(before, after, point~)
   } catch {
     Rejected(message) => { "error": Json::string(message) }

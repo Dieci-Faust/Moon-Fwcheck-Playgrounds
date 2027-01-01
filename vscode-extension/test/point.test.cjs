@@ -49,6 +49,54 @@ function expected(cell, query, left, right) {
   return { left, right, query, traces };
 }
 
+function preview({ rangeReport, fingerprint, index, row, column }) {
+  return { action: "pointPreview", rangeReport, fingerprint, index, row, column };
+}
+
+test("P21 preview separates all 46 known and 50 unknown points across the three budgets", async () => {
+  const { rangePointPreview } = await import("../dist/engine.mjs");
+  for (const [folder, complete, count] of [["07-ports-12", 3, 6], ["08-ports-13", 4, 8], ["09-ports-41", 12, 32]]) {
+    const raw = await fs.readFile(path.join(fixtures, "m18", folder, "report.json"), "utf8");
+    let known = 0;
+    for (let row = 0; row < 8; row++) {
+      for (let column = 0; column < 4; column++) {
+        const start = row < 2 ? 0 : row < 4 ? 2 : 4;
+        const index = 2 * start + column;
+        const packet = n => ({ src: "192.0.2." + n, dst: "198.51.100.20", proto: "tcp", sport: 42000, dport: 21 + column });
+        const result = JSON.parse(rangePointPreview(raw, index, row, column));
+        if (index < complete) {
+          assert.deepEqual(result, { query: packet(row), representative: packet(start) });
+          known++;
+        } else {
+          assert.deepEqual(Object.keys(result), ["error"]);
+          assert.match(result.error, /未知/);
+        }
+      }
+    }
+    assert.equal(known, count);
+  }
+});
+
+test("P21 worker locates the exact point and representative without exposing evidence or interface names", async () => {
+  const request = preview(await point("09-ports-41", 5, 3, 1));
+  const query = { src: "192.0.2.3", dst: "198.51.100.20", proto: "tcp", sport: 42000, dport: 22 };
+  const representative = { ...query, src: "192.0.2.2" };
+  assert.deepEqual(await send(request), { query, representative });
+  assert.deepEqual(await send({ ...request, row: 2 }), { query: representative, representative });
+  for (const bad of [
+    { index: 3 }, { row: 8 }, { column: 4 }, { row: "3" }, { column: 1.1 }, { index: 2 ** 32 + 5 },
+    { fingerprint: "0".repeat(64) }, { fingerprint: undefined }, { before: "" }, { query }, { verdict: "ACCEPT" },
+  ]) await reject({ ...request, ...bad });
+  await reject(preview(await point("07-ports-12", 3, 1, 3)), /未知/);
+  await reject(preview(await point("08-ports-13", 5, 3, 1)), /未知/);
+  await reject(preview(await point("10-ssh", 0, 0, 0)), /矩阵/);
+  for (const file of ["related.json", "related-compact.json"]) {
+    const rangeReport = path.join(fixtures, "m19", file);
+    await reject({ ...request, rangeReport, fingerprint: sha(await fs.readFile(rangeReport)), index: 0, row: 0 },
+      /ctstate|固定连接状态/);
+  }
+});
+
 test("point replay checks .3:22 itself, preserves the .2 representative and distinguishes .2:24", async () => {
   const request = await point("09-ports-41", 5, 3, 1);
   const { cells } = JSON.parse(await fs.readFile(request.rangeReport));
@@ -108,6 +156,9 @@ test("IPv6 UDP port 54 in a single 52–54 cell replays in full and compact form
   await fs.writeFile(rangeReport, raw);
   await reject({ ...request, rangeReport }); // Equivalent content, wrong fingerprint.
   const compact = { ...request, rangeReport, fingerprint: sha(raw) };
+  const { src, dst, sport, proto, dport } = query;
+  assert.deepEqual(await send(preview(compact)),
+    { query: { src, dst, sport, proto, dport }, representative: { src, dst, sport, proto, dport: 52 } });
   assert.deepEqual(await send(compact), result);
   await fs.appendFile(rangeReport, "\n");
   await reject(compact);

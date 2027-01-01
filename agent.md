@@ -2,6 +2,10 @@
 
 ## 从哪里开始
 
+**2027-01-01（UTC） · P21 第六轮本地验收通过。** `main` 与 `checkpoint-2027-01-01-r5` 解引用同为 `e1e2c6d2a6e3f755c36f847fd396a6e50e92763f`。[第五轮主线 Actions](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/53112482104)已通过。先看[专项交接、原始摘要和命令](docs/p21.md)，再看[实际与模拟记录](docs/compatibility.md#p21-交接与接收)。本机只用 `_build/p21-e1e2c6d/accepted/P21-candidate.zip` 或同名目录。公开版与 P21 均标 0.12.0，按独立摘要识别。保留上一级失败证据、P20 原包和之前的构建。`final/` 是取消修复前的历史件。本次确认代表包取消的四条回归和同组跳过测试的拒绝行为。Node 24、26 各 152 项通过，完整证据见[总验收复核](docs/p21.md#总验收复核)。
+
+**下一项**　用隔离配置、合成样例及隔离剪贴板，让两名真人各自从安装走完[格 5 的交接和接收](bridges/vscode/README.md#p21-交接和接收所选包)。核对手选文件、输入框、确认框、选区和 Tab、Enter，补测跨机及非 Windows。留意筛选框、收起标题的焦点及初始化期间是否抢焦。跨仓复审已完成，远端检查待授权推送后核对。本轮只做本地开发，勿操作 Git 写入、发布或议题。
+
 **2027-01-01（UTC） · [P20 提交前复验通过](docs/compatibility.md#p20-提交前复验)。** 从第四轮基线叠加 16 个文件重建，ZIP 和 VSIX 分别与下方最终候选逐字节一致。Node 24 与 26 各 127 项及独立接收检查通过。推送后按实际提交核对主线 23 个作业和 Linux 产物摘要，保留本机原件。真人复制全程仍待验。
 
 **2027-01-01（UTC） · P20 第五轮本地候选。** 基线 `edb374c2800bcde2b9624b90be528682de492841` 与第四轮注释标签 `checkpoint-2027-01-01-r4` 对齐。[第四轮主线 Actions 23/23 通过](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/53106656190)。本轮未发布，保留 0.12.0 版号。先看[原始摘要、复跑与边界](docs/compatibility.md#p20-所选包复核信息)，仅使用 `_build/p20-edb374c/verified/P20-candidate.zip` 或同名目录。上层初包只作历史对照。第四轮 CI、P19 和 P20 不共用摘要。保留所有旧构建、原件及各次复审日志。
@@ -30,7 +34,7 @@
 
 **2027-01-01（UTC） · M19 联合验收通过。** [本机候选 ZIP、主仓 0.3.8 模拟构建、独立摘要与恢复步骤](docs/compatibility.md#m19-两仓候选联合验收)已补齐。保留其中列出的六份新增文件。Windows 可能漏报第一组测试失败，已将[两组测试](.github/workflows/minimal-consumer.yml#L73-L78)拆为独立步骤，见[本地复验](docs/development-log.md#2027-01-01utc--codex--m19-联合验收与-windows-失败传播)。本轮未推送，远端三平台与跨机结果待后续核对。
 
-当前已实现 **P0–P10、P12、P12.1、P13、P14、P15–P15.4、P16–P20（本地）**。[公开试用包 v0.12.0](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.12.0)新增紧凑报告和固定连接状态读取。上一正式标签 [v0.11.1](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.11.1) 保留为回滚点。[Moon-Nftcheck 联合回放](bridges/nftcheck/)仅随源码提供。维护目标是用已发布的 MoonBit 社区包组成可复现的应用。优先保证裁决、未裁决原因、报告和源码坐标准确，再评估精简主仓的可能性。开发在本仓完成，主仓独立、零第三方依赖。
+当前已实现 **P0–P10、P12、P12.1、P13、P14、P15–P15.4、P16–P21（本地）**。[公开试用包 v0.12.0](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.12.0)新增紧凑报告和固定连接状态读取。上一正式标签 [v0.11.1](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.11.1) 保留为回滚点。[Moon-Nftcheck 联合回放](bridges/nftcheck/)仅随源码提供。维护目标是用已发布的 MoonBit 社区包组成可复现的应用。优先保证裁决、未裁决原因、报告和源码坐标准确，再评估精简主仓的可能性。开发在本仓完成，主仓独立、零第三方依赖。
 
 **此前的 M19 候选**　从 `0d9341f` 起补齐 [M19 离线复算材料](vscode-extension/test/fixtures/m19/README.md#离线核对)。四份报告、0.12.0 VSIX 和公开附件保持原字节。三份输入和核对脚本只进入候选整包，扩展仍只读固定状态。见[本地验收记录](docs/compatibility.md#m19-离线复算候选)。
 
@@ -116,7 +120,7 @@ node scripts/check_case_editor.mjs
 | [P2 IPSet](bridges/ipset/) | 6 | 每族 6 项变 3 项、20 次裁决一致、步数 112 → 63。跨过例外规则合并的反例必须改变裁决 |
 | [P3/P8 MoonCap](bridges/mooncap/) | 21 | 四包比较有 2 个裁决变化、1 个路径变化和 1 个相同。第 4 项从第 6 行分歧，新版第 8 行放行 |
 | [P4 SARIF](bridges/sarif/) | 11 | 3 个 run 各含 7、4、3 条结果，保留 8 条追踪和 4 处关联位置。删掉 `codeFlows` 仍符合 Schema，但合并工具 `--verify` 必须退出 1 |
-| [P5/P12/P15–P20 编辑器](bridges/vscode/) | 69 | `unicode.v6` 选中 `BAD🌙`，1800 行样例命中第 137、1671 行。另有 127 项 Node 测试、12 组双版 CLI 对照、11 份 M18 和 4 份 M19 范围报告、完整矩阵 32 个实际查询与 64 条路径及坐标、三档 46 个已判和 50 个未知的模拟复制、跨平台摘要和 VSIX 打包检查 |
+| [P5/P12/P15–P21 编辑器](bridges/vscode/) | 70 | `unicode.v6` 选中 `BAD🌙`，1800 行样例命中第 137、1671 行。另有 152 项 Node 测试、12 组双版 CLI 对照、11 份 M18 和 4 份 M19 范围报告、完整矩阵 32 个实际查询与 64 条路径及坐标、三档 46 个已判和 50 个未知的复制、交接与接收、跨平台摘要和 VSIX 打包检查 |
 | [P7/P9/P10/P13/P14 策略集合](bridges/policy/) | 32 | 确认回归为 `192.0.2.2/31`。核对最小地址、区域索引和追踪坐标。分开统计旧版已违反、符合或未知的部分 |
 | [Moon-Nftcheck](bridges/nftcheck/) | 9 | 复核 3 份 nft 规则 × 4 条查询的最终动作、路径和行列。第 2 条在多链中先放行再丢弃，同级链按必经和可能分别显示 |
 
@@ -146,7 +150,7 @@ npm --prefix vscode-extension run test:host
 python scripts/test_m19_kit.py
 python scripts/test_m19_verify.py
 python scripts/test_package_playgrounds.py
-python scripts/package_playgrounds.py --directory _build/p20-candidate
+python scripts/package_playgrounds.py --directory _build/p21-candidate
 ```
 
 [打包脚本](scripts/package_playgrounds.py)选取三套公开演示、M18 的 05、07、08、09、10 五组样例、M19 四份报告、三份输入、核对脚本及相应许可和说明。排除 Wasm、P9、P10 评审资料和 P13 单独生成的三类来源演示。Actions 在 `moon-fwcheck-vsix` 中分发同一组文件，[接收端](scripts/check_artifacts.py)对照可信检出核实脚本和原件，不执行下载的脚本。用独立摘要核对 VSIX 后，复验五组代表包、双侧坐标、首次证据、矩阵、固定状态与未知原因和旧演示。
@@ -231,6 +235,12 @@ SARIF 合并保留完整 run，外部对照不能覆盖原件。固定样例有�
 用[带接口条件的旧版](bridges/policy/fixtures/four/before-unknown.v4)生成报告。打开 `regressions.json` 后，同一项内 `.0` 为既有违反，`.1` 缺少入站接口、无法归因，`.2/31` 为新增回归。点首个反例两侧均到第 2 行，点回归代表包选中旧版第 4 行、新版第 2 行。打开同目录 `policy.json` 仍能看三类地址，只显示原代表包的路径。两种入口都应拒绝在投影中写入额外归因字段后重算摘要的副本。
 
 改动 [MoonBit 集合运算](bridges/policy/engine/project.mbt)时同步核对 P7 投影、P9 选包和 P10 计数。逐项检查三类互斥且并集为新版违反，新版未裁决另列。复测多段展开、重复项、稀疏索引、切换报告、推定默认放行及没有坐标的路径。范围列表不跳转，不能用某个代表包替代全网段的路径。
+
+### P21 交接边界
+
+定位码的公开校验值只能核对一致性。先用内置原件或独立提供的绑定摘要核对报告和有序规则，再由[宿主](vscode-extension/src/range.ts)匹配完整定位码。不可让页面决定文件、摘要或结论。预览和复算均从报告原文调用 [MoonBit](bridges/vscode/engine/range_replay.mbt)。接收测试先确认定位、撤销、重试，再确认两侧选区和两包。不能用代表包成功代替实际所选包。
+
+保留 [state](vscode-extension/test/state.test.cjs)、[range](vscode-extension/test/range.test.cjs)、[point](vscode-extension/test/point.test.cjs) 三处 `P21 ` 前缀及打包、接收两端的实际执行检查。复测末次别名扫描和文件元数据检查期间的编辑、替换和通知，直到打开双栏前切走都要撤销接收。用 P20 的 `range.js`、`rangeView.js`、`rangeTrust.js`、`worker.mjs`、`engine.mjs` 分别替换新构建及 VSIX 中同一成员，重写内部清单后仍须拒绝。
 
 ### P20 复制边界
 

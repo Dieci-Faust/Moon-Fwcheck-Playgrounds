@@ -119,9 +119,9 @@ def check_range_host(extension, build):
         # On receipt use the authenticated dist, but only checkout tests and fixtures.
         shutil.copytree(extension / "test/fixtures", build / "test/fixtures")
     for suite, label, required in (
-        ("state", "P17/P18/P20 host state", ("P18", "P20")),
-        ("range", "P18/P19/P20 view", ("P18", "P19", "P20")),
-        ("point", "P18 engine", ("P18",)),
+        ("state", "P17/P18/P20/P21 host state", ("P18", "P20", "P21")),
+        ("range", "P18/P19/P20/P21 view", ("P18", "P19", "P20", "P21")),
+        ("point", "P18/P21 engine", ("P18", "P21")),
     ):
         test = f"test/{suite}.test.cjs"
         if build != extension:
@@ -134,12 +134,16 @@ def check_range_host(extension, build):
         if result.returncode:
             raise ValueError(f"{label} checks failed\n" + result.stdout.decode(errors="replace"))
         # Node also reports success for an unmatched pattern (the file itself
-        # appears as a passing test) and for skipped or TODO tests.
+        # appears as a passing test) and for skipped or TODO tests. A failing
+        # TODO emits "not ok" even when another test for the same milestone passes.
         for milestone in required:
-            prefix = rb"ok \d+ - " + milestone.encode() + rb"\b"
-            if not any(re.match(prefix, line) and b" # SKIP" not in line and b" # TODO" not in line
-                       for line in result.stdout.splitlines()):
+            prefix = rb"(?:not )?ok \d+ - " + milestone.encode() + b" "
+            checks = [line for line in result.stdout.splitlines() if re.match(prefix, line)]
+            skipped = [line for line in checks if b" # SKIP" in line or b" # TODO" in line]
+            if len(skipped) == len(checks):
                 raise ValueError(f"No {milestone} checks ran in {test}")
+            if skipped:
+                raise ValueError(f"Skipped or TODO check in {test}: " + skipped[0].decode(errors="replace"))
 
 
 def vsix_members(raw, package):

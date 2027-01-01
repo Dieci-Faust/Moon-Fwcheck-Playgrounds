@@ -161,7 +161,7 @@ async function rangeFixture(t, external = false, ports = false) {
   }
   if (external) await fs.appendFile(report.fsPath, "\n");
   const { readRangeReport } = require("../dist/bundle.js");
-  const { rangePacket, rangeReplay, rangePointReplay, rangeReport } = await import("../dist/engine.mjs");
+  const { rangePacket, rangeReplay, rangePointPreview, rangePointReplay, rangeReport } = await import("../dist/engine.mjs");
   const listener = () => ({ dispose() {} });
   const commands = [], writes = [], selections = [], warnings = [];
   const state = { report, left, right, commands, writes, selections, warnings, showing: 0, notices: [], posts: [] };
@@ -191,7 +191,11 @@ async function rangeFixture(t, external = false, ports = false) {
     assert.deepEqual(options, { enableScripts: !state.readOnly, enableCommandUris: false, localResourceRoots: [] });
     state.panel = { active: true, visible: true, webview: {
       onDidReceiveMessage: fn => { state.click = fn; return listener(); },
-      postMessage: message => state.posts.push(structuredClone(message)),
+      postMessage: message => {
+        state.posts.push(structuredClone(message));
+        if (message.action === "restorePoint") return state.restore?.(message);
+        return true;
+      },
     }, onDidDispose: listener, onDidChangeViewState: fn => {
       state.switchTab = visible => {
         state.panel.visible = state.panel.active = visible;
@@ -222,6 +226,7 @@ async function rangeFixture(t, external = false, ports = false) {
     }
     commands.push(data.action);
     const result = JSON.parse(data.action === "copy" ? rangePacket(raw, data.index)
+      : data.action === "pointPreview" ? rangePointPreview(raw, data.index, data.row, data.column)
       : data.action === "point" ? rangePointReplay(raw, data.index, data.row, data.column, data.before, data.after)
       : rangeReplay(raw, data.index, data.before, data.after));
     if (result.error) throw new Error(result.error);
@@ -236,10 +241,316 @@ async function rangeFixture(t, external = false, ports = false) {
 }
 
 function copyRequest(s) {
-  const { token, index, row, column } = s.posts.at(-1);
+  const { token, index, row, column } = s.posts.findLast(m => m.action === "lastCheck");
   assert.match(token, /^[a-f0-9]{32}$/);
   return { action: "copyCheck", index, row, column, token };
 }
+
+const receive = { action: "receive", request: "c".repeat(32) };
+const handoff = s => ({ ...copyRequest(s), action: "handoff" });
+
+async function receiver(t, external = false) {
+  const s = await rangeFixture(t, external, true);
+  const sha = bytes => createHash("sha256").update(bytes);
+  s.binding = async () => {
+    const hashes = await Promise.all([s.report, s.left, s.right].map(async uri =>
+      sha(await fs.readFile(uri.fsPath)).digest("hex")));
+    return sha(["moon-fwcheck-range/v1", ...hashes, ""].join("\n")).digest("hex");
+  };
+  s.locator = (binding, index = 5, row = 3, column = 1) => {
+    const header = ["FWP1", index, row, column].join(".");
+    return header + "." + sha(header + "\n" + binding + "\n").digest("base64url");
+  };
+  s.code = s.locator(await s.binding());
+  s.inputs = [];
+  s.picks = [];
+  t.mock.method(window, "showInputBox", options => {
+    s.inputs.push(options.title);
+    return options.title.includes("定位码") ? s.code : s.trust;
+  });
+  t.mock.method(window, "showOpenDialog", ({ title }) => {
+    s.picks.push(title);
+    return s.choose ? s.choose(title) : [title.startsWith("1") ? s.left : s.right];
+  });
+  s.restore = ({ index, row, column, token }) => {
+    s.click({ action: "restored", index, row, column, token });
+    return true;
+  };
+  s.confirm = choice => choice;
+  return s;
+}
+
+test("P21 only the verified selection can emit the exact preview and receipt always replays locally", async t => {
+  const s = await receiver(t);
+  assert.ok(!await s.click({ action: "handoff", index: 5, row: 3, column: 1, token: "e".repeat(32) }));
+  assert.ok(await s.point());
+  const request = handoff(s);
+  for (const extra of [{ row: 2 }, { index: 6 }, { token: "x" }, { text: s.code }, { path: s.left }]) {
+    assert.ok(!await s.click({ ...request, ...extra }));
+  }
+  assert.deepEqual(s.previews, []);
+  s.confirm = () => undefined;
+  assert.equal(await s.click(request), false);
+  assert.deepEqual(s.writes, []);
+  s.confirm = choice => choice;
+  assert.ok(await s.click(request));
+  assert.deepEqual(s.previews, [s.code, s.code]);
+  assert.deepEqual(s.writes, [s.code]);
+  assert.match(s.code, /^FWP1\.5\.3\.1\.[a-zA-Z0-9_-]{43}$/);
+  assert.ok(!s.code.includes(await s.binding()));
+  const old = s.click;
+  await command.openRangeReport(s.report);
+  for (const extra of [{ text: s.code }, { request: 17 }, { digest: await s.binding() }, { left: s.left }]) {
+    assert.ok(!await s.click({ ...receive, ...extra }));
+  }
+  assert.ok(!await old(receive));
+  assert.deepEqual(s.inputs, []);
+  assert.ok(await s.click(receive));
+  assert.deepEqual(s.commands, ["point", "pointPreview", "point"]);
+  assert.equal(s.inputs.length, 1);
+  assert.equal(s.picks.length, 2);
+  assert.match(s.previews.at(-1), /格 5.*所选包.*\.3:42000 .*:22.*报告代表包.*\.2:42000 .*:22.*尚未复算/s);
+  assert.doesNotMatch(s.previews.at(-1), /ACCEPT|DROP|\.v4|eth1/);
+  assert.match(s.notices.at(-1), /已复算所选包.*\.3:42000.*ACCEPT 第 3 行.*默认 DROP 第 2 行.*未核实整格.*代表包.*\.2:42000/);
+  assert.equal(s.selections.length, 4);
+  assert.deepEqual(s.writes, [s.code]);
+  assert.ok(!JSON.stringify(s.posts).includes(s.code));
+  assert.ok(!await s.click(request));
+  assert.ok(await s.click(copyRequest(s)));
+  assert.equal(s.writes[1].split("\n").length, 2);
+});
+
+test("P21 external reports require independent trust even with a self-consistent locator", async t => {
+  const s = await receiver(t, true);
+  const digest = await s.binding();
+  for (const bad of [undefined, s.code, Buffer.from(s.code.split(".").at(-1), "base64url").toString("hex"), "0".repeat(64)]) {
+    s.trust = bad;
+    assert.equal(await s.click(receive), false);
+  }
+  assert.deepEqual(s.commands, []);
+  s.trust = digest;
+  assert.ok(await s.click(receive));
+  assert.ok(await s.click(handoff(s)));
+  assert.deepEqual(s.writes, [s.code]);
+  await fs.appendFile(s.report.fsPath, " ");
+  await command.openRangeReport(s.report);
+  s.trust = await s.binding();
+  assert.equal(await s.click(receive), false);
+  assert.match(s.warnings.at(-1), /定位码与本地/);
+  assert.equal(s.selections.length, 2);
+});
+
+test("P21 reject wrong version, bounds, same-cell substitution, reordered originals and cancellation", async t => {
+  const s = await receiver(t);
+  const code = s.code;
+  for (const bad of [undefined, code + "\n", " " + code, "X".repeat(20000), code + ".ACCEPT",
+    ...["FWP0.5.3.1", "FWP1.05.3.1", "FWP1.6.3.1", "FWP1.5.-1.1", "FWP1.5.8.1",
+      "FWP1.5.3.4", "FWP1.260.3.1", "FWP1.5.16.1"].map(v => code.replace("FWP1.5.3.1", v))]) {
+    s.code = bad;
+    assert.equal(await s.click(receive), false);
+  }
+  assert.deepEqual(s.picks, []);
+  s.code = code.replace(".3.", ".2.");
+  assert.equal(await s.click(receive), false);
+  s.code = code;
+  for (const pair of [[], [s.left], [s.right, s.left]]) {
+    s.choose = () => [pair.shift()];
+    assert.equal(await s.click(receive), false);
+  }
+  assert.deepEqual(s.previews, []);
+  s.choose = undefined;
+  s.confirm = () => undefined;
+  assert.equal(await s.click(receive), false);
+  assert.deepEqual(s.commands, ["pointPreview"]);
+  assert.equal(s.showing, 0);
+  assert.deepEqual(s.writes, []);
+  assert.ok(!s.posts.some(m => m.token));
+  s.readOnly = true;
+  await fs.copyFile(path.join(__dirname, "fixtures/m19/related.json"), s.report.fsPath);
+  await command.openRangeReport(s.report);
+  const n = s.inputs.length;
+  assert.ok(!await s.click(receive));
+  assert.equal(s.inputs.length, n);
+});
+
+for (const race of ["change selection", "reopen", "hide", "replace report", "replace rule", "late ack", "point revoked"]) {
+  test("P21 receipt stops at " + race, async t => {
+    const s = await receiver(t);
+    s.confirm = async choice => {
+      if (race === "change selection") await s.click({ action: "forget" });
+      if (race === "reopen") await command.openRangeReport(s.report);
+      if (race === "hide") { s.switchTab(false); s.switchTab(true); }
+      if (race === "replace report") await fs.appendFile(s.report.fsPath, "\n");
+      if (race === "replace rule") await fs.appendFile(s.right.fsPath, "\n");
+      return choice;
+    };
+    if (race === "late ack") s.restore = async ({ index, row, column, token }) => {
+      await s.click({ action: "restored", index, row: 2, column, token });
+      await s.click({ action: "restored", index, row, column, token: "a".repeat(32) });
+      await s.click({ action: "forget" });
+      await s.click({ action: "restored", index, row, column, token });
+      return true;
+    };
+    if (race === "point revoked") s.onPoint = () => s.click({ action: "forget" });
+    assert.equal(await s.click(receive), false);
+    assert.equal(s.previews.length, 1);
+    assert.deepEqual(s.commands, race === "point revoked" ? ["pointPreview", "point"] : ["pointPreview"]);
+    assert.deepEqual([s.notices, s.selections, s.writes], [[], [], []]);
+    assert.ok(!s.posts.some(m => m.action === "lastCheck" && m.token));
+  });
+}
+
+for (const key of ["report", "left", "right"]) {
+  test("P21 reject a late disk write before a watcher event for " + key, async t => {
+    const s = await receiver(t);
+    const scan = input.dirtyAliases;
+    let calls = 0;
+    t.mock.method(input, "dirtyAliases", async (...args) => {
+      const result = await scan(...args);
+      if (s.showing === 2 && ++calls === 2) await fs.appendFile(s[key].fsPath, "\n");
+      return result;
+    });
+    assert.equal(await s.click(receive), false);
+    assert.ok(calls >= 2);
+    assert.deepEqual([s.notices, s.selections, s.writes], [[], [], []]);
+  });
+}
+
+test("P21 keep rule watchers active through the last asynchronous metadata check", async t => {
+  const s = await receiver(t);
+  const live = new Set();
+  t.mock.method(workspace, "createFileSystemWatcher", () => ({
+    ...watcher(),
+    onDidChange(fn) {
+      live.add(fn);
+      return { dispose() { live.delete(fn); } };
+    },
+  }));
+  const metadata = input.sameMetadata;
+  let reads = 0, delivered = 0;
+  t.mock.method(input, "sameMetadata", async source => {
+    const result = await metadata(source);
+    if (s.showing === 2 && ++reads === 3) {
+      await fs.appendFile(s.left.fsPath, "\n");
+      for (const notify of live) { notify(s.left); delivered++; }
+    }
+    return result;
+  });
+  assert.equal(await s.click(receive), false);
+  assert.ok(delivered > 0);
+  assert.equal(live.size, 0);
+  assert.deepEqual([s.selections, s.notices], [[], []]);
+});
+
+test("P21 a tab switch while opening documents cancels receipt before either editor appears", async t => {
+  const s = await receiver(t);
+  const open = workspace.openTextDocument;
+  t.mock.method(workspace, "openTextDocument", async uri => {
+    const doc = await open(uri);
+    s.switchTab(false);
+    return doc;
+  });
+  assert.equal(await s.click(receive), false);
+  assert.equal(s.showing, 0);
+  assert.deepEqual(s.notices, []);
+});
+
+for (const stage of ["copy picker", "locate picker", "final copy check"]) {
+  test("P21 receipt cancels a pending representative action at the " + stage, async t => {
+    const s = await receiver(t);
+    const interrupt = async () => {
+      assert.equal(await s.click(receive), false);
+      assert.match(s.warnings.at(-1), /已取消/);
+      assert.deepEqual(s.writes, []);
+    };
+    if (stage === "final copy check") {
+      s.onVerify = async () => {
+        if (s.commands.at(-1) !== "copy") return;
+        s.onVerify = undefined;
+        await interrupt();
+      };
+      assert.equal(await s.click({ action: "copy", index: 5 }), false);
+    } else {
+      t.mock.method(window, "showQuickPick", async choices => {
+        await interrupt();
+        return choices.find(item => item.index === 5);
+      });
+      const run = stage === "copy picker" ? command.copyRangePacket : command.locateRangePacket;
+      assert.equal(await run(), false);
+    }
+    assert.deepEqual(s.commands, stage === "final copy check" ? ["copy"] : []);
+    assert.deepEqual([s.inputs, s.picks, s.writes, s.notices, s.showing], [[], [], [], [], 0]);
+    assert.equal(s.warnings.length, 1);
+    assert.ok(await s.click({ ...receive, request: "d".repeat(32) }));
+    assert.equal(s.selections.length, 2);
+  });
+}
+
+test("P21 receipt cannot cancel a representative write already sent to the clipboard", async t => {
+  const s = await receiver(t);
+  t.mock.method(clipboard, "writeText", async text => {
+    s.writes.push(text);
+    assert.equal(await s.click(receive), false);
+  });
+  assert.ok(await s.click({ action: "copy", index: 5 }));
+  assert.equal(s.writes.length, 1);
+  assert.match(s.warnings.at(-1), /已开始写入/);
+  assert.deepEqual(s.inputs, []);
+});
+
+test("P21 a retry in the same cell revokes the pending handoff and changes the locator", async t => {
+  const s = await receiver(t);
+  assert.ok(await s.point());
+  const request = handoff(s);
+  s.confirm = async choice => {
+    assert.ok(await s.click({ action: "point", index: 5, row: 2, column: 1 }));
+    return choice;
+  };
+  assert.equal(await s.click(request), false);
+  assert.deepEqual(s.writes, []);
+  s.confirm = choice => choice;
+  assert.ok(!await s.click(request));
+  assert.ok(await s.click(handoff(s)));
+  assert.deepEqual(s.writes, [s.locator(await s.binding(), 5, 2, 1)]);
+  s.confirm = async choice => { await fs.appendFile(s.left.fsPath, " "); return choice; };
+  assert.equal(await s.click(handoff(s)), false);
+  assert.equal(s.writes.length, 1);
+});
+
+test("P21 46 handoffs and receipts, 50 unknowns blocked even with consistent codes", async t => {
+  const s = await receiver(t);
+  let refused = 0;
+  for (const [folder, completed] of [["07-ports-12", 3], ["08-ports-13", 4], ["09-ports-41", 12]]) {
+    await fs.copyFile(path.join(__dirname, "fixtures/m18", folder, "report.json"), s.report.fsPath);
+    await command.openRangeReport(s.report);
+    const digest = await s.binding();
+    for (let row = 0; row < 8; row++) {
+      const first = row < 2 ? 0 : row < 4 ? 2 : 4;
+      for (let column = 0; column < 4; column++) {
+        const index = 2 * first + column;
+        s.code = s.locator(digest, index, row, column);
+        if (index >= completed) {
+          assert.ok(!await s.click({ action: "handoff", index, row, column, token: "f".repeat(32) }));
+          assert.equal(await s.click(receive), false);
+          refused++;
+          continue;
+        }
+        assert.ok(await s.click({ action: "point", index, row, column }));
+        assert.ok(await s.click(handoff(s)));
+        assert.equal(s.writes.at(-1), s.code);
+        assert.ok(await s.click(receive));
+        const port = column + 21, line = ok => ok ? "ACCEPT 第 3 行" : "默认 DROP 第 2 行";
+        const msg = s.notices.at(-1);
+        assert.ok(msg.includes("格 " + index + " · 已复算所选包 TCP 192.0.2." + row + ":42000 → 198.51.100.20:" + port));
+        assert.ok(msg.includes("报告代表包 TCP 192.0.2." + first + ":42000 → 198.51.100.20:" + port));
+        assert.ok(msg.includes("左侧旧版 " + line(port === 22) + "，右侧新版 " +
+          line(first !== 2 && (port === 22 || port === 24))));
+      }
+    }
+  }
+  assert.deepEqual([s.picks.length, s.commands.length, s.selections.length, s.writes.length, refused],
+    [184, 138, 184, 46, 50]);
+});
 
 test("P20 the host previews only the checked pair and writes exactly that text after confirmation", async t => {
   const s = await rangeFixture(t, false, true);

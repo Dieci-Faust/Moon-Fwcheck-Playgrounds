@@ -1,7 +1,7 @@
 import { parentPort, workerData } from "node:worker_threads";
 import { basename } from "node:path";
 import { review, replay, replayBatch, preview, searchRules, traceBatch, rangeReport, rangePacket, rangeReplay,
-  rangePointReplay } from "./engine.mjs";
+  rangePointPreview, rangePointReplay } from "./engine.mjs";
 import { loadBundle, loadCapture, loadRegressions, readRangeReport } from "./bundle.js";
 import { packetLabels, rangeHtml } from "./rangeView.js";
 import { isDeepStrictEqual } from "node:util";
@@ -70,8 +70,10 @@ async function openRange(request) {
     // Re-read the exact document that supplied the cell. Never use a path,
     // packet, span or command from webview content as an action parameter.
     if (!Number.isSafeInteger(index) || index < 0 || index >= 260) throw new Error("范围格号无效");
-    if (action === "point") {
-      if (Object.keys(request).length !== 8 || typeof before !== "string" || typeof after !== "string" ||
+    if (action === "point" || action === "pointPreview") {
+      const withRules = action === "point";
+      if (Object.keys(request).length !== (withRules ? 8 : 6) ||
+          (withRules && (typeof before !== "string" || typeof after !== "string")) ||
           ![row, column].every(n => Number.isSafeInteger(n) && n >= 0 && n < 16)) {
         throw new Error("所选包坐标或规则无效");
       }
@@ -80,6 +82,7 @@ async function openRange(request) {
     }
     const snapshot = await readRangeReport(path);
     if (snapshot.fingerprint !== fingerprint) throw new Error("范围报告已变化，请重新打开");
+    if (action === "pointPreview") return JSON.parse(rangePointPreview(snapshot.raw, index, row, column));
     if (action === "point") return JSON.parse(rangePointReplay(snapshot.raw, index, row, column, before, after));
     if (action === "copy") return JSON.parse(rangePacket(snapshot.raw, index));
     if (action !== "locate" || typeof before !== "string" || typeof after !== "string") {

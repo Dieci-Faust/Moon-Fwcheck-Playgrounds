@@ -49,3 +49,23 @@ export function verifyBinding(reportSHA: string, leftSHA: string, rightSHA: stri
     [reportSHA, leftSHA, rightSHA].every(validSHA) &&
     bindingDigest(reportSHA, leftSHA, rightSHA) === trusted.toLowerCase();
 }
+
+// A public consistency check, never proof of origin. The ordered binding
+// stays local. Hash it in a separate domain with the *exact* matrix point.
+export function pointCode(binding: string, index: number, row: number, column: number): string {
+  if (!validSHA(binding) || !Number.isSafeInteger(index) || index < 0 || index >= 260 ||
+      ![row, column].every(n => Number.isSafeInteger(n) && n >= 0 && n < 16)) {
+    throw new Error("定位码坐标或文件摘要无效");
+  }
+  const header = `FWP1.${index}.${row}.${column}`;
+  const tag = createHash("sha256").update(`${header}\n${binding}\n`, "ascii").digest("base64url");
+  return header + "." + tag;
+}
+
+export function parsePointCode(text: string) {
+  if (typeof text !== "string" || text.length > 60) return;
+  const match = /^FWP1\.(0|[1-9]\d{0,2})\.(0|[1-9]\d?)\.(0|[1-9]\d?)\.[A-Za-z0-9_-]{43}$/.exec(text);
+  if (!match) return;
+  const [index, row, column] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  if (index < 260 && row < 16 && column < 16) return { index, row, column };
+}

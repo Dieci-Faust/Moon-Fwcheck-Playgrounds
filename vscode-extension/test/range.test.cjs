@@ -615,10 +615,12 @@ async function matrixPage(folder, state, html = undefined) {
     const point = button(), back = button();
     back.focus = () => focus(back);
     const fields = { span: {}, code: {}, small: {}, ".last-check": {}, '[data-action="point"]': point, ".back": back };
-    const copy = () => ({ ...button(), hidden: true, cloneNode: copy,
-      replaceWith(next) { fields[".copy-check"] = next; },
-      remove() { delete fields[".copy-check"]; } });
-    if (html.includes('class="copy-check" hidden')) fields[".copy-check"] = copy();
+    for (const name of ["copy-check", "handoff"]) {
+      const copy = () => ({ ...button(), hidden: true, cloneNode: copy,
+        replaceWith(next) { fields["." + name] = next; },
+        remove() { delete fields["." + name]; } });
+      if (html.includes('class="' + name + '" hidden')) fields["." + name] = copy();
+    }
     point.remove = () => { delete fields['[data-action="point"]']; };
     return {
       querySelector: selector => fields[selector],
@@ -628,6 +630,7 @@ async function matrixPage(folder, state, html = undefined) {
   nodes["matrix-selection"] = { content: { firstElementChild: { cloneNode } } };
   const filters = [], details = [];
   function listen(type, fn) { this[type] = fn; }
+  if (html.includes('id="receive-point"')) nodes["receive-point"] = { addEventListener: listen };
   for (const [, id, attrs] of html.matchAll(/<input type="checkbox" id="(\w+)"([^>]*)>/g)) {
     nodes[id] = { id, checked: /\bchecked\b/.test(attrs), addEventListener: listen,
       focus() { focus(this); }, click() { this.checked = !this.checked; this.change(); } };
@@ -668,13 +671,15 @@ async function matrixPage(folder, state, html = undefined) {
     button.td = { parentElement: row, cellIndex: row.cells.length, querySelector: () => button };
     row.cells.push(button.td);
   }
-  const document = { addEventListener: listen,
+  const timers = [];
+  const document = { addEventListener: listen, body: {}, hasFocus: () => true,
     get activeElement() { return focused; },
     querySelectorAll: s => ({ "button[data-cell]": buttons, ".filters input": filters, details })[s] ?? [],
     getElementById: id => nodes[id] };
   runInNewContext(script, {
-    document,
-    window: { addEventListener(type, fn) { assert.equal(type, "message"); receive = fn; } },
+    document, crypto: globalThis.crypto,
+    window: { addEventListener(type, fn) { assert.equal(type, "message"); receive = fn; },
+      setTimeout(fn) { timers.push(fn); } },
     acquireVsCodeApi: () => ({ postMessage: data => sent.push(structuredClone(data)),
       getState: () => state, setState: data => { state = structuredClone(data); } }),
   }, { timeout: 2000 });
@@ -693,6 +698,8 @@ async function matrixPage(folder, state, html = undefined) {
     checkEntry(index);
   }
   return { html, nodes, filters, details, first: buttons[0], matrix, reveal, arrow, checkEntry, sent, document,
+    dropFocus() { focused = document.body; },
+    settle() { timers.splice(0).forEach(fn => fn()); },
     get state() { return state; }, receive: data => receive({ data }),
     get focused() { return focused; }, get scrolled() { return scrolled; } };
 }
@@ -783,6 +790,102 @@ test("the point action carries only the current cell and coordinates, separate f
   ]);
 });
 
+test("P21 explicit receipt restores the selected point before replay, without persisting authority", async () => {
+  const p = await matrixPage("09-ports-41");
+  const { nodes, sent } = p;
+  assert.match(p.html, /接收所选包定位码…/);
+  assert.match(p.html, /交接所选包定位码…/);
+  nodes.lost.click();
+  nodes["receive-point"].click();
+  const { request } = sent[0];
+  assert.match(request, /^[0-9a-f]{32}$/);
+  assert.deepEqual(sent, [{ action: "receive", request }]);
+  const point = { index: 5, row: 3, column: 1 };
+  const token = "a".repeat(32);
+  const restore = { action: "restorePoint", ...point, token, request };
+  for (const diff of [{ request: "old" }, { row: 8 }, { row: 0 }, { index: 6 }, { column: "1" },
+    { token: 1 }, { path: "before.v4" }, { text: "verified" }]) p.receive({ ...restore, ...diff });
+  assert.equal(nodes["cell-5"].selection, undefined);
+  p.receive(restore);
+  p.checkEntry(13);
+  assert.equal(p.focused, "cell-5");
+  assert.ok(nodes.lost.checked && nodes["cell-5"].open);
+  assert.deepEqual(p.state.point, { ...point, open: true });
+  const view = nodes["cell-5"].selection;
+  assert.match(view.querySelector("code").textContent, /192\.0\.2\.3:42000 .*:22$/);
+  assert.match(view.querySelector(".last-check").textContent, /仅定位.*尚未完成/);
+  assert.equal(view.querySelector(".handoff").hidden, true);
+  p.receive(restore);
+  assert.deepEqual(sent.slice(1), [{ action: "restored", ...point, token }]);
+  const copyToken = "b".repeat(32);
+  const navigation = structuredClone(p.state);
+  p.receive({ action: "lastCheck", ...point, text: "local", token: copyToken });
+  const handoff = view.querySelector(".handoff");
+  assert.equal(handoff.hidden, false);
+  handoff.click();
+  assert.deepEqual(sent.at(-1), { action: "handoff", ...point, token: copyToken });
+  assert.deepEqual(p.state, navigation);
+  assert.deepEqual(Object.keys(p.state).sort(), ["filters", "focus", "point", "scope", "tab"]);
+  nodes["cell-5"].open = false;
+  nodes["cell-5"].toggle();
+  handoff.click();
+  assert.equal(sent.length, 3);
+  const back = await matrixPage(null, p.state, p.html);
+  back.checkEntry(13);
+  assert.equal(back.focused, "cell-5");
+  assert.deepEqual(back.sent, [{ action: "recall", ...point }]);
+  nodes["receive-point"].click();
+  const retry = sent.at(-1);
+  p.matrix[9].click();
+  p.receive({ ...restore, request: retry.request });
+  handoff.click();
+  p.checkEntry(9);
+  assert.equal(sent.at(-1).action, "forget");
+  assert.equal(p.state.point.row, 2);
+  const partial = await matrixPage("08-ports-13");
+  partial.nodes["receive-point"].click();
+  partial.receive({ ...restore, request: partial.sent.at(-1).request });
+  partial.checkEntry(0);
+  partial.matrix[13].click();
+  assert.equal(partial.nodes["cell-5"].selection.querySelector(".handoff"), undefined);
+  for (const name of [m19("related"), m19("related-compact"), file("10-ssh"), file("06-no-egress")]) {
+    assert.doesNotMatch(await display(name), /id="receive-point"|class="handoff"/);
+  }
+});
+
+test("P21 repair a dropped filter focus once without overriding navigation or a hidden page", async () => {
+  const page = await matrixPage("09-ports-41");
+  page.matrix[13].click();
+  page.matrix[14].focus();
+  page.nodes.sameVerdict.focus();
+  const reopen = async () => {
+    const p = await matrixPage(null, page.state, page.html);
+    p.nodes.sameVerdict.getClientRects = () => [{}];
+    assert.equal(p.focused, p.nodes.sameVerdict);
+    p.dropFocus();
+    p.nodes["cell-5"].toggle();
+    return p;
+  };
+  const p = await reopen();
+  p.settle();
+  assert.equal(p.focused, p.nodes.sameVerdict);
+  assert.equal(p.state.focus, "sameVerdict");
+  p.checkEntry(14);
+  assert.equal(p.state.point.row, 3);
+  p.dropFocus();
+  p.settle();
+  assert.equal(p.focused, p.document.body);
+  for (const interaction of ["pointerdown", "keydown", "wheel", "hidden", "inactive", "other control"]) {
+    const next = await reopen();
+    if (interaction === "hidden") next.document.hidden = true;
+    else if (interaction === "inactive") next.document.hasFocus = () => false;
+    else if (interaction === "other control") next.matrix[9].focus();
+    else next.document[interaction]();
+    next.settle();
+    assert.equal(next.focused, interaction === "other control" ? next.matrix[9] : next.document.body);
+  }
+});
+
 test("P20 a collapsed visible detail restores its summary, a filtered detail never takes focus", async () => {
   const page = await matrixPage("09-ports-41");
   page.matrix[13].click();
@@ -811,13 +914,15 @@ test("P20 only an explicit live copy button sends coordinates and a volatile che
   assert.ok(copy().hidden);
   view.querySelector('[data-action="point"]').click();
   const p = { index: 5, row: 3, column: 1 };
+  const navigation = structuredClone(page.state);
   const result = { action: "lastCheck", ...p, text: "host summary", token: "a".repeat(32) };
   page.receive({ ...result, row: 2 });
   page.receive({ ...result, token: undefined });
   assert.ok(copy().hidden);
   page.receive(result);
   assert.equal(copy().hidden, false);
-  assert.doesNotMatch(JSON.stringify(page.state), /host summary|aaaa/);
+  // Random panel scopes can legitimately contain "aaaa".
+  assert.deepEqual(page.state, navigation);
   const old = copy();
   detail.open = false;
   old.click();
