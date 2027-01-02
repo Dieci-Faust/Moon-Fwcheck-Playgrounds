@@ -1,0 +1,15 @@
+import {
+  "Dieci-Faust/moon_fwcheck/range",
+  "Dieci-Faust/moon_nftcheck" @nft,
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+}
+
+#cfg(target="wasm")
+import {
+  "moonbitlang/core/async/fs",
+}
+
+supported_targets = "wasm+js"
+
+pkgtype(kind: "executable")

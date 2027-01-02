@@ -6,6 +6,16 @@
 
 [发布提交的验收](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52917007597)通过全部 23 个作业，包括 Windows、Ubuntu、macOS 的 VS Code 安装测试和第二台机器的离线复验。已匿名下载[完整试用包](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.12.0/Moon-Fwcheck-Playgrounds-0.12.0.zip)、单独的扩展和校验清单，核对摘要并重开三套演示、两组 M18 样例和四份 M19 报告。三个[可独立导入的 MoonBit 模块](README.md#社区包怎样协作)均已发布 0.1.0。
 
+## P23 迁移后哪些目的端口改变了放行权限
+
+**2027-01-02 UTC · 第十一轮。** 从干净的 `a55ede6` 开始。在独立 MoonBit 模块读取两份本地规则，旧侧为 iptables `filter/INPUT`，新侧为 nftables 单条 input 基础链。固定 IPv4 TCP `203.0.113.9:42000 → 198.51.100.20`，目的端口 0–65535。仅在隔离工作区导入主仓 `5467c55` 和 Moon-Nftcheck `d1db814` 的公开开发接口。保留旧证据、稳定依赖、扩展及发布。
+
+1. 先检查文件、规则和预算。用 `range.compare` 自比取已判动作和格界，按 `Chain.dport_cuts` 一次批量 `evaluate`。相交后按闭区间逐段列双侧动作，分别计新增、收回、未变和未知。失败不出审核结论。
+2. 手算旧侧仅丢弃 22、新侧仅丢弃 8001 时，首个新增在 22，首个收回在 8001，余下 65,534 个未变。旧侧限两格仍可确认新增，后面 65,513 个端口未知，无法排除收回。发现首差后继续核对全域。
+3. 用 MoonBit 测试和独立逐端口复算核对等价、单侧切分、双向变化、端点、预算、输入错误与上限。先跑 Wasm，再对照 JS。只交付离线审核工具和复跑说明。
+
+**本机交付**　[脚本和两份样例](bridges/migration/)已复现上述结果。[双后端验收](docs/compatibility.md#p23-迁移审核)每端逐点比对 20 份报告，另验证 22 次失败零输出。
+
 ## P22 第六轮原件的双端验收
 
 **第七轮起点**　工作树干净，`main`、HEAD 与 `checkpoint-2027-01-01-r6^{}` 同为 `aa4850bcea958437f514283c31a3a8bb49e029d9`。[第六轮主线](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/53120859027) 23/23 通过。冻结 [accepted 原件](docs/p21.md#本机候选)及主仓第六轮检查点中的 [GitHub 原包](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/53120859027/artifacts/18394106595)，分别用独立摘要验证 ZIP、VSIX 和入包清单。构建与试验用新目录。

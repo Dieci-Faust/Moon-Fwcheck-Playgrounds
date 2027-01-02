@@ -1,0 +1,4 @@
+*filter
+:INPUT ACCEPT [0:0]
+-A INPUT -p tcp --dport 22 -j DROP
+COMMIT
