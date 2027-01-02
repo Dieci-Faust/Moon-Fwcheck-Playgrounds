@@ -3,6 +3,15 @@ _build/
 .mooncakes/
 target/
 pkg.generated.mbti
+# Keep the public interfaces in both Git checkouts and Mooncakes packages.
+!/bridges/minimal-consumer/cases/pkg.generated.mbti
+!/bridges/minimal-consumer/example/pkg.generated.mbti
+!/bridges/minimal-consumer/pkg.generated.mbti
+!/bridges/policy/engine/pkg.generated.mbti
+!/bridges/policy/pkg.generated.mbti
+!/bridges/vscode/coordinates/pkg.generated.mbti
+!/bridges/vscode/engine/pkg.generated.mbti
+!/bridges/vscode/pkg.generated.mbti
 
 # Local verification environments
 .venv/

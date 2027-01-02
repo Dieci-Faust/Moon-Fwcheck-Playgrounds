@@ -31,6 +31,8 @@ moon -C bridges/policy package --frozen
 
 ## 正式实装顺序
 
+三个公开模块的八份 `pkg.generated.mbti` 随仓库跟踪。请从 Git 检出和无 Git 元数据的源码归档各打一次包，核对成员和摘要。只运行 `moon info` 无法发现打包时被忽略的文件。
+
 1. 先按最终主包 ZIP 重验以上步骤及 [P10 全部源码摘要](review.md#记录绑定哪些内容)。归档成员或内容变化须复核差异，禁止放宽校验。主包上架后，从新模块用 `moon add Dieci-Faust/moon_fwcheck@0.5.0` 实装，核对索引、下载摘要、解包文件及双端运行。通过后才能推进下游推送。
 2. 在没有 `moon.work` 的干净检出中依次运行 `moon -C bridges/policy update`、`python scripts/check_consumer.py policy`、`python -B scripts/check_mooncakes.py policy`。另对 `minimal-consumer` 和 `vscode` 重复。三平台 [CI](../.github/workflows/minimal-consumer.yml)先验证注册表来源和目标测试，再[生成接口、验格式、实际打包和解包调用](../scripts/check_mooncakes.py)。此时只有被测下游使用本地 ZIP。另跑 P10 生成与离线复验。
 3. 三个模块分别上架后，各用一个空白调用方按表内说明安装 0.2.0。核对注册表版本、索引与下载 SHA-256，比较已审查的文件内容，确认所有依赖来源为 `registry`，再跑两端示例。工作区覆盖和模拟索引不能作为正式安装证据。

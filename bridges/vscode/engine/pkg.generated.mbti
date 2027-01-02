@@ -1,0 +1,35 @@
+// Generated file, DON'T EDIT IT
+package "Dieci-Faust/fwcheck_vscode/engine"
+
+// Values
+pub fn evidence_error(String) -> String
+
+pub fn preview(String, String, String, String) -> String
+
+pub fn range_packet(String, Int32) -> String
+
+pub fn range_point_preview(String, Int32, Int32, Int32) -> String
+
+pub fn range_point_replay(String, Int32, Int32, Int32, String, String) -> String
+
+pub fn range_replay(String, Int32, String, String) -> String
+
+pub fn range_report(String) -> String
+
+pub fn replay(String, String, String, String) -> String
+
+pub fn replay_batch(String, String, String, String, String) -> String
+
+pub fn review(String, String, String) -> String
+
+pub fn search_rules(String, String, String) -> String
+
+pub fn trace_batch(String, String, String) -> String
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

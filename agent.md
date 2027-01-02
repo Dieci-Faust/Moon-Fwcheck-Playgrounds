@@ -1,5 +1,7 @@
 # Moon-Fwcheck-Playgrounds 接手说明
 
+**2027-01-02 UTC · 总负责人 · 发行修复。** [Actions #46](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/53282967318) 拦住三包接口缺失。八份公开接口随源码跟踪，其他实验仍忽略生成物。用含 Git 元数据的新检出和提交归档分别复验三包，核对新提交的所有作业后才发布。原失败日志和修复复验见本机 `_build/release050-20270102/handoff.md`。
+
 **2027-01-02 UTC · 总负责人 · 联合发行。** [主仓 v0.5.0](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.5.0) 已通过[三平台和 Pages](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/53281108473)。本人在无工作区覆盖的空项目确认来自 Mooncakes，596 件与提交归档一致，Wasm 和 JS 的 SSH 收回数均为 255、128、0。三包 0.2.0 依赖该版。P10 锁定实装内容指纹 `4ab9b3f31006e28468718e2d4e956828e388227b0c3127411858ed081a8d9e43`，旧版 SARIF 与回放 CLI 保持 0.3.0。扩展 0.13.0 将预算提示改为最多评估 256 格，保留未知。实际交付须用同版提交的 VSIX 重建试用包。本仓提交、复建、托管 CI 和上架后实装结果随发行另记在本机 `_build/release050-20270102/handoff.md`。
 
 ## R15.5 联合发行准备

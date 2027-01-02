@@ -1,5 +1,11 @@
 # 开发日志
 
+## 2027-01-02（UTC） · 总负责人 · 保留三包的八份接口
+
+[0319829 的 Actions #46](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/53282967318) 在三平台的三个公开模块上均报告缺件，接收作业跳过。Windows 本地 Git 克隆复现。运行 `moon info` 会生成接口，但 `moon package` 在 Git 检出中按根忽略规则排除这些文件。此前在没有 Git 元数据的源码归档中打包，未覆盖该差异。
+
+只给三个模块的八个实际接口路径设例外，并跟踪生成文件。保留原验包清单和逐字节比较。在同一克隆中应用规则后，三包分别恢复 29、39、37 件，三个 ZIP 的 SHA-256 均与原发行复建件相同。Wasm、JS 独立示例和逐件删除反例通过。未发布缺件版本。
+
 ## 2027-01-02（UTC） · 总负责人 · 从正式主包复建
 
 [主仓 v0.5.0](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.5.0) 已通过[三平台和 Pages](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/53281108473)。本人在无工作区覆盖的空项目确认来自 Mooncakes，596 件与提交归档一致，Wasm 和 JS 的 SSH 收回数均为 255、128、0。三包 0.2.0 依赖该版。P10 锁定实装内容指纹 `4ab9b3f31006e28468718e2d4e956828e388227b0c3127411858ed081a8d9e43`，旧版 SARIF 与回放 CLI 保持 0.3.0。扩展 0.13.0 将预算提示改为最多评估 256 格，保留未知。实际交付须用同版提交的 VSIX 重建试用包。

@@ -1,0 +1,28 @@
+// Generated file, DON'T EDIT IT
+package "Dieci-Faust/fwcheck_vscode/coordinates"
+
+import {
+  "Dieci-Faust/moon_fwcheck",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn index(String) -> Lines
+
+// Errors
+
+// Types and methods
+type Lines
+pub fn Lines::locate(Self, @moon_fwcheck.SourceSpan) -> Selection?
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub struct Selection {
+  line : Int32
+  start : Int32
+  end : Int32
+}
+
+// Type aliases
+
+// Traits
