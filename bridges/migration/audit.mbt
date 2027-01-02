@@ -60,10 +60,7 @@ fn old_action(outcome : @range.Outcome) -> Action raise AuditError {
 
 ///|
 fn partition(old : Bytes, b : Budget) -> @range.Report raise AuditError {
-  let query = @utf8.encode(
-    "\{FLOW}[0,65535],\"chain\":\"INPUT\",\"maxRegions\":\{b.regions},\"maxTotalSteps\":\{b.total},\"maxSteps\":\{b.steps}}",
-  )
-  match @range.compare(old, old, query) {
+  match compare_old(old, b) {
     Ok(report) => report
     Err(InvalidPolicies(ds)) => {
       let msg = if ds.length() > 0 {
@@ -136,7 +133,7 @@ fn audit(old : Bytes, new : Bytes, budget : Budget) -> Audit raise AuditError {
   let mut lo = 0
   let mut j = 0
   for cell in ip.cells {
-    let span = cell.dport
+    let span : @fw.PortRange = cell.dport
     guard lo == span.start && lo <= span.end && span.end < 65536 else {
       raise Failure("iptables: invalid coverage")
     }

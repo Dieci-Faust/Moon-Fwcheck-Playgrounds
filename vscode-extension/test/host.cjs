@@ -736,6 +736,8 @@ exports.run = async () => {
     // No command or explicit activation. Opening a file must trigger analysis.
     const badPort = await waitForCode(ipv4, "PARSE006");
     assert.ok(extension.isActive);
+    assert.ok((await commands.getCommands()).includes("moon-fwcheck.compareRange"));
+    assert.equal(await commands.executeCommand("moon-fwcheck.compareRange", { executable: "other.exe" }), false);
     assert.equal(badPort.severity, vscode.DiagnosticSeverity.Error);
     // The first emoji shifts the start, and the second changes the length.
     checkRange(ipv4, badPort.range, 2, 50, 55, "BAD🌙");

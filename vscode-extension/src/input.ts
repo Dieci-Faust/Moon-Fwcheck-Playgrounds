@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { lstat, realpath, stat } from "node:fs/promises";
 import { unwatchFile, watchFile, type BigIntStats } from "node:fs";
 import { dirname } from "node:path";
-import { readRangeRule, sameBuffer } from "./bundle";
+import { localPath, readRangeRule, sameBuffer } from "./bundle";
 
 export type Input = {
   uri: vs.Uri; text: string; digest: string; dirty: boolean; version?: number;
@@ -13,6 +13,10 @@ export type Input = {
 // other spellings (including case variants and hard links) share its bytes.
 export const sameFile = (a: vs.Uri, b: vs.Uri) =>
   a.scheme === "file" && b.scheme === "file" && a.fsPath === b.fsPath;
+// A file URI can name a network share. Never probe it while looking for
+// aliases of a selected local file, even when the picker is later cancelled.
+export const localDocument = (uri: vs.Uri) =>
+  uri.scheme === "file" && !uri.authority && localPath(uri.fsPath);
 const limit = 256 * 1024;
 
 function key(info: BigIntStats, resolved: string) {
@@ -42,6 +46,7 @@ export async function sameMetadata(input: Pick<Input, "uri" | "resolved" | "stam
 
 // An unrelated unsaved document may have no file on disk yet.
 export async function diskIdentity(path: string) {
+  if (!localPath(path)) return undefined;
   try {
     const info = await stat(path, { bigint: true });
     return key(info, info.ino === 0n ? await realpath(path) : path);
@@ -52,7 +57,7 @@ export async function diskIdentity(path: string) {
 
 export async function dirtyAliases(except?: vs.Uri) {
   const docs = vs.workspace.textDocuments.filter(doc =>
-    doc.isDirty && doc.uri.scheme === "file" && !(except && sameFile(except, doc.uri)));
+    doc.isDirty && localDocument(doc.uri) && !(except && sameFile(except, doc.uri)));
   return new Set(await Promise.all(docs.map(doc => diskIdentity(doc.uri.fsPath))));
 }
 
@@ -141,8 +146,11 @@ export async function readInput(uri: vs.Uri, strictRule = false): Promise<Input>
     digest, dirty: !!doc?.isDirty, version: doc?.version };
 }
 
-export function unchanged(input: Input, now: Input) {
+export function sameSnapshot(input: Input, now: Input) {
   return input.identity === now.identity && sameFile(input.resolved, now.resolved) &&
-    input.digest === now.digest && input.dirty === now.dirty &&
-    (input.version === undefined || input.version === now.version) && input.text === now.text;
+    input.digest === now.digest && input.dirty === now.dirty && input.text === now.text;
+}
+
+export function unchanged(input: Input, now: Input) {
+  return sameSnapshot(input, now) && (input.version === undefined || input.version === now.version);
 }

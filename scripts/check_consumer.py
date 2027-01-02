@@ -10,18 +10,19 @@ from pathlib import Path
 
 BRIDGES = Path(__file__).resolve().parents[1] / "bridges"
 LIBRARY = "Dieci-Faust/moon_fwcheck"
-VERSION = "0.3.0"
+STABLE = "0.3.0"
+MIGRATED = "0.5.0"
 IPSET = "tc-adventureking/ipset"
 MOONCAP = "usagi-star/mooncap"
 NFTCHECK = "Dieci-Faust/moon_nftcheck"
 EXPERIMENTS = {
-    "minimal-consumer": {LIBRARY: VERSION},
-    "ipset": {LIBRARY: VERSION, IPSET: "0.3.4"},
-    "mooncap": {LIBRARY: VERSION, MOONCAP: "0.1.0"},
-    "sarif": {LIBRARY: VERSION, "bobzhang/jsonschema": "0.1.7"},
-    "vscode": {LIBRARY: VERSION},
-    "policy": {LIBRARY: VERSION, IPSET: "0.3.4"},
-    "nftcheck": {LIBRARY: VERSION, NFTCHECK: "0.1.0"},
+    "minimal-consumer": {LIBRARY: MIGRATED},
+    "ipset": {LIBRARY: STABLE, IPSET: "0.3.4"},
+    "mooncap": {LIBRARY: STABLE, MOONCAP: "0.1.0"},
+    "sarif": {LIBRARY: STABLE, "bobzhang/jsonschema": "0.1.7"},
+    "vscode": {LIBRARY: MIGRATED},
+    "policy": {LIBRARY: MIGRATED, IPSET: "0.3.4"},
+    "nftcheck": {LIBRARY: STABLE, NFTCHECK: "0.1.0"},
 }
 
 

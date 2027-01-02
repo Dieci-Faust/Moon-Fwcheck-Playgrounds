@@ -21,12 +21,13 @@ else:
 FWCHECK = None
 BRIDGES = holdout.ROOT / "bridges"
 M18 = holdout.ROOT / holdout.M18
+LOCAL_RANGE = holdout.ROOT / "vscode-extension/test/localRange.test.cjs"
 PUBLIC = {"openstack-neutron", "flannel", "moby", "kubernetes", "go-iptables"}
 NFTCHECK_SHARED = ("nftcheck/fixtures/multichain.nft", "nftcheck/fixtures/tied.nft",
                    "mooncap/fixtures/after.v4")
 # Moon-Nftcheck 93f2d96, fixtures/input.nft. The bridge has its own version.
 UPSTREAM_INPUT = "5ad40dccb0cfe6549cfe125948362ec5262f9470d76067c9cec59c018f96ca8c"
-# Moon-Fwcheck 22f268a, benchmarks/m10/seen.json. Only the reports live here.
+# Moon-Fwcheck 22f268a, benchmarks/m10/seen.json. Also used by MCP and VS Code.
 M19_RULES = (
     "1bd28d7253c6e27a7b13af355f15c882fc8090c08f5a09966a603fb00effbb2d",
     "30e63ae07992b0f53efca684b807c66b219403b467613503120843af08a93509",
@@ -35,6 +36,57 @@ M19_RULES = (
 
 def candidate(label, family, digest):
     return {"id": label, "family": family, "sha256LF": digest}
+
+
+def local_range_policies():
+    """Read JSON-compatible JS literals without loading the extension or executing tests."""
+    source = LOCAL_RANGE.read_text(encoding="utf-8")
+
+    def strings(pattern, count=1):
+        # Two tests append the same suffix. A different second edit needs review.
+        matches = re.findall(pattern, source)
+        if len(matches) != count or len(set(matches)) != 1:
+            raise AssertionError(f"Review localRange.test.cjs policy extraction: {pattern}")
+        return json.loads("[" + matches[0] + "]")
+
+    def replace_once(text, pattern):
+        old, new = strings(pattern)
+        if old not in text or "$" in new:
+            raise AssertionError(f"Review the localRange.test.cjs replacement: {pattern}")
+        return text.replace(old, new, 1)
+
+    before, = strings(r'const before = (".*");')
+    after = replace_once(before, r'const after = before\.replace\((".*")\);')
+    suffix, = strings(r'fs\.appendFile\(s\.b\.fsPath, (".*")\);', count=2)
+    malformed, = strings(r'fs\.writeFile\(s\.b\.fsPath, (".*")\);')
+    original = holdout.normalized(M18 / "10-ssh/before.v4").decode()
+    ssh = replace_once(original, r'const edited = original\.replace\((".*")\);')
+    texts = {"before": before, "after": after, "late-edit": after + suffix,
+             "malformed": malformed, "ssh": ssh}
+    return {name: text.encode().replace(b"\r\n", b"\n") for name, text in texts.items()}
+
+
+def review_8443_policies():
+    """Read shared inputs and rebuild web and VS Code variants without launching tools."""
+    source = runpy.run_path(str(BRIDGES / "mcp/test_server.py"))
+    policies = {name.lower().replace("_", "-"): source[name].encode().replace(b"\r\n", b"\n")
+                for name in ("BEFORE", "AFTER", "BAD", "LIMIT_BEFORE", "LIMIT_AFTER")}
+    # Moon-Fwcheck scripts/check_web.py keeps the last LF. The strings in
+    # cmd/web/review_wbtest.mbt end at COMMIT or the incomplete table header.
+    policies["gain"] = policies["before"].replace(b".40/29", b".40/30")
+    for name in ("before", "after", "gain"):
+        policies[name + "-mbt"] = policies[name].removesuffix(b"\n")
+    policies["allow"] = b"*filter\n:INPUT ACCEPT\nCOMMIT"
+    policies["deny"] = b"*filter\n:INPUT DROP\nCOMMIT"
+    policies["unsupported"] = b"*filter\n:INPUT DROP\n-A INPUT -j REJECT\nCOMMIT"
+    policies["fragment"] = b"*filter"
+    editor = local_range_policies()
+    for side in ("before", "after"):
+        if policies[side] != editor[side]:
+            raise AssertionError(f"Review divergent VS Code and MCP {side} rules.")
+    policies["late-edit"] = editor["late-edit"]
+    policies["malformed"] = editor["malformed"]
+    return policies
 
 
 def migration_digests():
@@ -90,9 +142,10 @@ def nftcheck_narrowed():
 
 
 def range_replay_policies():
-    """Rebuild the binding counterexample and the two-sided OUTPUT replay inputs."""
+    """Rebuild the binding counterexamples and the two-sided OUTPUT replay inputs."""
     ssh = holdout.normalized(M18 / "10-ssh/before.v4")
     yield "rule-order", ssh.replace(b"192.0.2.0/24", b"192.0.2.0/28", 1)
+    yield "rule-order", local_range_policies()["ssh"]
     # The MoonBit multiline string ends at COMMIT. Only range_left has a final LF.
     header = b"*filter\n:OUTPUT DROP [0:0]\n"
     allow = b"-A OUTPUT -o wan0 -p tcp --dport 21:22 -j ACCEPT\nCOMMIT"
@@ -119,7 +172,7 @@ class InventoryTests(unittest.TestCase):
         families, digests = holdout.inventory(BRIDGES)
         files = holdout.public_files(BRIDGES)
         self.assertEqual((len(files), len(set(files.values()))), (31, 27))
-        self.assertEqual((len(families), len(digests)), (19, 87))
+        self.assertEqual((len(families), len(digests)), (20, 102))
         self.assertTrue(PUBLIC <= families)
         catalog = json.loads((BRIDGES / holdout.CASES.parent / "catalog.json").read_bytes())
         self.assertEqual(set(catalog), PUBLIC)
@@ -129,6 +182,19 @@ class InventoryTests(unittest.TestCase):
                 rule = BRIDGES / holdout.CASES / family / name
                 self.assertEqual(holdout.sha256(holdout.normalized(rule)), info["rulesSha256LF"])
                 self.assertIn(info["rulesSha256LF"], digests)
+
+    def test_review_8443_inputs_share_one_family(self):
+        families, digests = holdout.inventory(BRIDGES)
+        policies = review_8443_policies()
+        self.assertEqual(policies["limit-after"],
+                         holdout.normalized(BRIDGES / "policy/fixtures/access/before.v4"))
+        self.assertEqual(len(set(policies.values())), 15)
+        self.assertIn("playgrounds-review-8443", families)
+        for name, data in policies.items():
+            digest = holdout.sha256(data)
+            self.assertIn(digest, holdout.HISTORY["playgrounds-review-8443"],
+                          f"Register the {name} rule under playgrounds-review-8443: {digest}")
+            self.assertIn(digest, digests)
 
     def test_migration_inputs_and_inline_variants(self):
         families, digests = holdout.inventory(BRIDGES)
@@ -161,6 +227,9 @@ class InventoryTests(unittest.TestCase):
 
     def test_m19_rules_keep_their_upstream_family(self):
         families, digests = holdout.inventory(BRIDGES)
+        rules = M18.parent / "m19/examples/compare"
+        self.assertEqual(tuple(holdout.sha256(holdout.normalized(rules / f"ufw-{side}.v4"))
+                               for side in ("before", "after")), M19_RULES)
         self.assertIn("ufw-framework", families)
         self.assertTrue(set(M19_RULES) <= holdout.HISTORY["ufw-framework"])
         self.assertTrue(set(M19_RULES) <= digests)
@@ -168,7 +237,7 @@ class InventoryTests(unittest.TestCase):
     def test_range_replay_variants_keep_their_source_families(self):
         families, digests = holdout.inventory(BRIDGES)
         inputs = [(family, holdout.sha256(data)) for family, data in range_replay_policies()]
-        self.assertEqual(len({digest for _, digest in inputs}), 5)
+        self.assertEqual(len({digest for _, digest in inputs}), 6)
         for family, digest in inputs:
             self.assertIn(family, families)
             self.assertIn(digest, holdout.HISTORY[family])
@@ -405,11 +474,11 @@ class IntegrationTests(unittest.TestCase):
                     for i, (_, data) in enumerate(range_replay_policies()))
         self.metadata.write_text(json.dumps(rows), encoding="utf-8")
         report = holdout.screen(FWCHECK, self.metadata)
-        self.assertEqual((report["excluded"], report["pending"]), (8, 1))
+        self.assertEqual((report["excluded"], report["pending"]), (9, 1))
         self.assertEqual([(g["ids"], g["reason"]) for g in report["groups"]], [
             (["ssh-edit"], "seenFamily"), (["output-edit"], "seenFamily"),
             (["related", "copy-0"], "seenContent"), (["other"], "needsReview"),
-            *[([f"copy-{i}"], "seenContent") for i in range(1, 5)],
+            *[([f"copy-{i}"], "seenContent") for i in range(1, 6)],
         ])
 
     def test_netpol_family_aliases_and_unrelated_control(self):
@@ -444,6 +513,21 @@ class IntegrationTests(unittest.TestCase):
             (["bridge-edit"], "seenFamily"), (["upstream-edit"], "seenFamily"),
             (["related", "copy-0"], "seenContent"), (["other"], "needsReview"),
             *[([f"copy-{i}"], "seenContent") for i in range(1, 6)],
+        ])
+
+    def test_review_8443_copies_and_related_edits(self):
+        policies = review_8443_policies()
+        rows = [candidate(name, "alias-" + name, holdout.sha256(data))
+                for name, data in policies.items()]
+        rows.extend([candidate("variant", "playgrounds-review-8443", "a" * 64),
+                     candidate("related", "alias-bad", "b" * 64),
+                     candidate("other", "unseen", "c" * 64)])
+        self.metadata.write_text(json.dumps(rows), encoding="utf-8")
+        report = holdout.screen(FWCHECK, self.metadata)
+        self.assertEqual((report["excluded"], report["pending"]), (17, 1))
+        self.assertEqual([(g["ids"], g["reason"]) for g in report["groups"]], [
+            *[([name, "related"] if name == "bad" else [name], "seenContent") for name in policies],
+            (["variant"], "seenFamily"), (["other"], "needsReview"),
         ])
 
     def test_migration_and_renamed_copies(self):

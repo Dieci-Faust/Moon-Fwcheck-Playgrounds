@@ -145,6 +145,7 @@ footer button { padding: 5px 3px }
     <button class="link" id="replay" title="打开带清单的回放或策略报告包">打开回放报告</button>
   </div>
   <div class="bar">
+    <button class="secondary" id="compareRange" title="在受信任的 Windows 本机窗口选择两份规则，用固定版 MoonBit Wasm 计算">直接比较范围</button>
     <button class="link" id="rangeReport" title="查看 compare-range 的普通或紧凑 JSON。固定连接状态的报告为只读。">打开范围比较报告</button>
   </div>
   <div id="current" class="bar" hidden><span class="badge" id="family"></span><span id="filename"></span></div>
@@ -155,7 +156,7 @@ footer button { padding: 5px 3px }
     <h2>从哪里开始</h2>
     <p><b>查一份规则</b>　打开 .v4 或 .v6 文件。没有文件时点「打开示例」→「试用数据」。</p>
     <p><b>对比样本</b>　点「比较两版」，依次选旧规则、新规则和查询文件（如 packets.json）。结果只覆盖这些样本。</p>
-    <p><b>看整个网段</b>　点「打开范围比较报告」，选择 report.json。自己的规则需先用 CLI 的 compare-range 生成报告。</p>
+    <p><b>看整个网段</b>　有固定版 Wasm 时点「直接比较范围」，选旧、新规则并填写查询和总步数。已有 JSON 时点「打开范围比较报告」。</p>
     <p class="note">试用包的 moon-fwcheck-range/10-ssh 里，两种方式可以对照着试。</p>
     <p class="note">在本地分析，不修改系统防火墙。</p>
   </section>
@@ -268,7 +269,7 @@ tabs.forEach((tab, index) => {
   });
 });
 
-for (const type of ["open", "sample", "check", "import", "demo", "advanced", "compare", "replay", "rangeReport"]) {
+for (const type of ["open", "sample", "check", "import", "demo", "advanced", "compare", "replay", "rangeReport", "compareRange"]) {
   el(type).addEventListener("click", () => post(type, { revision: state.revision }));
 }
 

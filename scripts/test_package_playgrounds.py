@@ -138,6 +138,25 @@ class PackageTest(unittest.TestCase):
                 receiver.unpack(self.vsix, digest, Path(work))
             self.assertFalse(list(Path(work).iterdir()))
 
+    def test_candidate_rejects_stale_local_range_binding(self):
+        self.stage()
+        with zipfile.ZipFile(self.vsix) as archive:
+            files = {name: archive.read(name) for name in archive.namelist()}
+        manifest = json.loads(files["extension/package.json"])
+        manifest["version"] = "0.13.0"
+        self.outputs[0] = (self.root / "_build/Moon-Fwcheck-Playgrounds-0.13.0.zip", [])
+        manifest["files"].append("dist/localRange.js")
+        files["extension/package.json"] = json.dumps(manifest).encode()
+        files["extension.vsixmanifest"] = files["extension.vsixmanifest"].replace(b"0.12.0", b"0.13.0")
+        (self.extension / "package.json").write_bytes(files["extension/package.json"])
+        script = (package.ROOT / "vscode-extension/src/localRange.ts").read_bytes()
+        package.check_range_binding(script)
+        for old in (b"2ab842e0", b"5bac4179", b"749631", b"33360384"):
+            stale = script.replace(old, b"0" * len(old))
+            (self.extension / "dist/localRange.js").write_bytes(stale)
+            files["extension/dist/localRange.js"] = stale
+            self.assert_rejected(files, "Unexpected local range engine binding")
+
     def test_vsix_file_set_and_nonempty_members_are_required_before_writing(self):
         self.stage()
         with zipfile.ZipFile(self.vsix) as archive:

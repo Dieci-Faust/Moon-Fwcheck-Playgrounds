@@ -2,15 +2,24 @@
 
 用 Moon-Fwcheck 的两版 IPv4 TCP 验证报告计算来源网段的违反、回归与放行变化。
 
-在自己的 MoonBit 模块中运行 `moon add Dieci-Faust/fwcheck_policy@0.1.0`。在调用方的 `moon.pkg` 中导入下方包。
+**0.2.0** 依赖 `Dieci-Faust/moon_fwcheck@0.5.0` 和 `tc-adventureking/ipset@0.3.4`。在 Mooncakes 可查到本版后，从独立的 MoonBit 模块根目录安装并检查依赖来源。
+
+```sh
+moon add Dieci-Faust/fwcheck_policy@0.2.0
+moon tree --json
+```
+
+确认本模块和依赖均来自 `registry`。在调用方的可执行包中保留 `pkgtype(kind: "executable")`，将下列内容加入 `moon.pkg`。
 
 ```moonbit
 import {
   "Dieci-Faust/fwcheck_policy/engine" @engine,
 }
+
+supported_targets = "js+wasm"
 ```
 
-在可执行包的 `main.mbt` 中运行示例。
+在同一包的 `main.mbt` 中运行示例。
 
 ```moonbit
 fn main {
@@ -22,4 +31,4 @@ fn main {
 
 改编自 Moon-Fwcheck 的示例规则保留 `fixtures/LICENSE` 中的 Apache-2.0 许可。
 
-支持 Wasm 和 JS。可用 `moon run . --target wasm` 或 `moon run . --target js` 验证。模块源码采用 MIT 许可证。[完整使用说明与样例](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/tree/v0.9.0/bridges/policy)。
+在该包目录用 `moon run . --target wasm` 或 `moon run . --target js` 验证。模块源码采用 MIT 许可证。[完整使用说明与样例](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/tree/main/bridges/policy)。

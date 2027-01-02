@@ -42,6 +42,12 @@ jobs:
       - name: Check registry dependencies, run Wasm and JS, verify results
         if: matrix.experiment != 'sarif' || runner.os != 'Linux'
         run: python scripts/check_consumer.py ${{ matrix.experiment }}
+      - name: Reject missing, extra or changed files in the three public packages
+        if: matrix.experiment == 'minimal-consumer' && runner.os == 'Linux'
+        run: python -B scripts/test_mooncakes.py
+      - name: Check public interfaces and run packaged Mooncakes examples on Wasm and JS
+        if: matrix.experiment == 'minimal-consumer' || matrix.experiment == 'policy' || matrix.experiment == 'vscode'
+        run: python -B scripts/check_mooncakes.py ${{ matrix.experiment }}
       - name: Replay public queries on Wasm and JS
         if: matrix.experiment == 'minimal-consumer'
         run: python scripts/check_cases.py
@@ -67,6 +73,9 @@ jobs:
       - name: Check whole-family exclusions with synthetic metadata
         if: matrix.experiment == 'minimal-consumer'
         run: python scripts/test_screen_holdout.py --fwcheck _build/m10-source
+      - name: Check P23 local archive selection and digest handling
+        if: matrix.experiment == 'minimal-consumer'
+        run: python -B scripts/test_p23.py
       - name: Verify public query order, uncertainty and VS Code stop ranges
         if: matrix.experiment == 'vscode'
         run: node scripts/check_case_editor.mjs

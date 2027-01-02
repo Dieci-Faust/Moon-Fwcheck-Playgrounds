@@ -6,7 +6,7 @@
 
 ## 在 VS Code 中复核
 
-[下载完整试用包 v0.12.0（ZIP）](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.12.0/Moon-Fwcheck-Playgrounds-0.12.0.zip)并全部解压，保留三套回放演示和 `moon-fwcheck-range` 文件夹。后者含两组 M18 样例和[四份 M19 报告](../README.md#紧凑报告和固定连接状态)，请用「打开范围比较报告」查看。本地已有扩展和报告时，可直接使用本地文件。
+v0.13.0 发布后，[下载完整试用包（ZIP）](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.13.0/Moon-Fwcheck-Playgrounds-0.13.0.zip)并全部解压，保留三套回放演示和 `moon-fwcheck-range` 文件夹。后者含五组 M18 样例和[四份 M19 报告](../README.md#紧凑报告和固定连接状态)，请用「打开范围比较报告」查看。本地已有扩展和报告时，可直接使用本地文件。
 
 1. 通过 VS Code 桌面版「扩展」视图右上角的 `…` →「从 VSIX 安装」安装 `moon-fwcheck.vsix`（0.2.0 起支持回放）。
 2. 点盾牌侧栏「打开回放报告」，选择 `moon-fwcheck-replay/replay.json`。也可以在资源管理器中右键该文件执行命令。
@@ -29,7 +29,7 @@
 
 ## 一条命令生成演示
 
-准备 MoonBit、Python 3.10+、Node.js 24.5+。在仓库根目录执行，无需克隆主仓或安装扩展。首次运行需要 Mooncakes 索引和已发布的 [v0.3.0 CLI](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0)。如果本机没有索引，先运行一次 `moon -C bridges/mooncap update`。
+准备 MoonBit、Python 3.10+、Node.js 24.5+。在仓库根目录执行，无需克隆主仓或安装扩展。首次运行需要 Mooncakes 索引、编辑器引擎所依赖的主包 0.5.0 和 [v0.3.0 CLI](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0)。如果本机没有索引，先运行一次 `moon -C bridges/mooncap update`。
 
 ```sh
 python scripts/replay.py

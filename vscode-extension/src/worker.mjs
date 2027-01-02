@@ -1,4 +1,5 @@
 import { parentPort, workerData } from "node:worker_threads";
+import { createHash } from "node:crypto";
 import { basename } from "node:path";
 import { review, replay, replayBatch, preview, searchRules, traceBatch, rangeReport, rangePacket, rangeReplay,
   rangePointPreview, rangePointReplay } from "./engine.mjs";
@@ -66,6 +67,14 @@ async function openReplay({ manifest, fingerprint }) {
 
 async function openRange(request) {
   const { rangeReport: path, fingerprint, display, action, index, row, column, before, after } = request;
+  // A local run keeps the original CLI output in the host. The page never
+  // supplies raw bytes. Each replay checks the same fingerprint as a file.
+  const local = typeof path !== "string";
+  function read() {
+    if (!local) return readRangeReport(path, action === undefined ? fingerprint : undefined);
+    if (typeof path?.raw !== "string" || Buffer.byteLength(path.raw) > (16 << 20)) throw new Error("本地报告无效");
+    return { raw: path.raw, fingerprint: createHash("sha256").update(path.raw).digest("hex") };
+  }
   if (action !== undefined) {
     // Re-read the exact document that supplied the cell. Never use a path,
     // packet, span or command from webview content as an action parameter.
@@ -80,7 +89,7 @@ async function openRange(request) {
     } else if (Object.hasOwn(request, "row") || Object.hasOwn(request, "column")) {
       throw new Error("代表包操作不接受矩阵坐标");
     }
-    const snapshot = await readRangeReport(path);
+    const snapshot = await read();
     if (snapshot.fingerprint !== fingerprint) throw new Error("范围报告已变化，请重新打开");
     if (action === "pointPreview") return JSON.parse(rangePointPreview(snapshot.raw, index, row, column));
     if (action === "point") return JSON.parse(rangePointReplay(snapshot.raw, index, row, column, before, after));
@@ -90,13 +99,17 @@ async function openRange(request) {
     }
     return JSON.parse(rangeReplay(snapshot.raw, index, before, after));
   }
-  const snapshot = await readRangeReport(path, fingerprint);
+  const snapshot = await read();
   if (snapshot.verified) return snapshot;
   // Validate the original tokens before JSON.parse can discard duplicate keys
   // or round a number. Render long paths here, off the extension host.
   const projection = JSON.parse(rangeReport(snapshot.raw));
   if (projection.error) return projection;
   const report = JSON.parse(snapshot.raw);
+  if (local) {
+    const expected = projection.inputError ? 2 : { EQUIVALENT: 0, UNKNOWN: 3, DIFFERENT: 4 }[report.verdict];
+    if (expected === undefined || path.code !== expected) throw new Error("本地引擎退出码与报告不符");
+  }
   const result = { projection, fingerprint: snapshot.fingerprint };
   if (!display) return { ...result, report };
   // The engine checked both tables and every reference against this snapshot.
@@ -110,7 +123,7 @@ async function openRange(request) {
     }
   }
   return { ...result, family: report.model?.family, labels: packetLabels(report, projection),
-    html: rangeHtml(basename(path), report, projection) };
+    html: rangeHtml(local ? "compare-range" : basename(path), report, projection, local) };
 }
 
 if (Object.hasOwn(workerData, "rangeReport")) {

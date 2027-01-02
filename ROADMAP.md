@@ -2,9 +2,15 @@
 
 [运行演示](README.md) · [开发交接](agent.md) · [兼容性实测](docs/compatibility.md) · [开发日志](docs/development-log.md)
 
-**[v0.12.0 已发布](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.12.0)，支持[紧凑报告和固定连接状态](#p154-紧凑报告与固定连接状态)。** 未指定连接状态的完整格可复制代表包并定位两版规则。带状态的报告可查看路径和筛选。上一正式版本 [v0.11.1](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.11.1) 保留为回滚点。
+**[历史版本 v0.12.0](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.12.0)，支持[紧凑报告和固定连接状态](#p154-紧凑报告与固定连接状态)。** 未指定连接状态的完整格可复制代表包并定位两版规则。带状态的报告可查看路径和筛选。该版的前一版本 [v0.11.1](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.11.1) 保留为回滚点。
 
-[发布提交的验收](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52917007597)通过全部 23 个作业，包括 Windows、Ubuntu、macOS 的 VS Code 安装测试和第二台机器的离线复验。已匿名下载[完整试用包](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.12.0/Moon-Fwcheck-Playgrounds-0.12.0.zip)、单独的扩展和校验清单，核对摘要并重开三套演示、两组 M18 样例和四份 M19 报告。三个[可独立导入的 MoonBit 模块](README.md#社区包怎样协作)均已发布 0.1.0。
+[v0.12.0 发布提交的验收](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/52917007597)通过全部 23 个作业，包括 Windows、Ubuntu、macOS 的 VS Code 安装测试和第二台机器的离线复验。已匿名下载[v0.12.0 完整试用包](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.12.0/Moon-Fwcheck-Playgrounds-0.12.0.zip)、单独的扩展和校验清单，核对摘要并重开三套演示、两组 M18 样例和四份 M19 报告。三个[可独立导入的 MoonBit 模块](README.md#社区包怎样协作)均已发布 0.1.0。
+
+## R15.5 三个 Mooncakes 模块的发行准备
+
+**2027-01-02 UTC · R15.5 发行顺序。** 暂停第十六轮。主包 0.5.0 上架并通过干净安装后，按[验包与实装顺序](docs/mooncakes.md)核对来源和 P10 依赖摘要，再推进本仓推送、三平台 CI 和分包发布。
+
+[策略](bridges/policy/MOONCAKES.md)、[最小调用方](bridges/minimal-consumer/MOONCAKES.md)、[编辑器引擎](bridges/vscode/MOONCAKES.md)各用 0.2.0，逐包从新调用方验收。扩展和完整试用包用 [GitHub Releases v0.13.0](bridges/vscode/README.md#安装和试用)，另验下载与校验清单。旧 CLI 和四项独立实验保留 0.3.0 主包基线。P23 与 MCP 仅作源码实验。
 
 ## P23 迁移后哪些目的端口改变了放行权限
 

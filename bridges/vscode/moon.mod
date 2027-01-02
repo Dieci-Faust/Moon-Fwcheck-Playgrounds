@@ -1,6 +1,6 @@
 name = "Dieci-Faust/fwcheck_vscode"
 
-version = "0.1.0"
+version = "0.2.0"
 
 readme = "MOONCAKES.md"
 
@@ -15,5 +15,5 @@ description = "Offline iptables queries, rule previews and UTF-16 source locatio
 preferred_target = "wasm"
 
 import {
-  "Dieci-Faust/moon_fwcheck@0.3.0",
+  "Dieci-Faust/moon_fwcheck@0.5.0",
 }

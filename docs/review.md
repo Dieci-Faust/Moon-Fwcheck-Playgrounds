@@ -4,6 +4,8 @@
 
 ## 先看一次结果
 
+本版的策略和编辑器模块需要 Mooncakes 上的[主包 0.5.0](mooncakes.md)，SARIF 和回放 CLI 仍使用 0.3.0。请先核对[依赖源码摘要](#记录绑定哪些内容)。复验历史记录请保留当时的检出、工具链、依赖和原件。
+
 使用 MoonBit 1.0.0-rc3、Python 3.10+ 和 Node.js 24.5+。在可信的 Playgrounds 副本根目录执行。若 `_build/review` 已有旧版报告，先看[复验旧记录](#复验旧记录)。
 
 ```sh
@@ -74,7 +76,7 @@ python scripts/review.py --expect-sha256 EXPECTED_SHA256 --offline --verify _bui
 
 - `moon-fwcheck-review/v1` 记录两版规则、要求和 P9 清单的 SHA-256。P9 继续关联原 P7 包和独立回放。候选来源按内置样例、外部文件或 Git 提交区分。Git 模式还记录提交和相对路径。文件模式以内容摘要识别输入，来源的授权和保管须另行确认。
 - `tools` 记录 moon、moonc、moonrun 的版本和构建提交以及 Node、Python 的精确版本。`cliSha256` 绑定主仓 v0.3.0 CLI。`checkerSha256` 绑定评审脚本、参与构建的 MoonBit 源码、模块与包配置、嵌入的 SARIF Schema。
-- [依赖校验](../scripts/review_environment.py)固定三份 `moon.mod` 和四个 Mooncakes 包的内容，包括间接依赖 `bobzhang/referencing@0.1.5`。按相对路径排序，把 UTF-8 路径、零字节和文件的原始 SHA-256 摘要依次送入 SHA-256。目录位置、时间和权限不参与。联网准备后及离线构建前均检查实际安装内容。
+- [依赖校验](../scripts/review_environment.py)固定三份 `moon.mod` 和五份依赖源码。策略与编辑器使用主包 0.5.0，SARIF 仍用 0.3.0，两版不能互换。另核对 IPSet、JSON Schema 和间接依赖 `bobzhang/referencing@0.1.5`。按相对路径排序，把 UTF-8 路径、零字节和文件的原始 SHA-256 摘要依次送入 SHA-256。目录位置、时间和权限不参与。联网准备后及离线构建前均检查实际安装内容。
 - 记录不含绝对安装路径或生成时间。它不能认证发布者、运行机器或编译器的来源。完整目录保留规则、地址和要求，请只在授权范围内使用。仅公开脱敏统计。
 
 ### 退出码
@@ -96,6 +98,6 @@ python scripts/review.py --expect-sha256 EXPECTED_SHA256 --offline --verify _bui
 
 接收作业还下载同次运行的四份产物，检查压缩包摘要，再核对构建作业传递的 VSIX 文件摘要。它用[下载的扩展](../scripts/check_artifacts.py)打开三套回放演示和重建的四地址报告，核对选区、裁决和跳转前的文件检查。两组 M18 示例另核对模板、代表包和两侧停止位置。四份 M19 报告核对普通与紧凑格式的路径一致性、缺失连接状态和右侧预算耗尽的提示，以及只读限制。评审包不另行上传。
 
-试用扩展可直接[下载 v0.12.0 整包](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.12.0/Moon-Fwcheck-Playgrounds-0.12.0.zip)，无需登录 GitHub。包内有三套回放演示，`moon-fwcheck-range` 下另有[两组 M18 示例和查询模板](../bridges/vscode/README.md#p15-只读范围报告)及[四份 M19 报告](../bridges/vscode/README.md#紧凑格式与固定连接状态)。本节的四地址评审记录需按[开头的步骤](#先看一次结果)单独生成。
+v0.13.0 发布后，可从 GitHub [下载完整试用包](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.13.0/Moon-Fwcheck-Playgrounds-0.13.0.zip)。包内有三套回放演示，`moon-fwcheck-range` 下另有[五组 M18 示例和查询模板](../bridges/vscode/README.md#p15-只读范围报告)及[四份 M19 报告](../bridges/vscode/README.md#紧凑格式与固定连接状态)。本节的四地址评审记录需按[开头的步骤](#先看一次结果)单独生成。
 
 若要核对特定提交的 Actions 产物，下载时仍需登录，匿名请求可能返回 `401`。如果所在网络不允许下载，可[从源码构建](../bridges/vscode/README.md#在仓库根目录构建)并在本地生成演示。

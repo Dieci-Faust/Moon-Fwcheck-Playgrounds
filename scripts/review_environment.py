@@ -10,14 +10,17 @@ from pathlib import Path
 
 
 BRIDGES = Path(__file__).resolve().parents[1] / "bridges"
-FW = "Dieci-Faust/moon_fwcheck@0.3.0"
+FW = "Dieci-Faust/moon_fwcheck@0.5.0"
+SARIF_FW = "Dieci-Faust/moon_fwcheck@0.3.0"
 IPSET = "tc-adventureking/ipset@0.3.4"
 SCHEMA = "bobzhang/jsonschema@0.1.7"
 REF = "bobzhang/referencing@0.1.5"
 
-# Content of the four published ZIPs, including jsonschema's dependency.
+# Hash every member of the extracted packages, including jsonschema's dependency.
+# 0.5.0 verified against the published ZIP and a clean registry install.
 SOURCES = {
-    FW: "0f901bd61424144da9719245d92d5661e6e9effcd8282290db65c507c50e7f3e",
+    FW: "4ab9b3f31006e28468718e2d4e956828e388227b0c3127411858ed081a8d9e43",
+    SARIF_FW: "0f901bd61424144da9719245d92d5661e6e9effcd8282290db65c507c50e7f3e",
     IPSET: "7927b91fb7a82b85165be22e9e8fd25c6e90bb273738a1f9540b882063235e18",
     SCHEMA: "fbe9bb4737d4604e99a7b0593df1dc07a1dfe931f0b2abd54d73f849adaa7b54",
     REF: "a24fab3b2ff8593969c74a7deb9e35e4723e9629b90561c4192cad362dbbc803",
@@ -25,9 +28,9 @@ SOURCES = {
 # Pin each consumer's entire moon.mod as well as its resolved closure. This
 # also rejects new imports and path overrides before a frozen build.
 MODULES = {
-    "policy": ("cf20990058603a2dba0f197f28aa9325bec5077daea6659b75eaec28788f955a", (FW, IPSET)),
-    "sarif": ("6b934ca03caf07577334493c469bc42ed2168c1cfeb561244d1f0070dc8f0db9", (FW, SCHEMA, REF)),
-    "vscode": ("2d4656bfe28aa7e2732a27fb98540e381e9940118ce6bb671bb40cb98449c6c4", (FW,)),
+    "policy": ("2e95966deb5826f3af9e577de7a2ef4a30be8107989e959e631c21ad5e2bda94", (FW, IPSET)),
+    "sarif": ("6b934ca03caf07577334493c469bc42ed2168c1cfeb561244d1f0070dc8f0db9", (SARIF_FW, SCHEMA, REF)),
+    "vscode": ("fa0e108a765053af1a1c018124b595f259e930d21d097ad2155bc18b65786f9b", (FW,)),
 }
 
 

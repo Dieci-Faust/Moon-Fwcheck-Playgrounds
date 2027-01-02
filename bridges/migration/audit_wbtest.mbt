@@ -14,6 +14,21 @@ let old_all = b"*filter\n:INPUT ACCEPT [0:0]\nCOMMIT\n"
 let new_all = b"table ip filter {\n    chain input {\n        type filter hook input priority 0; policy accept;\n    }\n}\n"
 
 ///|
+test "the old query fixes one IPv4 TCP flow and varies only dport" {
+  let report = partition(old_all, full)
+  assert_eq(report.cells.length(), 1)
+  let cell = report.cells[0]
+  assert_eq(cell.src, @fw.IpRange::parse_cidr("203.0.113.9").unwrap())
+  assert_eq(cell.dst, @fw.IpRange::parse_cidr("198.51.100.20").unwrap())
+  assert_eq(cell.sport, @fw.PortRange::single(42000).unwrap())
+  assert_eq(cell.dport, @fw.PortRange::any())
+  assert_true(cell.outcome is Compared({ proto: Tcp, .. }, Accept, Accept))
+  assert_true(
+    compare_old(b"bad", { ..full, steps: 0, }) is Err(InvalidQuery(_)),
+  )
+}
+
+///|
 test "a first gain cannot hide a later loss or the remaining ports" {
   let r = audit(old_mixed, new_mixed, full)
   assert_eq(r.segments, [

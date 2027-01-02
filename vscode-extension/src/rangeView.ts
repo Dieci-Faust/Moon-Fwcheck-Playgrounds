@@ -113,16 +113,23 @@ function unknownHint(item: Cell, budget: Report["budget"]) {
   return `${stopped}尚不能确定是否放行。${next[kind]}`;
 }
 
-function diagnostics(items: Diagnostic[]) {
+function diagnostics(items: Diagnostic[], local: boolean) {
   if (!items.length) return "";
   const missingState = (d: Diagnostic) => d.code === "state" && d.message === "supply ctstate for conntrack state conditions";
-  const hint = items.some(missingState)
-    ? "<p>请按场景在查询中指定 NEW、ESTABLISHED 或 RELATED，每个状态分别生成报告。</p>" : "";
+  const missingInput = (d: Diagnostic) => d.code === "interface" && d.message === "supply inIface for inbound interface conditions";
+  const state = items.some(missingState), inbound = items.some(missingInput);
+  const fields = [
+    state && "连接状态 <code>ctstate</code>（NEW、ESTABLISHED 或 RELATED，每个状态单独生成报告）",
+    inbound && "入接口 <code>inIface</code>（填写实际接口名）",
+  ].filter(Boolean).join("和");
+  const hint = local && fields
+    ? `<p>「直接比较范围」只接受五项查询。请在 CLI 的查询 JSON 中补充${fields}，运行 <code>compare-range</code>，再用「打开范围比较报告」导入完整的 JSON 报告。</p>`
+    : state ? "<p>请按场景在查询中指定 NEW、ESTABLISHED 或 RELATED，每个状态分别生成报告。</p>" : "";
   return `<section class="diagnostics"><h2>诊断</h2>${hint}${items.map(d => {
     let missing = "";
     if (d.code === "interface") {
       if (d.message === "supply outIface for outbound interface conditions") missing = "缺少出接口 outIface";
-      if (d.message === "supply inIface for inbound interface conditions") missing = "缺少入接口 inIface";
+      if (missingInput(d)) missing = "缺少入接口 inIface";
     } else if (missingState(d)) {
       missing = "缺少连接状态 ctstate";
     }
@@ -162,7 +169,7 @@ function sample(region: Region, i: number, model: Report["model"]) {
     <small>取各区间的起始值。下方是报告中这个包的原始路径。</small>
     <div class="actions">
       <button data-action="copy" data-index="${i}" title="复制给 CLI compare 使用的单条查询数组">复制代表包</button>
-      <button data-action="locate" data-index="${i}" title="选择两份原始规则，核对并定位代表包的停止行">复算代表包并定位</button>
+      <button data-action="locate" data-index="${i}" title="核对两份原始规则并定位代表包的停止行">复算代表包并定位</button>
     </div>
     <small>复制的 JSON 供命令行 compare 使用（--family ${model.family}），不能导入「比较两版」。</small></section>`;
 }
@@ -238,7 +245,7 @@ function matrixView(report: Report, projection: RangeProjection, ready: boolean)
   const selection = ready ? `<template id="matrix-selection">
     <section class="selection">
       <b>所选包 · 格 <span></span></b>　<code></code>
-      <small>选择旧版和新版原件，核对所选包的两侧路径。切回报告可预览并复制复核信息，或只交接定位码。单包结果不能证明整格。</small>
+      <small>用旧版和新版原件核对所选包的两侧路径。切回报告可预览并复制复核信息，或只交接定位码。单包结果不能证明整格。</small>
       <p class="last-check" role="status"></p>
       <div class="actions"><button data-action="point">复算所选包并定位</button>
         <button class="copy-check" hidden>复制所选包复核信息…</button>
@@ -262,9 +269,9 @@ function interfaceName(name?: string) {
   return name === undefined ? "未指定（省略参数）" : `“<code>${escape(name)}</code>”`;
 }
 
-function content(report: Report, projection: Projection) {
+function content(report: Report, projection: Projection, local: boolean) {
   if ("inputError" in projection) {
-    return `<h1>策略输入错误</h1><p>这份报告仅有诊断，没有范围裁决。</p>${diagnostics(report.diagnostics)}`;
+    return `<h1>策略输入错误</h1><p>这份报告仅有诊断，没有范围裁决。</p>${diagnostics(report.diagnostics, local)}`;
   }
   const { counts, cells } = projection;
   const ready = actionable(projection);
@@ -289,7 +296,7 @@ function content(report: Report, projection: Projection) {
       ${counts.unknown === "0" ? "" : `<span class="pending">仍有 ${counts.unknown} 个组合未知</span>`}</h2>
     <div class="filters">${filters}</div>
     <p class="hint">${countingHint(report, cells, counts)}</p>
-    ${diagnostics(report.diagnostics)}
+    ${diagnostics(report.diagnostics, local)}
     ${directions(report, projection, ready)}
     ${matrixView(report, projection, ready)}
     <h2>共 ${cells.length} 格${firstDifference === null ? "" : `　首差在格 ${firstDifference}`}</h2>
@@ -304,7 +311,7 @@ export function actionable(projection: Projection) {
   return "cells" in projection && projection.ctstate === undefined && projection.cells.some(row => row.kind !== "unknown");
 }
 
-export function rangeHtml(filename: string, report: Report, projection: Projection) {
+export function rangeHtml(filename: string, report: Report, projection: Projection, local = false) {
   const nonce = randomBytes(16).toString("hex");
   const ready = actionable(projection);
   // No report data enters this script. Copy requests echo only the selected
@@ -624,7 +631,8 @@ export function rangeHtml(filename: string, report: Report, projection: Projecti
       .matrix th:first-child { width: 5.5em; min-width: 5.5em; max-width: 5.5em }
     }
   </style></head><body>
-  <header><span>范围比较　·　${escape(filename)}${report.format === "fwcheck-range-steps-v1" ? "　·　紧凑报告" : ""}</span><b>外部报告，未复算</b></header>
-  ${content(report, projection)}${controls}
+  <header><span>范围比较　·　${escape(filename)}${report.format === "fwcheck-range-steps-v1" ? "　·　紧凑报告" : ""}</span><b>${local ? "本机计算 · 固定版 MoonBit Wasm" : "外部报告，未复算"}</b></header>
+  ${local ? "<p>左侧为所选旧版，右侧为新版。复算时沿用本次原件。编辑后请重新比较。</p>" : ""}
+  ${content(report, projection, local)}${controls}
   </body></html>`;
 }

@@ -24,6 +24,29 @@ M18 = Path("vscode-extension/test/fixtures/m18")
 # its old family, including on removal or rename. Keep all prior entries.
 # Review changed paths and re-pin both hashes after extending the exclusions.
 HISTORY: dict[str, set[str]] = {
+    # The web, VS Code and MCP reviews share a single source.
+    "playgrounds-review-8443": {
+        # With final LF: original, narrowed, BAD port, later gain (.40/30).
+        "1857830c5a170ee706742cbdd68992cb598be260ffd53a83db8475fb20a1fb68",
+        "20c5379e8cc1d13652fba5859a13c38ab0d75b013e6a687957f29ef296bdd009",
+        "f5de3fe00f75fa3b2d748cf93c77ccc9817522f996cf35f23e17760d152a0a9b",
+        "a65f1c9fafdb7e9241cd747ec6667826767389cbcf2e8f252802b08a6c833117",
+        # Moon-Fwcheck cmd/web/review_wbtest.mbt, no final LF:
+        # original, narrowed, .40/30, ACCEPT, DROP, REJECT, fragment.
+        "b48ae9cdfb202e80c0ae6ae67efe66a834809af6aad9875b0ac99c9d599a9480",
+        "26db0308667726657297efb4e96250b8431939fa2581f4ad317fa97ddd5879eb",
+        "d60bd45a5a6c5ae4975b94f964cb86caa359e4e35a1abdafebd1ed56e9479fc4",
+        "ea665ac35432be511dd19985eff840ffcb40fad388b1e90d9d0ab8485f570fca",
+        "f84db2c2611c61608e4059ff50171d95c5f4172f937eb4e0ff322179e0ed537f",
+        "85dd3c9651bf77baac8f9c3d1edd3af9cb545e35eee2bebe499ab0adfd4d6538",
+        "6564755f0ba5596410dcac002d68354b0a182f41ddb8480a55aaad0c7bc63fc5",
+        # VS Code localRange.test.cjs: late extra LF and invalid directive.
+        "712aa7eb193a2b2da7b253e5e3532149cf42f21c54d08c1746c3afd9e4fb2e5a",
+        "d1dd55ceb9b391cd2ff44497791e0fd456c70e775ae223158d7bc3c3d7446fe4",
+        # MCP region limit: 17 host rules vs default DROP shared with policy.
+        "ca19bbf982305e085028ca1717de63c409933ecef63531cd3d43dc5c8d61ab6b",
+        "b90239d6f3b85e9b70c0c1719403c4fee6bf9e16f26c1a8f0b646f8f73080bb2",
+    },
     # Moon-Fwcheck 22f268a, examples/compare/ufw-before.v4 and ufw-after.v4.
     # The pinned M10 knows the family but predates both M19 inputs.
     "ufw-framework": {
@@ -48,6 +71,8 @@ HISTORY: dict[str, set[str]] = {
         "bcfce866a693a3295f368a70a43eff8656e1b393cdd72047ea69947dcbe1c280",
         # rangeTrust.test.cjs: /28 still matches every cell's lower bound.
         "609d834b76a657bb206b7cd3584c8c645454de7418ebbaa1a07450bc0b1d5022",
+        # localRange.test.cjs: a comment-only edit keeps the 10-ssh report identical.
+        "e5d277a71cad2f4a7012a936fa13bd2426968be83a6d6352daec05c1e0fd0226",
     },
     "playgrounds-vscode": {
         # range_replay_wbtest.mbt: OUTPUT before, after, and both skipped UDP actions.
@@ -135,7 +160,7 @@ HISTORY: dict[str, set[str]] = {
 }
 FILES_SHA256 = "b894de6ef8eee2d9fcd33582df47f4ee61c71a15b11bedfb1f6e92cd83749ef8"
 IPSET_SOURCES_SHA256 = "4cfae05488dfc365c6462af80a95813cec4576da3a497cd37e64d71943fa4e25"
-INVENTORY_SHA256 = "d5b718ad6d7c77d15678f4ed104ab0c8e90125f3988f3928abd0a62af8ba3f4a"
+INVENTORY_SHA256 = "0a884e77e9854868f40a5df0166d2b5338be8c63c3284127477df509cfda801e"
 
 
 class ScreenError(Exception):

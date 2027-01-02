@@ -1,6 +1,8 @@
 # Moon-Fwcheck
 
-在 VS Code 桌面版离线检查 `iptables-save`（`.v4`）和 `ip6tables-save`（`.v6`）规则。扩展内置由 MoonBit 编译的 Moon-Fwcheck 0.3.0。安装后不需要 MoonBit、Python 或系统防火墙工具。
+在 VS Code 桌面版 1.96 或更新版本中离线检查 `iptables-save`（`.v4`）和 `ip6tables-save`（`.v6`）规则。v0.13.0 发布后，在 [GitHub Releases](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases) 选择该版，按同版 `SHA256SUMS.txt` 核对下载文件。用「扩展」→「…」→「从 VSIX 安装」选择 `Moon-Fwcheck-0.13.0.vsix` 或整包解压后的 `moon-fwcheck.vsix`。
+
+**扩展 0.13.0** 内置基于 Moon-Fwcheck 0.5.0 的分析器。常规检查、查看报告和[在矩阵中复算所选包](#在矩阵中复算所选包)无需另装工具。只有[直接比较范围](#直接比较范围)需要另备指定的 MoonBit 运行时和 Wasm。
 
 手里有两份规则和一批查询时，点盾牌侧栏的 **[比较两版](#直接比较两版规则)**。已有报告包时，点「打开回放报告」选择清单。手里只有 `compare-range` 输出的 JSON 时，用 **[打开范围比较报告](#打开范围比较报告)**。0.11.0 起可复制代表包，并用原件复查两侧停止位置。
 
@@ -63,6 +65,30 @@
 
 回放已有报告时，请从解压后的真实目录选择清单，避开目录链接。报告包内任一文件有未保存的编辑都会阻止回放，包括通过其他路径打开的同一文件。
 
+## 直接比较范围
+
+在受信任的 Windows 本机窗口点盾牌侧栏的「直接比较范围」，也可从命令面板选「直接比较两版规则的范围」。扩展不会下载工具。没有下列两个文件时仍可[打开已有范围报告](#打开范围比较报告)。
+
+1. 依次选已保存的旧、新规则。两份同为 `.v4` 或同为 `.v6`，各不超过 256 KiB。
+2. 输入一行查询，如 `198.51.100.40/29 192.0.2.8 tcp 42000 8443`。五项依次是来源、目的、协议、源端口和目的端口。地址可带 CIDR 前缀，协议可选 TCP 或 UDP，端口可写闭区间 `80-90`。从 `filter / INPUT` 进入，不指定接口或连接状态。
+3. 输入左右两侧共享的总步数（0–50000，默认 5000），最多评估 256 格，其余区域仍会列为未知，每侧单包最多 10000 步。首次选择符合下表的 Moon-Fwcheck 0.5.0 `main.wasm`，核对文件顺序和查询后点「开始比较」。本窗口仅记住引擎路径，每次重新验证两份二进制。
+4. 对照放行变化和未知数。点完整格中的「复算代表包并定位」，或在小矩阵中点一个组合再复算所选包。接收定位码时也沿用刚选的原件。关闭未改动的规则标签后仍可定位，编辑后须重新比较。遇到预算用完或不支持的条件，未知格不能定位。
+
+若诊断提示缺少连接状态或入接口，请在 CLI 的查询 JSON 中补充 `ctstate`（如 `NEW`）或 `inIface`（实际入接口名），运行 `compare-range`，再用「打开范围比较报告」导入完整 JSON 报告。固定连接状态的报告只读。
+
+例如旧规则第 3 行允许 `198.51.100.40/29` 访问 TCP 8443，新版改为 `198.51.100.44/30`，两版第 2 行均为 `:INPUT DROP [0:0]`。上述查询给 3 步时，4 个组合收回放行，4 个未知。给 5 步时仍收回 4 个，其余 4 个仍放行。选 `.41` 可定位到旧第 3 行和新第 2 行。
+
+| 所需文件 | 字节数 | 固定 SHA-256 |
+| --- | ---: | --- |
+| 手选的 `main.wasm` | 749631 | `2ab842e0712f045805927c9129b8fb9da73081287a8098f71e5373243986f689` |
+| `%USERPROFILE%\.moon\bin\moonrun.exe` | 33360384 | `5bac4179d426c9dcd276317d231be818efc635e7198eff7a58dbde7c3bd61971` |
+
+两份文件均需从可信来源另行取得，VSIX 和试用包均未附带。请按上表核对字节数和 SHA-256，版本号相同的其他构建也会被拒绝。若没有匹配的文件，请改用「打开范围比较报告」。
+
+开发者在 Windows 上构建后，可为测试进程设置 `FWCHECK_RANGE_WASM` 为上表 Wasm 的绝对路径，在扩展目录运行 `npm test`。不设置时不会运行真实引擎用例。`python scripts/check_consumer.py vscode --cli PATH_TO_MAIN_WASM` 仍使用 v0.3.0 CLI 核对旧报告、预览和坐标。
+
+扩展在新建的本机临时目录用固定文件名运行 `compare-range`，结束或取消后清理副本。子进程限时 15 秒，标准输出最多 16 MiB。报告原文留在扩展内存中，用原有 MoonBit 校验器检查。不会修改工作区文件、调用系统防火墙或保存报告到工程目录。
+
 ## 打开范围比较报告
 
 点盾牌侧栏的「打开范围比较报告」，选择一份本地 UTF-8 JSON，最多 16 MiB。可从 [M18 样例](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/tree/main/vscode-extension/test/fixtures/m18)中的 `05-budget-7/report.json` 开始。无需安装 CLI，也无需选择规则。
@@ -78,15 +104,15 @@
 
 **从样本换到范围**　用 `moon-fwcheck-range/10-ssh` 的两份规则和 `packets.json` 做「比较两版」，四条样本全都相同。再点「打开范围比较报告」，从刚才的查询目录选 `report.json`。这次只有来源地址在变，所以 255 个组合对应 255 个失去放行的来源地址。勾选「动作未变」查看保留放行的 `192.0.2.10`。其他报告若端口也变，同一个地址可以对应多个组合。
 
-**换自己的规则**　扩展读取已有范围报告。整包的 `moon-fwcheck-range/templates` 提供两份生成用查询，按「先读我」说明在副本上改地址和端口，再用支持 [M18 的 CLI](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/386e411c9cdebaacb054f087d2387673b885abc1/docs/m18.md) 生成新报告。模板、`packets.json` 和 `report.json` 各有用途。
+**换自己的规则**　扩展读取已有范围报告。整包的 `moon-fwcheck-range/templates` 提供五份生成用查询，按「先读我」说明在副本上改地址和端口，再用支持 [M18 的 CLI](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/386e411c9cdebaacb054f087d2387673b885abc1/docs/m18.md) 生成新报告。模板、`packets.json` 和 `report.json` 各有用途。
 
 **核对来源**　11 组 M18 原始样例的摘要已内置。其他报告在定位前需输入生成方通过独立可信渠道给出的 64 位十六进制绑定摘要。生成方可在 Playgrounds 仓库运行 `python scripts/range_binding.py report.json before.v6 after.v6`，使用同一次生成的原件，保留换行、BOM 和文件顺序。接收方不要自行对待核对的副本计算预期值。没有可信摘要时取消定位，仍可阅读和筛选。
 
 **外部报告，未复算。** 该提示指整个范围。扩展检查报告内部的覆盖、计数和路径记录，不访问其中的 URI。即使选中的单包复算成功，也无法据此验证其他组合或线上可达性。编辑或替换报告会使视图过期，保存或还原后重新打开。复查整个范围应保留两版规则、查询、预算及生成报告的 CLI 版本。
 
-### 在矩阵中复算所选包（P21 本地候选）
+### 在矩阵中复算所选包
 
-打开候选包 `moon-fwcheck-range/09-ports-41/report.json`。旧版允许 TCP 22。新版允许 TCP 22、24，但排除 `192.0.2.2/31`。同一报告中，首次新增放行在格 3，累计 13 步。首次收回放行在格 5，累计 20 步。点「查看路径」核对左、右裁决和步骤。累计值包括此前中断耗费的步数和本格两侧的实际步数。仅路径变化仍归在「动作未变」。
+打开 v0.13.0 试用包的 `moon-fwcheck-range/09-ports-41/report.json`。旧版允许 TCP 22。新版允许 TCP 22、24，但排除 `192.0.2.2/31`。同一报告中，首次新增放行在格 3，累计 13 步。首次收回放行在格 5，累计 20 步。点「查看路径」核对左、右裁决和步骤。累计值包括此前中断耗费的步数和本格两侧的实际步数。仅路径变化仍归在「动作未变」。
 
 **先试筛选和键盘。** 在「按组合数筛选」勾选「动作未变」可查看对应的 24 个组合。只看这一类时取消其他勾选。矩阵仍列出全部 32 个组合。按 Tab 进入矩阵，右移一次到首行 22 列。切到其他标签再切回，仍从这一列继续。此时还没有「所选包」。
 
@@ -106,11 +132,11 @@
 
 ### 打开紧凑报告或带连接状态的报告
 
-扩展 0.12.0 的试用包在 `moon-fwcheck-range/m19` 下提供四份报告。先试 `related.json` 和 `related-compact.json`，再对照缺少状态的 `missing.json` 和步数不足的 `budget.json`。旧版 v0.11.1 只支持不含 `ctstate` 的普通范围报告。
+从 v0.12.0 起，试用包在 `moon-fwcheck-range/m19` 下提供四份报告。先试 `related.json` 和 `related-compact.json`，再对照缺少状态的 `missing.json` 和步数不足的 `budget.json`。旧版 v0.11.1 只支持不含 `ctstate` 的普通范围报告。
 
 - **紧凑报告**　直接选择 Moon-Fwcheck v0.3.7 预发布版或更新源码输出的 `compact-json` 文件，无需展开。未指定连接状态的完整格可照常复制和定位。定位用的摘要须绑定所选紧凑文件的原始字节。
 - **固定连接状态**　[上游 M19 源码](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/22f268a1a9c86242fde2bf9df34ba166f8835980/docs/m19.md#回放差异)可在普通或紧凑报告中指定一个 `ctstate`。先核对 `NEW`、`ESTABLISHED` 或 `RELATED`，再看两侧路径。结论仅适用于这个状态，扩展不会从抓包推断状态。
-- **为什么不能复制或定位？**　CLI 的 `compare` 和扩展内置的 0.3.0 引擎无法复现这个状态。请保留状态，用生成报告的源码对两份规则分别执行 `trace`，传入同一代表包、入口、接口、单包预算和 `--ctstate`。接口名显示在引号中，未指定的接口省略对应参数。按 `model.ctstate` 传入原值，例如复查 `related.json` 时传 `--ctstate RELATED`。省略状态后，这组规则的结论会从有差异变为未知。
+- **为什么不能复制或定位？**　扩展的复算入口不传连接状态，带状态的报告只读。请保留状态，用生成报告的源码对两份规则分别执行 `trace`，传入同一代表包、入口、接口、单包预算和 `--ctstate`。接口名显示在引号中，未指定的接口省略对应参数。按 `model.ctstate` 传入原值，例如复查 `related.json` 时传 `--ctstate RELATED`。省略状态后，这组规则的结论会从有差异变为未知。
 
 ## 按抓包记录号查看双版路径
 
@@ -187,6 +213,7 @@
 | 命令 | 示例效果 |
 | --- | --- |
 | Moon-Fwcheck: 比较两版规则 | 依次选择旧版、新版和查询，打开「双版预览」 |
+| Moon-Fwcheck: 直接比较两版规则的范围 | 仅限受信任的 Windows 本机窗口。选择旧、新规则，输入范围和总步数，用指定的外部引擎比较 |
 | Moon-Fwcheck: 打开范围比较报告 | 选择单份 `compare-range` JSON，按组合数筛选并查看左右路径 |
 | Moon-Fwcheck: Check Current Rules | 立即检查当前缓冲区，包含未保存的更改。第 5 行出现 `FW001` |
 | Moon-Fwcheck: Go to Related Rule | 光标放在第 5 行的 `-A` 上，跳转并选中第 4 行先放行的 `-A`。也可以使用「问题」面板里的关联位置 |
@@ -208,7 +235,7 @@
 - 双版回放兼容 `moon-fwcheck-replay/v1` 的 IPv4/TCP 查询。`moon-fwcheck-replay/v2` 每批包含同一地址族的 TCP 或 UDP 查询。每批最多 64 条，`moon-fwcheck-capture/v1` 最多 256 条。打开单独的 SARIF 文件无法复验规则快照。
 - 策略核对接受 `moon-fwcheck-policy/v1` 和 `moon-fwcheck-regressions/v1` 报告包，包含 1 至 16 项 IPv4/TCP 来源范围要求，每项指定一个目的地址及固定端口。报告和规则可能包含地址、接口及链名，分享前请脱敏。
 - 主仓入口限制为 256 KiB、2,000 行、每行 10,238 个 UTF-8 字节。支持 LF 与 CRLF。点击失败状态查看原因，点「检查」重试。解析错误可能导致分析不完整，留意 `FW008`。
-- [构建与验收](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/tree/main/bridges/vscode) · [主仓与支持范围](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/v0.3.0)
+- [构建与验收](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/tree/main/bridges/vscode) · [Moon-Fwcheck 0.5.0 源码](https://github.com/Dieci-Faust/Moon-Fwcheck/tree/241a292d75ee6c5bcf345e00df1216f12d144314)
 
 ## 许可证
 

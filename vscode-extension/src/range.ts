@@ -3,7 +3,9 @@ import { randomBytes } from "node:crypto";
 import { realpath } from "node:fs/promises";
 import { basename, dirname, extname } from "node:path";
 import { localPath, sameBuffer, suffix, type Family } from "./bundle";
-import { dirtyAliases, diskIdentity, fileStamp, readInput, sameFile, sameMetadata, unchanged, watchInputs, type Input } from "./input";
+import { dirtyAliases, diskIdentity, fileStamp, localDocument, matches, readInput, sameFile,
+  sameMetadata, sameSnapshot, unchanged, watchInputs, type Input } from "./input";
+import { parseRange, runLocalRange, sha256, validSteps, type LocalReport } from "./localRange";
 import type { Run } from "./inspector";
 import { actionable, labels, type Projection } from "./rangeView";
 import { bindingDigest, knownReport, parsePointCode, pointCode, verifyBinding } from "./rangeTrust";
@@ -26,6 +28,7 @@ type PointReplay = Stops & {
   traces: Record<"left" | "right", { outcome: { kind: string; verdict: string } }>;
 };
 type Sources = [vs.Uri, vs.Uri];
+type Local = { inputs: [Input, Input]; report: LocalReport; binding: string };
 type Invoke = (action: Action, index?: number, sources?: Sources) => Promise<boolean>;
 type Session = { fingerprint: string; invoke: Invoke };
 type Remember = (summary: string, inputs: Input[], documents: vs.TextDocument[]) => void;
@@ -53,11 +56,99 @@ function pointSummary(index: number, { query, traces, left, right }: PointReplay
     `右侧新版 ${verdict("right")} 第 ${right.line + 1} 行。仅核对该包和代表包，未核实整格。`;
 }
 
-async function chooseRule(title: string, ext: string, previous: vs.Uri) {
+async function chooseRule(title: string, ext: string, previous?: vs.Uri) {
   return (await vs.window.showOpenDialog({
-    title, defaultUri: vs.Uri.file(dirname(previous.fsPath)), canSelectMany: false,
-    filters: { "防火墙规则": [ext] },
+    title, defaultUri: previous && vs.Uri.file(dirname(previous.fsPath)), canSelectMany: false,
+    filters: { "防火墙规则": ext ? [ext] : ["v4", "v6"] },
   }))?.[0];
+}
+
+function trustedHost() {
+  if (!vs.workspace.isTrusted || vs.env.remoteName || process.platform !== "win32") {
+    throw new Error("直接比较需要受信任的 Windows 本机窗口和固定版运行时。已有 JSON 可用「打开范围比较报告」。");
+  }
+}
+
+function localFile(uri: vs.Uri, extensions: string[]) {
+  if (uri.scheme !== "file" || uri.authority || uri.query || uri.fragment ||
+      !localPath(uri.fsPath) || !extensions.includes(extname(uri.fsPath).toLowerCase())) {
+    throw new Error("请选择本地 " + extensions.join(" 或 ") + " 文件");
+  }
+}
+
+async function checkLocal(inputs: Input[]) {
+  trustedHost();
+  await Promise.all(inputs.map(async input => {
+    const now = await readInput(input.uri, true);
+    // A clean editor can close or reopen with a new version. This report
+    // binds saved bytes and file metadata. Actual edits invalidate it below.
+    if (input.dirty || input.stamp !== now.stamp || !sameSnapshot(input, now)) throw new Error(changedRules);
+  }));
+  const dirty = await dirtyAliases();
+  if (inputs.some(item => dirty.has(item.identity)) || !(await Promise.all(inputs.map(sameMetadata))).every(Boolean)) {
+    throw new Error(changedRules);
+  }
+}
+
+async function compare(controller: AbortController, cached?: vs.Uri) {
+  const { signal } = controller;
+  trustedHost();
+  const a = await chooseRule("1/2 · 选择旧版规则", "");
+  if (!a || signal.aborted) return;
+  localFile(a, [".v4", ".v6"]);
+  const family = extname(a.fsPath).toLowerCase() === ".v4" ? "ipv4" : "ipv6";
+  const left = await readInput(a, true);
+  if (left.dirty) throw new Error(changedRules);
+  signal.throwIfAborted();
+  const b = await chooseRule("2/2 · 选择新版规则", suffix(family), a);
+  if (!b || signal.aborted) return;
+  localFile(b, ["." + suffix(family)]);
+  const right = await readInput(b, true);
+  if (right.dirty) throw new Error(changedRules);
+  if (left.identity === right.identity) throw new Error("左右两侧需选择不同的文件");
+  const inputs: [Input, Input] = [left, right];
+  signal.throwIfAborted();
+  const example = family === "ipv4" ? "198.51.100.40/29 192.0.2.8 tcp 42000 8443" : "2001:db8::/125 2001:db8:1::8 tcp 42000 8443";
+  const hint = "依次输入来源、目的、TCP 或 UDP、源端口、目的端口。地址可带前缀，端口可用 80-90";
+  const query = await vs.window.showInputBox({
+    title: "范围比较 · filter / INPUT", prompt: hint, placeHolder: example,
+    validateInput: value => parseRange(value, family) ? undefined : "请核对地址族和端口，例如 " + example,
+  });
+  if (query === undefined || signal.aborted) return;
+  if (!parseRange(query, family)) throw new Error(hint);
+  const steps = await vs.window.showInputBox({
+    title: "两版、所有格共享的步数", value: "5000",
+    prompt: "0–50000 步，最多评估 256 格，每侧单包最多 10000 步。未完成的组合保留为未知。",
+    validateInput: value => validSteps(value) ? undefined : "请输入 0 到 50000 的整数",
+  });
+  if (steps === undefined || signal.aborted) return;
+  if (!validSteps(steps)) throw new Error("共享步数无效");
+  const wasm = cached ?? (await vs.window.showOpenDialog({
+    title: "选择 Moon-Fwcheck 0.5.0 · main.wasm（R15.5 本地候选）",
+    canSelectMany: false, filters: { "MoonBit CLI": ["wasm"] },
+  }))?.[0];
+  if (!wasm || signal.aborted) return;
+  localFile(wasm, [".wasm"]);
+  const choice = await vs.window.showInformationMessage("用固定版 MoonBit Wasm 在本机比较范围？", {
+    modal: true, detail: "旧版  " + a.fsPath + "\n新版  " + b.fsPath + "\nfilter / INPUT  " + query +
+      "\n共享 " + steps + " 步\n引擎  " + wasm.fsPath + "\n将校验引擎和 moonrun.exe，在临时目录运行。结果仅保留在本窗口。",
+  }, "开始比较");
+  if (choice !== "开始比较" || signal.aborted) return;
+  await checkLocal(inputs);
+  signal.throwIfAborted();
+  const report = await vs.window.withProgress({
+    title: "正在比较规则范围", location: vs.ProgressLocation.Notification, cancellable: true,
+  }, async (_, token) => {
+    const subscription = token.onCancellationRequested(() => controller.abort());
+    try {
+      if (token.isCancellationRequested) controller.abort();
+      return await runLocalRange(wasm.fsPath, family, left.text, right.text, query, steps, signal,
+        () => checkLocal(inputs), trustedHost);
+    } finally {
+      subscription.dispose();
+    }
+  });
+  return { inputs, report, wasm, binding: bindingDigest(sha256(report.raw), left.digest, right.digest) };
 }
 
 // No remembered trust across reports. Only the native file picker or a
@@ -65,12 +156,16 @@ async function chooseRule(title: string, ext: string, previous: vs.Uri) {
 async function locate(
   run: Run, uri: vs.Uri, display: Display, index: number, signal: AbortSignal,
   validate: (inputs: Input[]) => Promise<void>, remember: Remember, sources?: Sources, point?: Point,
-  receipt?: Receipt,
+  receipt?: Receipt, local?: Local,
 ) {
   const { fingerprint, family } = display;
   const ext = suffix(family);
   let trusted: string | undefined;
-  if (!knownReport(fingerprint)) {
+  if (local) {
+    const [left, right] = local.inputs;
+    if (sources && (!sameFile(sources[0], left.uri) || !sameFile(sources[1], right.uri))) return false;
+    sources = [left.uri, right.uri];
+  } else if (!knownReport(fingerprint)) {
     trusted = await vs.window.showInputBox({
       title: "核对范围报告与两份规则",
       prompt: "请另从可信渠道取得生成方的绑定摘要。定位码不能用作摘要。没有摘要时请取消。",
@@ -91,11 +186,17 @@ async function locate(
   if (signal.aborted) return false;
   if (before.dirty || after.dirty) throw new Error(changedRules);
   if (before.identity === after.identity) throw new Error("左右两侧需选择不同的文件");
-  if (!verifyBinding(fingerprint, before.digest, after.digest, trusted)) {
+  // Different comments can produce a byte-identical sample report. A local
+  // run authenticates its own ordered inputs, not the sample's source files.
+  const bound = local
+    ? bindingDigest(fingerprint, before.digest, after.digest) === local.binding
+    : verifyBinding(fingerprint, before.digest, after.digest, trusted);
+  if (!bound) {
     throw new Error("报告与两份规则的摘要不符，请核对原始字节、左右顺序和摘要来源。");
   }
   const inputs = [before, after];
-  const request = { rangeReport: uri.fsPath, fingerprint, index, before: before.text, after: after.text };
+  const rangeReport = local?.report ?? uri.fsPath;
+  const request = { rangeReport, fingerprint, index, before: before.text, after: after.text };
   let positions: Stops, summary: string;
   if (point) {
     if (receipt) {
@@ -104,7 +205,7 @@ async function locate(
         throw new Error("定位码与本地报告、两份有序规则或所选包不符。请核对原件和完整定位码。");
       }
       type Preview = { query: PointReplay["query"]; representative: PointReplay["query"] };
-      const preview = await run<Preview>({ rangeReport: uri.fsPath, fingerprint, index,
+      const preview = await run<Preview>({ rangeReport, fingerprint, index,
         action: "pointPreview", ...point }, signal);
       await validate(inputs);
       if (signal.aborted) return false;
@@ -158,8 +259,34 @@ export function registerRange(context: vs.ExtensionContext, run: Run, previewQue
   let active: Session | undefined;
   let picker = 0;
   let lastFolder: vs.Uri | undefined;
+  let running: AbortController | undefined;
+  let engine: vs.Uri | undefined;
 
-  async function open(selected?: vs.Uri) {
+  async function direct(...args: unknown[]) {
+    if (args.length) return false;
+    const request = ++picker;
+    running?.abort();
+    const job = running = new AbortController();
+    try {
+      const local = await compare(job, engine);
+      if (!local || request !== picker || job.signal.aborted) return false;
+      engine = local.wasm;
+      return await open(local.inputs[0].uri, local);
+    } catch (error) {
+      if (request === picker && !job.signal.aborted) {
+        engine = undefined;
+        void vs.window.showWarningMessage(error instanceof Error ? error.message : "无法直接比较范围");
+      }
+      return false;
+    } finally {
+      if (running === job) running = undefined;
+    }
+  }
+
+  // The second argument is private. The public file command never forwards
+  // a local result, binding, engine path or command arguments.
+  async function open(selected?: vs.Uri, local?: Local) {
+    if (!local) running?.abort();
     const request = ++picker;
     const query = previewQuery?.();
     const choice = selected ?? (await vs.window.showOpenDialog({
@@ -169,14 +296,16 @@ export function registerRange(context: vs.ExtensionContext, run: Run, previewQue
     }))?.[0];
     if (!choice || request !== picker) return false;
     const uri = choice;
-    if (uri.scheme !== "file" || uri.authority || uri.query || uri.fragment ||
-        !localPath(uri.fsPath) || !/\.json$/i.test(uri.fsPath)) {
+    if (!local && (uri.scheme !== "file" || uri.authority || uri.query || uri.fragment ||
+        !localPath(uri.fsPath) || !/\.json$/i.test(uri.fsPath))) {
       void vs.window.showWarningMessage("请选择本地范围比较报告 JSON");
       return false;
     }
 
     close?.();
-    const rangeReport = uri.fsPath;
+    const rangeReport = local?.report ?? uri.fsPath;
+    const name = local ? basename(local.inputs[0].uri.fsPath) + " → " + basename(local.inputs[1].uri.fsPath) : basename(uri.fsPath);
+    const staleMessage = local ? "规则已变化或无法核对。请保存或还原编辑，再点「直接比较范围」。" : stale;
     const controller = new AbortController();
     const { signal } = controller;
     let panel: vs.WebviewPanel | undefined;
@@ -213,7 +342,7 @@ export function registerRange(context: vs.ExtensionContext, run: Run, previewQue
       if (old) post(old, reason);
     }
     function expire() {
-      forget("原件快照已失效，请重新选择两份规则复算。");
+      forget(local ? "上次核对已失效，请重新复算所选包。" : "原件快照已失效，请重新选择两份规则复算。");
     }
     function recall() {
       if (!last || !visibleChecked || signal.aborted) return;
@@ -247,17 +376,18 @@ export function registerRange(context: vs.ExtensionContext, run: Run, previewQue
         panel.title = title + " · 已过期";
         panel.webview.html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
           <meta http-equiv="Content-Security-Policy" content="default-src 'none'"></head>
-          <body><h2>范围比较报告已过期</h2><p>${stale}</p></body></html>`;
+          <body><h2>范围比较报告已过期</h2><p>${staleMessage}</p></body></html>`;
       } else {
-        void vs.window.showWarningMessage(stale);
+        void vs.window.showWarningMessage(staleMessage);
       }
     }
 
     async function check() {
-      const [current, dirty] = await Promise.all([diskIdentity(rangeReport), dirtyAliases()]);
+      if (local) return checkLocal(local.inputs);
+      const [current, dirty] = await Promise.all([diskIdentity(uri.fsPath), dirtyAliases()]);
       if (!current || current !== identity || dirty.has(current) ||
           vs.workspace.textDocuments.some(doc => doc.isDirty && sameFile(uri, doc.uri))) {
-        throw new Error(stale);
+        throw new Error(staleMessage);
       }
       if (fingerprint) await run({ rangeReport, fingerprint }, signal);
     }
@@ -266,7 +396,7 @@ export function registerRange(context: vs.ExtensionContext, run: Run, previewQue
     // Recheck the original identity and digest, never adopt new contents.
     async function verifySnapshot(onReturn = false) {
       for (let attempt = 0; attempt < 3; attempt++) {
-        const revision = changes;
+        const revision = changes, version = edits;
         await check();
         const saved = last;
         if (onReturn && saved && panel?.visible) {
@@ -276,7 +406,7 @@ export function registerRange(context: vs.ExtensionContext, run: Run, previewQue
           }
         }
         signal.throwIfAborted();
-        if (revision === changes) return;
+        if (revision === changes && (!local || version === edits)) return;
       }
       throw new Error(stale);
     }
@@ -299,15 +429,15 @@ export function registerRange(context: vs.ExtensionContext, run: Run, previewQue
       }
     }
     function edited(doc: vs.TextDocument) {
-      if (doc.uri.scheme !== "file") return;
+      if (!localDocument(doc.uri)) return;
       // Until diskIdentity resolves, a different path could be a hard link.
       edits++;
       if (receiving) forget();
-      if (sameFile(uri, doc.uri)) return invalidate();
+      if (sameFile(uri, doc.uri) || local?.inputs.some(item => matches(item, doc.uri))) return invalidate();
       const previous = last;
       if (previous?.editors.some(item => sameFile(item.doc.uri, doc.uri))) expire();
       void diskIdentity(doc.uri.fsPath).then(key => {
-        if (identity && key === identity) invalidate();
+        if ((identity && key === identity) || local?.inputs.some(item => item.identity === key)) invalidate();
         if (key && previous && last === previous && previous.originals.some(input => input.identity === key)) expire();
       });
     }
@@ -381,7 +511,7 @@ export function registerRange(context: vs.ExtensionContext, run: Run, previewQue
       // A new check must be able to revoke a pending confirmation, even
       // if it checks exactly the same coordinates.
       let copying = false;
-      const validateOriginals = (inputs: (Input | Original)[]) => validate(inputs, resolved);
+      const validateOriginals = (inputs: (Input | Original)[]) => local ? checkReport() : validate(inputs, resolved);
       async function copyCheck(index: number, point: Point, token: string, handoff: boolean) {
         const saved = last;
         const diskVersion = changes, editVersion = edits;
@@ -471,7 +601,9 @@ export function registerRange(context: vs.ExtensionContext, run: Run, previewQue
             const request = action.receive;
             const code = await vs.window.showInputBox({
               title: "接收所选包定位码",
-              prompt: "请手动输入完整定位码，再按旧、新顺序选择本地规则。定位码不含复算结果。",
+              prompt: local
+                ? "请手动输入完整定位码。将沿用本次比较的两份规则，定位码不含复算结果。"
+                : "请手动输入完整定位码，再按旧、新顺序选择本地规则。定位码不含复算结果。",
               placeHolder: "FWP1.…",
               validateInput: value => parsePointCode(value) ? undefined : "请输入完整的 FWP1 定位码",
             });
@@ -497,7 +629,7 @@ export function registerRange(context: vs.ExtensionContext, run: Run, previewQue
             const choices = cells.flatMap(({ kind, count }, index) => kind === "unknown" ? [] :
               [{ index, label: `格 ${index} · ${labels[kind]}`, description: count + " 个组合", detail: display.labels[index] }]);
             index = (await vs.window.showQuickPick(choices, {
-              title: basename(rangeReport) + " · 选择完整格（保留原格号）",
+              title: name + " · 选择完整格（保留原格号）",
             }))?.index;
           }
           if (index === undefined || !Number.isSafeInteger(index) || index < 0 || !cells[index] ||
@@ -522,7 +654,7 @@ export function registerRange(context: vs.ExtensionContext, run: Run, previewQue
                 editors: docs.map(doc => ({ doc, version: doc.version })) };
               recall();
             };
-            completed = await locate(run, uri, display, index, operation, validateOriginals, remember, sources, point, receipt);
+            completed = await locate(run, uri, display, index, operation, validateOriginals, remember, sources, point, receipt, local);
             return completed;
           }
           await checkReport();
@@ -600,12 +732,14 @@ export function registerRange(context: vs.ExtensionContext, run: Run, previewQue
     }
 
     try {
-      identity = await diskIdentity(rangeReport);
+      if (!local) {
+        identity = await diskIdentity(uri.fsPath);
+        signal.throwIfAborted();
+        if (!identity) throw new Error("找不到范围比较报告，请重新选择");
+      }
+      const resolved = local?.inputs[0].resolved ?? vs.Uri.file(await realpath(uri.fsPath));
       signal.throwIfAborted();
-      if (!identity) throw new Error("找不到范围比较报告，请重新选择");
-      const resolved = vs.Uri.file(await realpath(rangeReport));
-      signal.throwIfAborted();
-      listeners.push(watchInputs([{ uri, resolved }], () => {
+      listeners.push(watchInputs(local?.inputs ?? [{ uri, resolved }], () => {
         if (receiving) forget();
         void changed();
       }));
@@ -618,10 +752,12 @@ export function registerRange(context: vs.ExtensionContext, run: Run, previewQue
       const display = await run<Display>({ rangeReport, display: true }, signal);
       signal.throwIfAborted();
       fingerprint = display.fingerprint;
+      if (local && fingerprint !== sha256(local.report.raw)) throw new Error("本机报告摘要不符");
       await verifySnapshot();
       signal.throwIfAborted();
+      if (local && picker !== request) { dispose(); return false; }
       const ready = actionable(display.projection);
-      panel = vs.window.createWebviewPanel("moon-fwcheck.range", title + " · " + basename(rangeReport),
+      panel = vs.window.createWebviewPanel("moon-fwcheck.range", title + " · " + name,
         vs.ViewColumn.Active, { enableScripts: ready, enableCommandUris: false, localResourceRoots: [] });
       panel.onDidDispose(() => {
         stop();
@@ -652,7 +788,8 @@ export function registerRange(context: vs.ExtensionContext, run: Run, previewQue
   }
 
   context.subscriptions.push(
-    vs.commands.registerCommand("moon-fwcheck.openRangeReport", open),
+    vs.commands.registerCommand("moon-fwcheck.compareRange", direct),
+    vs.commands.registerCommand("moon-fwcheck.openRangeReport", (uri?: vs.Uri) => open(uri)),
     vs.commands.registerCommand("moon-fwcheck.copyRangePacket", () => active?.invoke("copy") ?? false),
     vs.commands.registerCommand("moon-fwcheck.locateRangePacket",
       (index?: number, fingerprint?: string, left?: vs.Uri, right?: vs.Uri) => {
@@ -669,6 +806,6 @@ export function registerRange(context: vs.ExtensionContext, run: Run, previewQue
         if (!active || fingerprint !== active.fingerprint || !left || !right) return false;
         return active.invoke({ row, column }, index, [left, right]);
       }),
-    { dispose() { picker++; close?.(); } },
+    { dispose() { picker++; running?.abort(); close?.(); } },
   );
 }

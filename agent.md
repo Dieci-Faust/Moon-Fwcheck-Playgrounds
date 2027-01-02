@@ -1,5 +1,47 @@
 # Moon-Fwcheck-Playgrounds 接手说明
 
+**2027-01-02 UTC · 总负责人 · 联合发行。** [主仓 v0.5.0](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.5.0) 已通过[三平台和 Pages](https://github.com/Dieci-Faust/Moon-Fwcheck/actions/runs/53281108473)。本人在无工作区覆盖的空项目确认来自 Mooncakes，596 件与提交归档一致，Wasm 和 JS 的 SSH 收回数均为 255、128、0。三包 0.2.0 依赖该版。P10 锁定实装内容指纹 `4ab9b3f31006e28468718e2d4e956828e388227b0c3127411858ed081a8d9e43`，旧版 SARIF 与回放 CLI 保持 0.3.0。扩展 0.13.0 将预算提示改为最多评估 256 格，保留未知。实际交付须用同版提交的 VSIX 重建试用包。本仓提交、复建、托管 CI 和上架后实装结果随发行另记在本机 `_build/release050-20270102/handoff.md`。
+
+## R15.5 联合发行准备
+
+**2027-01-02 UTC · 发行入口。** [三包 0.2.0](docs/mooncakes.md) 依赖主包 0.5.0，[扩展和试用包 0.13.0](bridges/vscode/README.md#安装和试用)走 GitHub Releases。下文旧推荐和摘要只对应各次候选。离线检查 37 项通过，见本机 `_build/release050-20270102/docs/handoff.md`。总负责人待主包实装后复核 P10、复建三包、VSIX 和 ZIP，再按序验收各包安装、CI 与下载。勿沿用旧附件摘要。
+
+**2027-01-02 UTC · 总负责人复建。** [主仓 241a292](https://github.com/Dieci-Faust/Moon-Fwcheck/commit/241a292d75ee6c5bcf345e00df1216f12d144314) 已推送。P10 绑定该提交关闭自动换行转换后打包的内容指纹 `24c3544e845b45fb400dc740218aaaf93ed30d420af7129c8e4a96801fa29533`。此前工作树试包有 66 个文件仅换行不同，不能混用。正式发布后重新核对注册表原件，下游尚未提交。
+
+**2027-01-02 UTC · R15.5 总负责人联调。** 三包分别使用 0.5.0，保留四个旧版实验及原 CLI。首轮隔离索引 Wasm 和 JS 各 111 项通过。纠正候选快速说明，在组合包构建和接收时核对两个引擎文件的摘要和大小绑定。17 项打包回归通过。P10 将主包内容指纹从种子切换到总负责人干净归档，正式上架后仍须重核。 总验收记录见本机 `_build/r155-20270102/handoff.md`。未提交、推送或发布，主包实装前保留原安装入口。
+
+**2027-01-02 UTC · Codex · 三个 Mooncakes 模块。** 暂停 R16。先按[验包与实装顺序](docs/mooncakes.md)复验最终归档，保留独立安装推荐 0.1.0。三个 0.2.0 候选在仓外用主包 0.5.0 的 `seed.zip` 验过，见本机 `_build/r155-20270102/pg155/handoff.md`。[P10](scripts/review_environment.py)对 policy 和 vscode 已改为固定总验收归档的全部源码，SARIF 和 CLI 保持 0.3.0。归档内容变化须复核并重算，勿放宽为多版本任选。主包获授权发布并实装后才可推下游。正式 CI 按模块验收后运行 [ZIP 调用检查](scripts/check_mooncakes.py)。
+
+**2027-01-02 UTC · Codex · VSIX 0.13.0 本地候选。** 使用本机 `_build/r155-20270102/vs155/handoff.md` 和同目录 VSIX，保留旧构建。仓外用主仓 `seed.zip` 做 0.5.0 工作区覆盖，[直接比较范围](vscode-extension/README.md#直接比较范围)的测试进程设置 `FWCHECK_RANGE_WASM` 为主仓 `_build/r155-20270102/main.wasm` 绝对路径。[验包脚本](scripts/check_vscode.py)的历史对照仍用 CLI 0.3.0。Node 169 项通过，解包后复跑直接比较 17 项。未安装或发布。推荐稳定版 0.12.0，总负责人已用最终本地归档复验，主包获授权发布并实装后再推进下游。
+
+**2027-01-02 UTC · Codex · P23 迁移审核。** 先运行 `python -B scripts/test_p23.py`，再按[本地候选包](bridges/migration/README.md#使用本地候选包)核对 0.5.0 的独立摘要与首行版本。两个 Git 模式和第十四轮 ZIP 仍走 [0.4.0](bridges/migration/README.md#复验旧版)。四种输入都从 nft 固定提交 `d1db814` 归档。Windows 仓外副本双端 42 例逐项一致，证据见本机 `_build/r155-20270102/p23/handoff.md`。换包后需重验，未验证注册表安装。
+
+**2027-01-02 UTC · Codex · 只读 MCP 实验。** 已改用[主仓 0.5.0 本地候选](bridges/mcp/README.md#先跑一次)，仍只在 Windows 本机通过标准输入输出试验。根目录运行 `python -I -S -B bridges/mcp/test_server.py`。8 组通过，8443 的 1、3、5 步分别收回 0、4、4 个来源，未知 8、4、0 个。第十四轮同长度 Wasm 已拒绝。换构建后须重新核对大小、摘要和结果。原始报告见本机 `_build/r155-20270102/mcp/handoff.md`。未配置第三方客户端或发布。
+
+## 第十五轮交接
+
+**2027-01-02 UTC · 总负责人。** [扩展直接比较](vscode-extension/README.md#直接比较范围)与[只读 MCP](bridges/mcp/README.md)使用固定摘要的 Windows 运行器和第十四轮 Wasm。主仓工作台下载、独立检查器与两入口的 8443 三档结果一致。[验包清单](scripts/check_vscode.py)已补 `localRange.js`，仓外重建和接收复核通过。开发包和证据见本机 `_build/r15-20270102/handoff.md`。未发布。第十六轮计划验证真实客户端、编辑器与 CI，第十七轮配合主仓隔离研究，均未启动。
+
+**2027-01-02 UTC · Codex · VS Code 独立复审修复。** 在[本机入口回归](vscode-extension/test/localRange.test.cjs)核对 `10-ssh` 仅改首行注释后，直接生成可定位第 8、3 行，同字节外部报告仍拒绝不符的规则。再测干净文件关闭重开、真实编辑、无关 UNC、启动前撤信及缺少状态和接口。新副本 Node 169 项、独立复测 4 项及隔离安装通过。本机优先看 `_build/r15-20270102/vscode/handoff.md` 的复审段和 `review/` 新证据，保留原记录。
+
+**2027-01-02 UTC · 已见公开样例。** 工作台、VS Code 和 MCP 的 8443 规则[按来源归组](docs/holdout.md#维护排除记录)，含 `/24` 对照共 15 个摘要，净增 14 个。VS Code 另改了 10-ssh 首行注释，归入 `rule-order`。清单现有 20 个家族、102 个摘要。移交时保留 [VS Code](vscode-extension/test/localRange.test.cjs) 和 [MCP](bridges/mcp/test_server.py) 测试源码，筛选回归从中读取规则。本机 `python -B scripts/test_screen_holdout.py --fwcheck _build/r15-20270102/seen/m10-source` 通过 30 项。证据见 `_build/r15-20270102/seen/handoff.md`，只用合成元数据。
+
+**2027-01-02 UTC · Codex · VS Code 直接比较范围。** 先读[开发版入口和固定摘要](vscode-extension/README.md#直接比较范围)。在仓外副本构建后，给测试进程设置 `FWCHECK_RANGE_WASM` 为主仓第十四轮 `main.wasm` 的绝对路径，再从扩展目录执行 `npm test`。不设该变量时不会启动真实候选。核对 3 步收回 4、未知 4，5 步收回 4、未知 0，所选 `.41` 旧第 3 行、新第 2 行。真实安装仅验注册、拒绝传参和既有流程，新入口原生交互仍待手验。本机证据见 `_build/r15-20270102/vscode/handoff.md`。
+
+**2027-01-02 UTC · MCP 本机试验。** 从[逐行请求](bridges/mcp/README.md#逐行请求)开始。在 Windows 上从本仓根目录运行 `python -I -S -B bridges/mcp/test_server.py`。第十四轮 Wasm 和本机 moonrun 均按固定摘要核对。8443 的共享预算从 3 步增至 5 步，已证收回都是 4 个来源，未知从 4 降到 0。另查 /24 时评估 16 格、返回 18 格，末两格的 `regionLimit` 保留 240 个未知来源。复查 `complete` 和每段 `reason`，遇到 `unsupported` 时再看[诊断代码和位置](bridges/mcp/README.md#为什么仍然未知)。八组测试与修正前后证据见本机 `_build/r15-20270102/mcp/handoff.md`。未配置客户端或部署服务。
+
+## 第十四轮交接
+
+**2027-01-02 UTC · 总负责人。** 复核三种来源的双端结果及版本断言。重复包参数现直接拒绝。清单允许 CRLF，外层 SHA-256 仍核对原始字节。CI 仅加来源检查，获准交付前另跑[完整命令](bridges/migration/README.md#使用本地候选包)。本机见 `_build/r14-20270102/handoff.md`。未提交或发布。
+
+**2027-01-02 UTC · P23 本地候选包。** 保留第十三轮的基线和工作树入口。按[候选包命令](bridges/migration/README.md#使用本地候选包)传入可信 ZIP 与独立摘要，nft 仍取固定本地提交。先跑 `python -B scripts/test_p23.py`，再复核三种来源的双端报告、退出码和拒绝。若上游重打包，按新摘要重验。首包记录在本机 `_build/r14-20270102/p23/handoff.md`，仅作本地演练。
+
+## 第十三轮交接
+
+**2027-01-02 UTC · 总负责人本机复核通过。** 我另验了固定基线、工作树候选和 28 项公开清单检查。见 `_build/r13-20270102/handoff.md`。候选仍需显式指定。后续正式交付前按当次授权固定主仓提交，勿将此前运行 #45 视作新结果。
+
+**2027-01-02 UTC · P23 强类型查询。** 从 `4ba172b` 开始，先运行 `python -B scripts/p23.py --check`，再加 `--fw-candidate ../Moon-Fwcheck` [对照工作树](bridges/migration/README.md#对照主仓的强类型查询)。两版双端均通过，候选身份由 `3551897` 与三份覆入文件的实际摘要共同确定。文件有变须重验。原始报告和复跑记录见本机 `_build/r13-20270102/p23/handoff.md`，仅作团队内本地验收。
+
 ## 第十一轮交接
 
 **2027-01-02 UTC · P23 公开清单修复。** [首次推送](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/53240304394)在三平台筛选测试中发现两份新增规则未登记。已将迁移试验的 35 份规则纳入[排除清单](docs/holdout.md#维护排除记录)。本机合成元数据测试 28 项和 P23 双端复测均通过。CI 检查公开清单，完整迁移审核仍需本机另跑。最终提交及运行见本机 `_build/push-20270102-pre041/handoff.md`。
@@ -205,8 +247,8 @@ python scripts/package_playgrounds.py --directory _build/p21-candidate
 ### 模块和依赖
 
 - 优先用 MoonBit 实现转换、判断和关键测试。Python 负责编排和独立对照，TypeScript 负责编辑器交互。各模块独立构建，通过文件或标准输入组合。只提交合成或经授权且已脱敏的样例，排除原始抓包、本机路径、缓存和构建产物。
-- 使用 [v0.3.0 根包](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/v0.3.0/pkg.generated.mbti)和固定 CLI。编辑器还调用公开的 `cmd/web`。不导入主仓 `internal/`，不改变主仓依赖。详见[生态约定](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/v0.3.0/docs/ecosystem.md)。
-- 当前基线为 `Dieci-Faust/moon_fwcheck@0.3.0`、`tc-adventureking/ipset@0.3.4`、`usagi-star/mooncap@0.1.0` 和 `bobzhang/jsonschema@0.1.7`。升级要同步各 `moon.mod`、[版本断言](bridges/minimal-consumer/example/consumer_test.mbt)、[依赖检查](scripts/check_consumer.py)、CLI 来源与摘要、工作流和文档。复跑双后端及相关端到端检查。
+- 最小调用方、策略和编辑器使用主包 0.5.0，另四个实验仍用 [v0.3.0 根包](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/v0.3.0/pkg.generated.mbti)。回放和策略 CLI 固定为 v0.3.0。编辑器还调用公开的 `cmd/web`。不导入主仓 `internal/`，不改变主仓依赖。详见[生态约定](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/v0.3.0/docs/ecosystem.md)。
+- 其他固定依赖包括 `tc-adventureking/ipset@0.3.4`、`usagi-star/mooncap@0.1.0` 和 `bobzhang/jsonschema@0.1.7`。升级要同步各 `moon.mod`、[版本断言](bridges/minimal-consumer/example/consumer_test.mbt)、[依赖检查](scripts/check_consumer.py)、CLI 来源与摘要、工作流和文档。复跑双后端及相关端到端检查。
 
 ### P2–P4 地址、解码和 SARIF
 
@@ -321,10 +363,10 @@ SARIF 合并保留完整 run，外部对照不能覆盖原件。固定样例有�
 
 本仓没有总模块。按需分别检查 [policy](bridges/policy/MOONCAKES.md)、[vscode](bridges/vscode/MOONCAKES.md) 和 [minimal-consumer](bridges/minimal-consumer/MOONCAKES.md)。三个模块的 [0.1.0 版本均已发布并验证](docs/compatibility.md#mooncakes-下游导入)。后续各自维护版本，安装时导入 `/engine` 或 `/example`。调整 `moon.mod` 别忘了核对 P10 固定摘要。已有检出的旧版生成文件已排除，示例原文和 `fixtures/https.v4` 必须同步。
 
-发布前分别运行 `moon -C bridges/policy publish --dry-run` 等命令。注册表会校验压缩包，解压检查需要安装依赖，勿加 `--frozen`。核对包内 MIT 许可证、第三方声明、说明和源文件，排除本地缓存。在独立调用方按说明用 Wasm 和 JS 跑例子。正式发布后核对注册表版本、摘要和干净安装。
+发布前按[分包步骤](docs/mooncakes.md#正式实装顺序)先生成并验收接口，再分别运行 `moon -C bridges/policy publish --dry-run` 等命令。注册表会校验压缩包，解压检查需要安装依赖，勿加 `--frozen`。核对包内 MIT 许可证、第三方声明、说明和源文件，排除本地缓存。在独立调用方按说明用 Wasm 和 JS 跑例子。正式发布后核对注册表版本、摘要和干净安装。
 
 ### 标签与公开试用包
 
-- **选定提交。** 发布前核对远端同名标签、[扩展清单](vscode-extension/package.json)、锁文件、VSIX 清单和 ZIP 版本。给通过上述验收的最终提交打附注标签。`v0.12.0` 指向[提交 `c0a8cbc`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/commit/c0a8cbceecbf66309c71c910ac626fe85f76df18)。回滚用 [v0.11.1](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.11.1)（`9132a95`）的原始 VSIX 和校验清单，保留其标签与附件。当前工作流只在主分支推送、拉取请求或手动触发时运行，推送标签不会触发验收或创建 Release。
+- **选定提交。** 发布前核对远端同名标签、[扩展清单](vscode-extension/package.json)、锁文件、VSIX 清单和 ZIP 版本。给通过上述验收的最终提交打附注标签。`v0.12.0` 指向[提交 `c0a8cbc`](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/commit/c0a8cbceecbf66309c71c910ac626fe85f76df18)。0.13.0 回滚用 v0.12.0。更早的 [v0.11.1](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/tag/v0.11.1)（`9132a95`）仍保留原始 VSIX、校验清单和标签。当前工作流只在主分支推送、拉取请求或手动触发时运行，推送标签不会触发验收或创建 Release。
 - **核对附件。** 选定同一份已验证的 VSIX，确保 ZIP 内的 `moon-fwcheck.vsix` 与单独提供的同版本 VSIX 逐字节一致。修改扩展 README 会改变 VSIX，修改[上手说明](docs/quickstart.txt)会改变 ZIP。检查包内 `先读我.txt` 和 VSIX 的 `extension/readme.md`，查询和抓包编号不能被转成 GitHub 议题链接。用最终 ZIP 和 VSIX 的字节生成外部 `SHA256SUMS.txt`。本地与 CI 的 SDK 可能不同，避免混用产物和摘要。
-- **核对下载。** 在 [GitHub Releases](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/latest) 发布后，匿名下载 ZIP、VSIX 和 `SHA256SUMS.txt`，核对外部摘要和包内 `SHA256SUMS`，再用下载的扩展打开三套演示、两组 M18 样例及四份 M19 报告。确认可用后同步 [README](README.md)、[安装说明](bridges/vscode/README.md#安装和试用)、[策略指南](bridges/policy/README.md#同一项要求的三类来源)、[回放指南](docs/replay.md)和[评审指南](docs/review.md#连接性与自动验收)的公开下载链接。
+- **核对下载。** 在 [GitHub Releases](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/latest) 发布后，匿名下载 ZIP、VSIX 和 `SHA256SUMS.txt`，核对外部摘要和包内 `SHA256SUMS`，再用下载的扩展打开三套演示、五组 M18 样例及四份 M19 报告。确认可用后同步 [README](README.md)、[安装说明](bridges/vscode/README.md#安装和试用)、[策略指南](bridges/policy/README.md#同一项要求的三类来源)、[回放指南](docs/replay.md)和[评审指南](docs/review.md#连接性与自动验收)的公开下载链接。

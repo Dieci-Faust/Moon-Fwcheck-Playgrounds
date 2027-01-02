@@ -1,6 +1,7 @@
 """Independent oracle for synthetic files. Run via scripts/p23.py --check."""
 
 from collections import Counter
+import hashlib
 from pathlib import Path
 import subprocess
 import sys
@@ -69,7 +70,8 @@ def verify(name, raw, code, point, budget, queries, steps, starts):
                          f" firstProvedGain={first.get('gained', '-')}"
                          f" firstProvedLoss={first.get('lost', '-')}")
     assert code == (0 if complete else 3), (name, code)
-    print(f"PASS {name} {len(lines)-4} intervals {lines[-2]} exit={code}", flush=True)
+    print(f"PASS {name} {len(lines)-4} intervals {lines[-2]} exit={code} "
+          f"sha256={hashlib.sha256(raw).hexdigest()}", flush=True)
 
 
 def check(work, wasm, js):
@@ -83,6 +85,15 @@ def check(work, wasm, js):
                                capture_output=True, timeout=45)
             assert p.returncode == 2 and not p.stdout and b"expected a file name" in p.stderr
     print("PASS wrapper: directory suffixes rejected on both inputs", flush=True)
+
+    # A failed candidate request must never succeed via the default archive.
+    for extra in ([], ["--fw", FIX]):
+        p = subprocess.run([sys.executable, "-IB", entry, "--fw-candidate", work / "absent",
+                            *extra, FIX / "before.v4", FIX / "after.nft"],
+                           capture_output=True, timeout=45)
+        assert p.returncode == 2 and not p.stdout and b"--fw-candidate" in p.stderr, p.stderr
+        assert (b"invalid --fw-candidate directory" in p.stderr) == (not extra), p.stderr
+    print("PASS wrapper: missing candidate and conflicting sources rejected", flush=True)
 
     runners = (["moonrun", wasm, "--"], ["node", js])
     before, after = work / "旧 规则.v4", work / "新 规则.nft"
@@ -116,6 +127,7 @@ def check(work, wasm, js):
         rejected += 1
 
     scenarios(work, case, reject)
+    assert (passed, rejected) == (20, 22), (passed, rejected)
     print(f"PASS per backend: {passed} reports, {passed * 65536} ports, "
           f"{rejected} failures with empty stdout")
 

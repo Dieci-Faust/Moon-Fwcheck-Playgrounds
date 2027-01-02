@@ -5,7 +5,6 @@ import contextlib
 import io
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -13,12 +12,13 @@ import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
+import review
 import review_environment
 from check_policy import FIXTURES, FOUR, ROOT, check_four, check_four_replay, mixed_inputs, read, requirement
 from check_regressions import check_selection, write
 from check_replay import digest
 from fwcheck_cli import SHA256
-from review_environment import FW, SOURCES, environment
+from review_environment import FW, SARIF_FW, SOURCES, environment
 
 
 def counts(*, proven=0, violated=0, unknown=0, regressed=0, existing=0, previous=0, undecided=0,
@@ -53,11 +53,11 @@ def check_demo(folder):
     inputs = ("before.v4", "after.v4", "requirements.json")
     require(all((folder / name).read_bytes() == (FOUR / name).read_bytes() for name in inputs),
             "changed fixture input")
-    require(re.fullmatch("[0-9a-f]{64}", record["checkerSha256"]) and record == {
+    require(record == {
         "format": "moon-fwcheck-review/v1",
         "sha256": {name: digest(folder / name) for name in (*inputs, "regressions.json")},
         "candidate": {"kind": "fixture"}, "result": DEMO, "tools": environment(),
-        "dependencies": SOURCES, "cliSha256": SHA256, "checkerSha256": record["checkerSha256"],
+        "dependencies": SOURCES, "cliSha256": SHA256, "checkerSha256": review.checker_hash(),
     }, "unexpected review identity or evidence hashes")
 
 
@@ -180,11 +180,20 @@ def check_changes(run, tmp, first):
     run("environment", tmp / "wrong-cli", cli=bad_cli)
     manifest = first / "review.json"
     original = manifest.read_bytes()
-    for section, field in (("tools", "moonrun"), ("dependencies", FW), (None, "cliSha256")):
+    for section, field in (("tools", "moonrun"), ("dependencies", FW),
+                           ("dependencies", SARIF_FW), (None, "cliSha256"), (None, "checkerSha256")):
         record = json.loads(original)
         fields = record[section] if section else record
         fields[field] = "0.0.0+0000000" if section == "tools" else "0" * 64
         manifest.write_bytes((json.dumps(record, indent=2) + "\n").encode())
+        if field == "checkerSha256":
+            try:
+                check_demo(first)
+            except SystemExit as exc:
+                require(str(exc) == "Review: unexpected review identity or evidence hashes",
+                        "unexpected failure checking checker digest")
+            else:
+                raise SystemExit("Review: changed checker digest accepted")
         run("verification", first, verify=True)
     manifest.write_bytes(original)
     child = first / "regression" / "merged.sarif"
@@ -205,7 +214,10 @@ def check_installed_sources(tmp):
         shutil.copyfile(source / "moon.mod", copy / name / "moon.mod")
     with patch.object(review_environment, "BRIDGES", copy):
         require(review_environment.validate_dependencies() == SOURCES, "dependency copy mismatch")
-        for file in (copy / "moon.work", copy / "policy/moon.mod",
+        fw = Path(".mooncakes/Dieci-Faust/moon_fwcheck")
+        for file in (copy / "moon.work", copy / "policy/moon.mod", copy / "vscode/moon.mod",
+                     copy / "policy" / fw / "moon.mod", copy / "vscode" / fw / "unexpected.mbt",
+                     copy / "sarif" / fw / "moon.mod",
                      copy / "sarif/.mooncakes/bobzhang/referencing/moon.mod"):
             original = file.read_bytes() if file.exists() else None
             file.write_bytes((original or b"") + b"\n")
@@ -219,7 +231,22 @@ def check_installed_sources(tmp):
                 file.unlink()
             else:
                 file.write_bytes(original)
-    print("PASS isolated workspace, module manifest and transitive dependency checks")
+        # A genuine package from the other closure must also fail.
+        for name, replacement in (("policy", "sarif"), ("sarif", "vscode")):
+            installed = copy / name / fw
+            saved = tmp / "saved-fw"
+            installed.rename(saved)
+            shutil.copytree(copy / replacement / fw, installed)
+            try:
+                review_environment.validate_dependencies()
+            except ValueError:
+                pass
+            else:
+                raise SystemExit("Review: swapped Moon-Fwcheck version accepted")
+            shutil.rmtree(installed)
+            saved.rename(installed)
+        require(review_environment.validate_dependencies() == SOURCES, "dependency restoration failed")
+    print("PASS isolated workspace, manifests, pinned Moon-Fwcheck versions and transitive dependencies")
 
 
 def main():

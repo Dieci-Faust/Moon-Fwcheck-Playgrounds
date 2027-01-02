@@ -182,6 +182,13 @@ export function readRangeRule(path: string) {
   return readFile(dirname(path), basename(path), 256 << 10);
 }
 
+// The native picker supplies only the Wasm. Never execute from the chosen
+// folder. The caller pins both artifacts before staging their bytes.
+export function readLocalEngine(path: string, limit: number) {
+  if (!localPath(path)) throw new Error("请选择本地引擎文件");
+  return readFile(dirname(path), basename(path), limit);
+}
+
 // The selected JSON is the only input. Neither source URI from the report
 // participates in path resolution, including when checking a stale snapshot.
 export async function readRangeReport(path: string, expected?: string) {

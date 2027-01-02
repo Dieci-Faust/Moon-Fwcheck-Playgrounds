@@ -1,8 +1,14 @@
 # 下游兼容性记录
 
-2026-12-26 · 基线为 [`Dieci-Faust/moon_fwcheck@0.3.0`](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0)。P1 的[模块清单](../bridges/minimal-consumer/moon.mod)只有这一项依赖。下面列出的其他包用于独立试验。
+2026-12-26 · 基线为 [`Dieci-Faust/moon_fwcheck@0.3.0`](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0)。当时 P1 仅依赖此版。[三个模块的本地候选](mooncakes.md)改用主包 0.5.0。下面列出的其他包用于独立试验。
 
 ## P23 迁移审核
+
+**2027-01-02 UTC · R15.5。** 两个 Git 模式及 0.4.0、0.5.0 本地归档各在 Windows 的 Wasm 和 JS 上重跑，20 份报告与 22 项拒绝保持一致。仍归档 `d1db814` 的 nftables 输入，不代表已与新版 Nftcheck 配对。
+
+**2027-01-02 UTC · 第十四轮。** Windows 本机以[指定摘要的候选包](../bridges/migration/README.md#使用本地候选包)、固定基线和工作树候选构建 Wasm、JS。六份程序的 20 份报告与 22 项拒绝逐例核对，标准输出和退出码一致。ZIP 路径不需要 fw 仓库，仍核对 nft 的传递依赖与固定提交。只做本地演练，未验证注册表。CI 配置只增加来源检查，完整跨仓复验另跑。
+
+**2027-01-02 UTC · 第十三轮。** Windows 本机沿用第十一轮工具链[复跑两种查询](../bridges/migration/README.md#对照主仓的强类型查询)。默认仍归档 `5467c55`，候选在 `3551897` 上覆入三份主仓源码，nft 均用 `d1db814`。两版 Wasm 和 JS 各 9 项通过。与 `4ba172b` 原程序逐字节核对，六份 release 构建的 20 份报告和 22 次拒绝均保持标准输出及退出码，同一后端的错误流也一致。每端逐点核对 1,310,720 个端口。文件入口另验 32 次，固定 M10 公开清单 28 项通过。摘要及反例见本机 `_build/r13-20270102/p23/handoff.md`。未验 POSIX 或远端 CI。
 
 2027-01-02 UTC · Windows 本机，Moon 和 moonrun 0.1.20261218，moonc v1.0.0-rc3+59b6157b9，Python 3.12.6，Node 26.13.0。[复跑和限制](../bridges/migration/) · [脚本](../scripts/p23.py)。证据在 `_build/p23-20270102/`。
 

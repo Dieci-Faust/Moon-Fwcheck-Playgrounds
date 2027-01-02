@@ -1,8 +1,9 @@
 # P1 · 从 Mooncakes 调用 Moon-Fwcheck
 
-该模块只依赖 [`Dieci-Faust/moon_fwcheck@0.3.0`](https://mooncakes.io/docs/Dieci-Faust/moon_fwcheck)。单独复制本目录也能构建。以下命令在本目录运行，首次使用先执行 `moon update`。
+[fwcheck_consumer 0.2.0](MOONCAKES.md) 只依赖 `Dieci-Faust/moon_fwcheck@0.5.0`。从源码运行时，先确认主包已在 Mooncakes 可用，在本目录执行以下命令。另见[独立验收](../../docs/mooncakes.md)。
 
 ```sh
+moon update
 moon tree --json
 moon run . --target wasm --release
 moon run . --target js --release

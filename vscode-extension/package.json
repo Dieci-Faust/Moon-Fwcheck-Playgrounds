@@ -3,7 +3,7 @@
   "displayName": "Moon-Fwcheck",
   "description": "离线比较两版 iptables-save 规则，查看裁决变化并定位两侧原文。支持规则搜索、批量追踪和报告复验。",
   "publisher": "dieci-faust",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -14,7 +14,7 @@
   "categories": ["Linters"],
   "main": "./dist/extension.js",
   "activationEvents": ["onLanguage:moon-fwcheck-v4", "onLanguage:moon-fwcheck-v6"],
-  "files": ["dist/extension.js", "dist/inspector.js", "dist/input.js", "dist/panel.js", "dist/shield.svg", "dist/https.v4", "dist/bundle.js", "dist/replay.js", "dist/preview.js", "dist/range.js", "dist/rangeView.js", "dist/rangeTrust.js", "dist/worker.mjs", "dist/engine.mjs", "dist/policy.mjs", "dist/policy-review.mjs", "LICENSE.txt", "dist/NOTICE.txt"],
+  "files": ["dist/extension.js", "dist/inspector.js", "dist/input.js", "dist/panel.js", "dist/shield.svg", "dist/https.v4", "dist/bundle.js", "dist/replay.js", "dist/preview.js", "dist/range.js", "dist/localRange.js", "dist/rangeView.js", "dist/rangeTrust.js", "dist/worker.mjs", "dist/engine.mjs", "dist/policy.mjs", "dist/policy-review.mjs", "LICENSE.txt", "dist/NOTICE.txt"],
   "capabilities": {
     "untrustedWorkspaces": { "supported": true },
     "virtualWorkspaces": { "supported": false }
@@ -37,6 +37,7 @@
       { "command": "moon-fwcheck.closePreview", "category": "Moon-Fwcheck", "title": "关闭双版预览", "icon": "$(close)" },
       { "command": "moon-fwcheck.replay", "category": "Moon-Fwcheck", "title": "Open Replay Report" },
       { "command": "moon-fwcheck.openRangeReport", "category": "Moon-Fwcheck", "title": "打开范围比较报告" },
+      { "command": "moon-fwcheck.compareRange", "category": "Moon-Fwcheck", "title": "直接比较两版规则的范围", "enablement": "isWorkspaceTrusted && isWindows && !remoteName" },
       { "command": "moon-fwcheck.copyRangePacket", "category": "Moon-Fwcheck", "title": "复制范围格代表包" },
       { "command": "moon-fwcheck.locateRangePacket", "category": "Moon-Fwcheck", "title": "复算范围格代表包并定位两侧规则" },
       { "command": "moon-fwcheck.closeReplay", "category": "Moon-Fwcheck", "title": "Close Replay Report", "icon": "$(close)" }
@@ -89,7 +90,7 @@
   "scripts": {
     "build": "moon -C ../bridges/vscode build engine --target js --release --frozen --deny-warn && moon -C ../bridges/policy build engine --target js --release --frozen --deny-warn && tsc && node scripts/stage.cjs",
     "package": "npm run build && vsce package --no-dependencies --out _build/moon-fwcheck.vsix",
-    "test": "node --test test/engine.test.cjs test/bundle.test.cjs test/panel.test.cjs test/state.test.cjs test/range.test.cjs test/rangeTrust.test.cjs test/point.test.cjs",
+    "test": "node --test test/engine.test.cjs test/bundle.test.cjs test/panel.test.cjs test/state.test.cjs test/range.test.cjs test/rangeTrust.test.cjs test/point.test.cjs test/localRange.test.cjs",
     "test:host": "node test/run.cjs"
   },
   "devDependencies": {

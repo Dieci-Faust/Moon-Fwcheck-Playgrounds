@@ -2,15 +2,24 @@
 
 用 Moon-Fwcheck 分析内置的六行 IPv4 规则，输出带源码位置的诊断和单包追踪。
 
-在自己的 MoonBit 模块中运行 `moon add Dieci-Faust/fwcheck_consumer@0.1.0`。在调用方的 `moon.pkg` 中导入下方包。
+**0.2.0** 依赖 `Dieci-Faust/moon_fwcheck@0.5.0`。在 Mooncakes 可查到本版后，从独立的 MoonBit 模块根目录安装并检查依赖来源。
+
+```sh
+moon add Dieci-Faust/fwcheck_consumer@0.2.0
+moon tree --json
+```
+
+确认本模块和依赖均来自 `registry`。在调用方的可执行包中保留 `pkgtype(kind: "executable")`，将下列内容加入 `moon.pkg`。
 
 ```moonbit
 import {
   "Dieci-Faust/fwcheck_consumer/example" @example,
 }
+
+supported_targets = "js+wasm"
 ```
 
-在可执行包的 `main.mbt` 中运行示例。
+在同一包的 `main.mbt` 中运行示例。
 
 ```moonbit
 fn main {
@@ -22,4 +31,4 @@ SARIF 里应有两项结果。`FW001` 指向被遮蔽的第 5 行，`TRACE001` �
 
 附带的改编样例保留 `cases/NOTICE` 中的署名和 Apache-2.0 许可。
 
-支持 Wasm 和 JS。可用 `moon run . --target wasm` 或 `moon run . --target js` 验证。模块源码采用 MIT 许可证。[完整使用说明与样例](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/tree/v0.9.0/bridges/minimal-consumer)。
+在该包目录用 `moon run . --target wasm` 或 `moon run . --target js` 验证。模块源码采用 MIT 许可证。[完整使用说明与样例](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/tree/main/bridges/minimal-consumer)。

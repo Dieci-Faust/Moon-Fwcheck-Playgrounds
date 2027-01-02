@@ -1,4 +1,4 @@
-"""Check the packaged editor against v0.3.0 and Python's UTF-16 encoder."""
+"""Verify the VSIX and retain CLI v0.3.0 as the UTF-16 and replay reference."""
 
 import hashlib
 import json
@@ -11,6 +11,17 @@ import zipfile
 from pathlib import Path
 
 from fwcheck_cli import verified_cli
+
+
+def check_manifest(extension):
+    package = json.loads((extension / "package.json").read_bytes())
+    lock = json.loads((extension / "package-lock.json").read_bytes())
+    root = lock["packages"][""]
+    if (package["version"] != "0.13.0" or lock.get("lockfileVersion") != 3
+            or any(item.get(key) != package[key] for item in (lock, root) for key in ("name", "version"))
+            or any(root.get(key) != package[key] for key in ("devDependencies", "engines", "license"))):
+        raise SystemExit("VS Code package and lock must agree on version 0.13.0")
+    return package
 
 
 def attach(lines, item, source="span", key="range"):
@@ -266,6 +277,7 @@ def check_extension(module, demo, path):
         raise SystemExit("VS Code demo changed the original trace or locations")
 
     extension = module.parents[1] / "vscode-extension"
+    package = check_manifest(extension)
     npm = shutil.which("npm")
     if not npm:
         raise SystemExit("VS Code packaging requires npm")
@@ -278,24 +290,43 @@ def check_extension(module, demo, path):
         subprocess.run([npm, *command], cwd=extension, env=env, check=True, timeout=300)
 
     vsix = extension / "_build/moon-fwcheck.vsix"
+    check_vsix(extension, package, vsix)
+    check_editor(module, extension, cli, packet, v4, v6)
+    print("PASS VSIX, v4 trace, v6 parse error and UTF-16 ranges", hashlib.sha256(vsix.read_bytes()).hexdigest())
+
+
+def check_vsix(extension, package, vsix):
     with zipfile.ZipFile(vsix) as archive:
         files = {"[Content_Types].xml", "extension.vsixmanifest", "extension/package.json",
                  "extension/readme.md", "extension/LICENSE.txt"}
         license_text = (extension.parent / "LICENSE").read_text(encoding="utf-8")
         manifest = ET.fromstring(archive.read("extension.vsixmanifest"))
-        if (json.loads(archive.read("extension/package.json")).get("license") != "MIT"
+        identities = manifest.findall("{*}Metadata/{*}Identity")
+        if (len(identities) != 1 or json.loads(archive.read("extension/package.json")) != package
+                or any(identities[0].get(key) != package[field] for key, field in (
+                    ("Id", "name"), ("Publisher", "publisher"), ("Version", "version")))):
+            raise SystemExit("VSIX identity or package.json differs from the checkout")
+        if archive.read("extension/readme.md") != (extension / "README.md").read_bytes():
+            raise SystemExit("VSIX README differs from the checkout")
+        if (package.get("license") != "MIT"
                 or not license_text.startswith("MIT License\n")
                 or archive.read("extension/LICENSE.txt") != license_text.encode()
+                or not archive.read("extension/dist/NOTICE.txt").startswith(b"Moon-Fwcheck 0.5.0 (Apache-2.0) ")
                 or manifest.findtext("{*}Metadata/{*}License") != "extension/LICENSE.txt"):
-            raise SystemExit("VSIX must reference and include the repository's MIT license")
+            raise SystemExit("VSIX must include the repository's MIT license and Moon-Fwcheck 0.5.0 notice")
         for name in ("engine.mjs", "worker.mjs", "extension.js", "bundle.js", "replay.js",
                      "inspector.js", "input.js", "panel.js", "preview.js", "shield.svg", "https.v4",
-                     "range.js", "rangeView.js", "rangeTrust.js", "policy.mjs", "policy-review.mjs", "NOTICE.txt"):
+                     "range.js", "localRange.js", "rangeView.js", "rangeTrust.js",
+                     "policy.mjs", "policy-review.mjs", "NOTICE.txt"):
             files.add("extension/dist/" + name)
             if archive.read("extension/dist/" + name) != (extension / "dist" / name).read_bytes():
                 raise SystemExit(f"VSIX did not include the tested {name}")
         if sorted(archive.namelist()) != sorted(files):
             raise SystemExit("Unexpected VSIX file set")
+        print(f"PASS VSIX {package['version']} identity, lock, README, licenses and {len(files)} members")
+
+
+def check_editor(module, extension, cli, packet, v4, v6):
     script = """
         import { review } from './dist/engine.mjs';
         import { readFileSync } from 'node:fs';
@@ -313,4 +344,3 @@ def check_extension(module, demo, path):
         raise SystemExit("Packaged editor differs from CLI reports with reference UTF-16 positions")
     check_previews(module, cli, extension)
     check_range_actions(cli, extension)
-    print("PASS VSIX, v4 trace, v6 parse error and UTF-16 ranges", hashlib.sha256(vsix.read_bytes()).hexdigest())

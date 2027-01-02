@@ -8,6 +8,8 @@ from unittest.mock import patch
 
 import package_playgrounds as package
 from check_artifacts import check_m19_reports
+from check_vscode import check_manifest
+from fwcheck_cli import SHA256 as REPLAY_CLI_SHA256
 
 
 M19 = "moon-fwcheck-range/m19/"
@@ -30,6 +32,17 @@ def receive(files):
 
 
 class M19KitTest(unittest.TestCase):
+    def test_kit_and_extension_instructions(self):
+        extension = package.ROOT / "vscode-extension"
+        version = check_manifest(extension)["version"]
+        readme = (extension / "README.md").read_text(encoding="utf-8")
+        self.assertIn(f"Moon-Fwcheck-{version}.vsix", readme)
+        files = bundle()
+        for name in ("先读我.txt", "moon-fwcheck-range/SOURCE.txt", M19 + "README.md"):
+            with self.subTest(file=name):
+                self.assertIn(f"v{version}", files[name].decode())
+        self.assertIn(REPLAY_CLI_SHA256, files["先读我.txt"].decode())
+
     def test_round_trip(self):
         files = bundle()
         receive(files)

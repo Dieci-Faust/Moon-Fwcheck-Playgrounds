@@ -1,4 +1,5 @@
 import {
+  "Dieci-Faust/moon_fwcheck" @fw,
   "Dieci-Faust/moon_fwcheck/range",
   "Dieci-Faust/moon_nftcheck" @nft,
   "moonbitlang/core/encoding/utf8",

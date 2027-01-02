@@ -1,6 +1,6 @@
 ///|
-test "published module and dual-stack CIDR boundaries" {
-  assert_eq(@fw.version(), "moon-fwcheck 0.3.0")
+test "module version and dual-stack CIDR boundaries" {
+  assert_eq(@fw.version(), "moon-fwcheck 0.5.0")
   let v4 = @fw.IpRange::parse_cidr("192.0.2.0/24").unwrap()
   let v6 = @fw.IpRange::parse_cidr("2001:db8::/32").unwrap()
   assert_true(v4.contains(@fw.IpRange::parse_cidr("192.0.2.255/32").unwrap()))

@@ -199,7 +199,7 @@ test "numeric minimum .2 precedes .10 and repeated requirements keep both indice
 
 ///|
 test "old violations and uncertain addresses cannot become confirmed regressions" {
-  assert_eq(@fw.version(), "moon-fwcheck 0.3.0")
+  assert_eq(@fw.version(), "moon-fwcheck 0.5.0")
   assert_true(example() is { "regressed": ["192.0.2.2/31"], .. })
   let a = fixture(
     "VIOLATED",

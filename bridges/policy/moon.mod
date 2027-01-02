@@ -1,6 +1,6 @@
 name = "Dieci-Faust/fwcheck_policy"
 
-version = "0.1.0"
+version = "0.2.0"
 
 readme = "MOONCAKES.md"
 
@@ -15,6 +15,6 @@ description = "Compare IPv4 TCP policy verification reports by source range, acc
 preferred_target = "wasm"
 
 import {
-  "Dieci-Faust/moon_fwcheck@0.3.0",
+  "Dieci-Faust/moon_fwcheck@0.5.0",
   "tc-adventureking/ipset@0.3.4",
 }

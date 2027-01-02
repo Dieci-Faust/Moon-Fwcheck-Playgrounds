@@ -56,7 +56,7 @@ m19/examples/compare/ 保留上述提交的三份原件。旧版 ufw-before.v4 �
 查询为 ufw-related.json。共用的 LICENSE 沿用 M18 的 CRLF 换行，转为 LF 后与该提交的许可原件相同。
 m19 目录保留该提交的 CLI 生成、随 Playgrounds v0.12.0 发布的四份原始报告。
 related.json 和 related-compact.json 固定 RELATED，missing.json 省略状态，budget.json 限制总步数为 5。
-本地开发候选另附 Playgrounds 的 m19/README.md 与 m19/verify.py，适用整包根目录的 MIT 许可。
+v0.13.0 试用包另附 Playgrounds 的 m19/README.md 与 m19/verify.py，适用整包根目录的 MIT 许可。
 离线核对见 m19/README.md。请自备支持固定状态的可信 CLI 和独立取得的 SHA-256。
 上游说明见 https://github.com/Dieci-Faust/Moon-Fwcheck/blob/22f268a1a9c86242fde2bf9df34ba166f8835980/docs/m19.md
 """
@@ -146,6 +146,18 @@ def check_range_host(extension, build):
                 raise ValueError(f"Skipped or TODO check in {test}: " + skipped[0].decode(errors="replace"))
 
 
+def check_range_binding(script):
+    # A stale dist and the VSIX made from it can agree with one another.
+    # Check the pinned Windows files even on runners that cannot execute them.
+    for binding in (
+        b'const wasmSHA = "2ab842e0712f045805927c9129b8fb9da73081287a8098f71e5373243986f689";',
+        b'const runtimeSHA = "5bac4179d426c9dcd276317d231be818efc635e7198eff7a58dbde7c3bd61971";',
+        b", wasmSHA, 749631)", b", runtimeSHA, 33360384)",
+    ):
+        if script.count(binding) != 1:
+            raise ValueError("Unexpected local range engine binding")
+
+
 def vsix_members(raw, package):
     # The producer and receiver must agree on the entire file set and a single identity.
     with zipfile.ZipFile(io.BytesIO(raw)) as archive:
@@ -165,6 +177,8 @@ def vsix_members(raw, package):
             ("Id", "name"), ("Publisher", "publisher"), ("Version", "version"),
         )):
             raise ValueError("VSIX identity differs from the checkout")
+        if package["version"] == "0.13.0":
+            check_range_binding(members.get("extension/dist/localRange.js", b""))
         return members
 
 

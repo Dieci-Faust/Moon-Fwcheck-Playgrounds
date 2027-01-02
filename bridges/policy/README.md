@@ -14,6 +14,8 @@
 
 ## 复现与定位
 
+要在自己的 MoonBit 项目中计算回归和放行变化，见 [fwcheck_policy 0.2.0 的安装和调用示例](MOONCAKES.md)。以下源码命令需要 Mooncakes 上的主包 0.5.0，另见[独立验收](../../docs/mooncakes.md)。
+
 在仓库根目录使用 MoonBit、Python 3.10+ 和 Node.js 24.5+。初次使用需要 Mooncakes 索引和[主仓 v0.3.0 发布附件](https://github.com/Dieci-Faust/Moon-Fwcheck/releases/tag/v0.3.0)。没有索引时先运行 `moon -C bridges/policy update`。脚本会校验 CLI 的 SHA-256，可用 `--cli PATH_TO_MAIN_WASM` 指定已下载的附件。
 
 ```sh
@@ -23,7 +25,7 @@ python scripts/policy.py --offline --verify _build/policy
 
 **这两条命令都会返回 4。** 演示刻意保留第一个反例 `192.0.2.128`。首次生成在 `_build/policy/`，再次运行默认命令会核对已有样例。复验只读取报告包中的快照和要求，重新运行两侧范围验证与代表包回放，并逐字节核对报告。原有文件不会被覆盖。
 
-直接查看结果可[下载 v0.12.0 整包](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.12.0/Moon-Fwcheck-Playgrounds-0.12.0.zip)并[安装扩展](../vscode/README.md#安装和试用)。点盾牌侧栏「打开回放报告」，选择 **`moon-fwcheck-policy/policy.json`**。
+v0.13.0 发布后，可[下载完整试用包](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/releases/download/v0.13.0/Moon-Fwcheck-Playgrounds-0.13.0.zip)并[安装扩展](../vscode/README.md#安装和试用)。点盾牌侧栏「打开回放报告」，选择 **`moon-fwcheck-policy/policy.json`**。
 
 1. 在「Moon-Fwcheck · 策略核对」展开第 1 项，查看旧版符合、新版违反的地址集合。
 2. 点「首次分歧」，两侧都应选中第 8 行的 `-A`。旧版匹配，新版跳过。
@@ -35,7 +37,7 @@ python scripts/policy.py --offline --verify _build/policy
 
 ## 按网段核对放行变化
 
-[安装扩展 0.12.0](../vscode/README.md#安装和试用)后，用「打开回放报告」选择 `policy.json` 或 `regressions.json`。下面的[两版 SSH 规则和要求](fixtures/access/)针对同一来源范围，各执行一次精确 DROP 和 NO_ACCEPT 验证。
+[安装扩展 0.13.0](../vscode/README.md#安装和试用)后，用「打开回放报告」选择 `policy.json` 或 `regressions.json`。下面的[两版 SSH 规则和要求](fixtures/access/)针对同一来源范围，各执行一次精确 DROP 和 NO_ACCEPT 验证。
 
 ```sh
 python scripts/regressions.py --before bridges/policy/fixtures/access/before.v4 --after bridges/policy/fixtures/access/after.v4 --requirements bridges/policy/fixtures/access/requirements.json --out _build/p14-access
@@ -52,8 +54,6 @@ python scripts/regressions.py --offline --verify _build/p14-access
 两项都显示 `.0/32`「拒绝方式变化」，都没有收回放行。第一项的代表包恰好没有获得放行。核对业务影响时，请看整个要求下的地址列表。另有[内核逐包对照](../../docs/kernel/)。
 
 [MoonBit 集合运算](engine/access.mbt)逐项比较两侧的实际裁决。只有明确的 ACCEPT 与 DROP 或 REJECT 互换才确认放行变化。未知和实际依赖推定默认放行的地址按版本单列，其他地址的显式匹配仍参与比较。多段地址可展开，只有已核对的代表包提供路径。扩展核对默认策略与规则原文，按报告中的区域计算集合。全范围重新验证仍用上面的 `--verify`。原 v1 文件、退出码及 P10 统计口径保持不变。
-
-要在自己的 MoonBit 项目中计算回归和放行变化，见 [fwcheck_policy 0.1.0](https://mooncakes.io/docs/Dieci-Faust/fwcheck_policy) 和[调用示例](MOONCAKES.md)。
 
 ## 自定义要求
 
@@ -102,7 +102,7 @@ python scripts/policy.py --offline --verify _build/custom-policy
 | `replay.json` 及其六份文件 | P6 的两份规则快照、代表包与三份 SARIF。每项选择一个新版代表包，依次优先选第一个反例、第一个未裁决区域、首个符合区域 |
 | `policy.json` | `moon-fwcheck-policy/v1` 清单，绑定要求、两份范围报告、投影和 `replay.json` 的 SHA-256。内层清单再绑定其余六份文件 |
 
-引擎通过 Mooncakes 使用 `tc-adventureking/ipset@0.3.4` 和 `Dieci-Faust/moon_fwcheck@0.3.0` 根包。先检查分区顺序和重叠，再核对并集覆盖原要求。对每条要求，`regressed` 等于旧版已符合的地址集合与新版违反集合的交集。首个新版反例可能也是旧版已有的问题，查看 `regressed` 才能确定新引入的范围。JSON 索引从 0 开始，界面序号从 1 开始。
+策略引擎依赖 `tc-adventureking/ipset@0.3.4` 和 `Dieci-Faust/moon_fwcheck@0.5.0` 根包，范围报告仍用固定的 v0.3.0 CLI。先检查分区顺序和重叠，再核对并集覆盖原要求。对每条要求，`regressed` 等于旧版已符合的地址集合与新版违反集合的交集。首个新版反例可能也是旧版已有的问题，查看 `regressed` 才能确定新引入的范围。JSON 索引从 0 开始，界面序号从 1 开始。
 
 扩展复算地址集合和所选包的双侧完整路径，用原文转换 UTF-16 坐标。区域追踪记录的是区间起点。MoonBit 先核对原始起点和所选地址所在的两侧区间，[路径核对](../../scripts/policy-review.mjs)再将两侧追踪中的源地址分别换成所选地址进行比较，其余字段必须一致。原始报告保持不变。未保存的证据或文件摘要变化会阻止跳转。**完整范围复验须运行相应生成器的 `--verify`**。报告含地址和策略，分享前请检查敏感内容。
 
@@ -143,7 +143,7 @@ python scripts/regressions.py --before bridges/policy/fixtures/four/before-unkno
 python scripts/regressions.py --offline --verify _build/p13-origins-demo
 ```
 
-[安装 v0.12.0 扩展](../vscode/README.md#安装和试用)后，点「打开回放报告」，选择 `_build/p13-origins-demo/regressions.json`。新版默认丢弃全部四个地址，汇总仅记 **1 项违反**。
+[安装 v0.13.0 扩展](../vscode/README.md#安装和试用)后，点「打开回放报告」，选择 `_build/p13-origins-demo/regressions.json`。新版默认丢弃全部四个地址，汇总仅记 **1 项违反**。
 
 | 界面分组 | 源地址 | 旧版依据 |
 | --- | --- | --- |

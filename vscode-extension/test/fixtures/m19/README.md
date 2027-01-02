@@ -1,6 +1,6 @@
 # M19 固定连接状态的范围报告
 
-**本地开发候选**保留 [Playgrounds v0.12.0 的四份报告](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/tree/v0.12.0/vscode-extension/test/fixtures/m19)的原始字节，另附三份输入和[离线核对脚本](verify.py)。正式版 ZIP 只有四份报告。只想查看时，用扩展 0.12.0 的「打开范围比较报告」即可。带状态的报告在扩展内只读。
+**v0.13.0 试用包**保留 [Playgrounds v0.12.0 的四份报告](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/tree/v0.12.0/vscode-extension/test/fixtures/m19)的原始字节，另附三份输入和[离线核对脚本](verify.py)。只想查看时，使用扩展 0.12.0 或更新版本的「打开范围比较报告」即可。带状态的报告在扩展内只读。
 
 ## 离线核对
 
@@ -41,4 +41,4 @@ python -I verify.py --cli "/path/to/trusted/main.wasm" --sha256 "TRUSTED_SHA256"
 | [新规则](examples/compare/ufw-after.v4) | `30e63ae07992b0f53efca684b807c66b219403b467613503120843af08a93509` |
 | [查询](examples/compare/ufw-related.json) | `b274da79e3fa818d206210b4d9649a495c054caf80d3990dc0fe4a6b3093247f` |
 
-输入及报告沿用上游 [Apache-2.0](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/22f268a1a9c86242fde2bf9df34ba166f8835980/LICENSE)。候选包的 `moon-fwcheck-range/LICENSE` 与源码的 `vscode-extension/test/fixtures/m18/LICENSE` 共用原有 CRLF 副本，仅换行与上游不同。脚本与本说明适用 Playgrounds 根目录的 MIT 许可。
+输入及报告沿用上游 [Apache-2.0](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/22f268a1a9c86242fde2bf9df34ba166f8835980/LICENSE)。试用包的 `moon-fwcheck-range/LICENSE` 与源码的 `vscode-extension/test/fixtures/m18/LICENSE` 共用原有 CRLF 副本，仅换行与上游不同。脚本与本说明适用 Playgrounds 根目录的 MIT 许可。
