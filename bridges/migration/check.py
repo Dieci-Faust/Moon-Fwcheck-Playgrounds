@@ -115,6 +115,13 @@ def check(work, wasm, js):
                 name, p.returncode, p.stderr, len(p.stdout))
         rejected += 1
 
+    scenarios(work, case, reject)
+    print(f"PASS per backend: {passed} reports, {passed * 65536} ports, "
+          f"{rejected} failures with empty stdout")
+
+
+def scenarios(work, case, reject):
+    """Let the public inventory test collect the same inputs without running a CLI."""
     case("mixed", OLD, NEW, mixed, 3)
     for reason, limit, budget in [
         ("regionLimit", -1, (0, 50000, 10000)),
@@ -192,8 +199,6 @@ def check(work, wasm, js):
          lambda p: (ALLOW, "ACCEPT rule L1027:9"), 8192, steps=2, starts=range(8192))
     reject("8388609-checks", ip(), nft(*misses, "ip saddr 192.0.2.1/32 tcp dport 0 drop",
                                       "accept", *evens), b"8388608")
-    print(f"PASS per backend: {passed} reports, {passed * 65536} ports, "
-          f"{rejected} failures with empty stdout")
 
 
 if __name__ == "__main__":

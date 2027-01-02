@@ -42,9 +42,10 @@ python scripts/screen_holdout.py --fwcheck ../Moon-Fwcheck ../candidates.json
 
 ## 维护排除记录
 
-本仓清单包含 **18 个家族、52 个不同的 LF 摘要**，与主仓 M10 的既有记录有重叠。五个公开项目按 [catalog.json](../bridges/minimal-consumer/cases/catalog.json) 的顶层名称归组，七个模块各用 `playgrounds-模块名` 归组。另用 `moon-netpol`、`moon-nftcheck` 和四个 Moon-Fwcheck 家族登记上游示例。
+本仓清单包含 **19 个家族、87 个不同的 LF 摘要**，与主仓 M10 的既有记录有重叠。五个公开项目按 [catalog.json](../bridges/minimal-consumer/cases/catalog.json) 的顶层名称归组，原七个模块和迁移试验各用 `playgrounds-模块名` 归组。另用 `moon-netpol`、`moon-nftcheck` 和四个 Moon-Fwcheck 家族登记上游示例。
 
-- `bridges/` 下 29 条公开规则路径对应 25 个不同的摘要，涵盖 `.v4`、`.v6` 和 `.nft`，含[放行变化的两版规则](../bridges/policy/fixtures/access/)。
+- `bridges/` 下 31 条公开规则路径对应 27 个不同的摘要，涵盖 `.v4`、`.v6` 和 `.nft`，含[放行变化的两版规则](../bridges/policy/fixtures/access/)。
+- [P23 迁移试验](../bridges/migration/)的两个规则文件和 33 份内联、生成及拒绝用例中的规则共 35 份，归入 `playgrounds-migration`。改动 [Python 用例](../bridges/migration/check.py)或 [MoonBit 测试](../bridges/migration/audit_wbtest.mbt)时核对 `migration_digests()`。当前只从 MoonBit 提取单行字节字面量。保留历史摘要，同步更新清单指纹并复跑筛选测试。
 - [M19 范围报告](../vscode-extension/test/fixtures/m19/)使用主仓 `examples/compare/` 下的 `ufw-before.v4` 和 `ufw-after.v4`。固定 M10 已登记 `ufw-framework` 家族，但未收录这两份规则。本仓按[主仓 22f268a 的清单](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/22f268a1a9c86242fde2bf9df34ba166f8835980/benchmarks/m10/seen.json)补登记两个保留末尾换行的 LF 摘要，排除改名副本。初筛不读取报告，也无需另行下载规则。
 - [M18 样例](../vscode-extension/test/fixtures/m18/)的 22 条规则路径对应 6 个不同摘要，其中 [10-ssh 旧版](../vscode-extension/test/fixtures/m18/10-ssh/before.v4)与 MoonCap 的 `after.v4` 相同，本仓净增 5 个。固定 M10 仅登记这份旧版，尚未包含 `dns-transports`。本仓按[主仓 386e411 的家族](https://github.com/Dieci-Faust/Moon-Fwcheck/blob/386e411c9cdebaacb054f087d2387673b885abc1/benchmarks/m10/seen.json)将 01–06 和 11 归入 `dns-transports`，07–09 归入 `admin-ssh`，10 归入 `rule-order`，包括 [SSH 收窄到 /32](../vscode-extension/test/fixtures/m18/10-ssh/after.v4) 的改名副本。核对交接清单时使用文件原始字节，筛选时统一转为 LF。查询和报告不计入规则摘要。
 - [绑定测试](../vscode-extension/test/rangeTrust.test.cjs)把 10-ssh 旧版的 SSH 来源从 `/24` 缩到 `/28`，仍保留末尾换行，归入 `rule-order`。[代表包复算测试](../bridges/vscode/engine/range_replay_wbtest.mbt)的四份 OUTPUT 输入归入 `playgrounds-vscode`。左侧保留末尾换行，右侧原文和插入会被跳过的 UDP DROP、UDP ACCEPT 两个变体都以 `COMMIT` 结束，末尾没有换行。五份输入均按实际 LF 字节登记。修改时同步更新 `range_replay_policies()` 并追加新摘要。损坏输入和其他变体也按原家族排除。

@@ -2,6 +2,8 @@
 
 ## 第十一轮交接
 
+**2027-01-02 UTC · P23 公开清单修复。** [首次推送](https://github.com/Dieci-Faust/Moon-Fwcheck-Playgrounds/actions/runs/53240304394)在三平台筛选测试中发现两份新增规则未登记。已将迁移试验的 35 份规则纳入[排除清单](docs/holdout.md#维护排除记录)。本机合成元数据测试 28 项和 P23 双端复测均通过。CI 检查公开清单，完整迁移审核仍需本机另跑。最终提交及运行见本机 `_build/push-20270102-pre041/handoff.md`。
+
 **2027-01-02 UTC · P23 主线交付。** [文件入口](scripts/p23.py)在路径转换前拒绝目录后缀。[逐端口检查](bridges/migration/check.py)核对每例准确的步数和全部交集切点。文件报告在临时目录清理成功后才输出。Windows 双端复测通过，详见 `_build/p23-20270102/acceptance/handoff.md`。现有托管 CI 不运行 P23，主线提交和 Actions 验收另见本机 `_build/push-20270102-pre041/handoff.md`。本仓只推主线，不打标签或发布。
 
 **2027-01-02 UTC · P23 离线迁移审核。** 起点 `a55ede625b2829533bdee440604fda9bd32e2d20`。先读[使用说明](bridges/migration/)、[路线图](ROADMAP.md#p23-迁移后哪些目的端口改变了放行权限)与[验收记录](docs/compatibility.md#p23-迁移审核)。初次交接在 `_build/p23-20270102/handoff.md`，原件及旧失败均保留。

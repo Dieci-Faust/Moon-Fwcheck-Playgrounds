@@ -1,7 +1,10 @@
 """Offline inventory checks. Add --fwcheck PATH to run the pinned MoonBit integration."""
 
 import argparse
+import ast
 import json
+import re
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -32,6 +35,24 @@ M19_RULES = (
 
 def candidate(label, family, digest):
     return {"id": label, "family": family, "sha256LF": digest}
+
+
+def migration_digests():
+    """Reconstruct only checked-in synthetic P23 inputs, never external candidates."""
+    source = BRIDGES / "migration"
+    digests = set()
+
+    def collect(name, old, new, *args, **kwargs):
+        for data in (old, new):
+            if isinstance(data, bytes) and data not in (b"", b"\xff", b"bad"):
+                digests.add(holdout.sha256(data.replace(b"\r\n", b"\n")))
+
+    runpy.run_path(str(source / "check.py"))["scenarios"](source, collect, collect)
+    # The MoonBit fixtures are single-line byte literals with ASCII and LF escapes.
+    tests = (source / "audit_wbtest.mbt").read_text(encoding="utf-8")
+    for literal in re.findall(r'let \w+ = (b"[^"\n]*")', tests):
+        digests.add(holdout.sha256(ast.literal_eval(literal)))
+    return digests
 
 
 def invoke(fwcheck, metadata):
@@ -97,8 +118,8 @@ class InventoryTests(unittest.TestCase):
     def test_public_inventory_and_catalog(self):
         families, digests = holdout.inventory(BRIDGES)
         files = holdout.public_files(BRIDGES)
-        self.assertEqual((len(files), len(set(files.values()))), (29, 25))
-        self.assertEqual((len(families), len(digests)), (18, 52))
+        self.assertEqual((len(files), len(set(files.values()))), (31, 27))
+        self.assertEqual((len(families), len(digests)), (19, 87))
         self.assertTrue(PUBLIC <= families)
         catalog = json.loads((BRIDGES / holdout.CASES.parent / "catalog.json").read_bytes())
         self.assertEqual(set(catalog), PUBLIC)
@@ -108,6 +129,13 @@ class InventoryTests(unittest.TestCase):
                 rule = BRIDGES / holdout.CASES / family / name
                 self.assertEqual(holdout.sha256(holdout.normalized(rule)), info["rulesSha256LF"])
                 self.assertIn(info["rulesSha256LF"], digests)
+
+    def test_migration_inputs_and_inline_variants(self):
+        families, digests = holdout.inventory(BRIDGES)
+        self.assertIn("playgrounds-migration", families)
+        inputs = migration_digests()
+        self.assertEqual(len(inputs), 35)
+        self.assertTrue(inputs <= digests)
 
     def test_m18_archive_bytes_and_normalized_rules(self):
         manifest = (M18 / "SHA256SUMS.txt").read_text(encoding="utf-8")
@@ -417,6 +445,19 @@ class IntegrationTests(unittest.TestCase):
             (["related", "copy-0"], "seenContent"), (["other"], "needsReview"),
             *[([f"copy-{i}"], "seenContent") for i in range(1, 6)],
         ])
+
+    def test_migration_and_renamed_copies(self):
+        rows = [candidate("edit", "playgrounds-migration", "a" * 64),
+                candidate("related", "alias-0", "b" * 64),
+                candidate("control", "unseen", "c" * 64)]
+        rows.extend(candidate(f"copy-{i}", f"alias-{i}", digest)
+                    for i, digest in enumerate(sorted(migration_digests())))
+        self.metadata.write_text(json.dumps(rows), encoding="utf-8")
+        report = holdout.screen(FWCHECK, self.metadata)
+        self.assertEqual((report["excluded"], report["pending"]), (37, 1))
+        self.assertEqual(report["groups"][1]["ids"], ["related", "copy-0"])
+        self.assertEqual([g["reason"] for g in report["groups"]],
+                         ["seenFamily", "seenContent", "needsReview"] + ["seenContent"] * 34)
 
     def test_public_families_and_renamed_copies(self):
         rows, expected = [], []
